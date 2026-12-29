@@ -23,13 +23,26 @@ interface SignalingMessage {
   data?: unknown;
 }
 
+export type DeviceType = 'desktop' | 'mobile' | 'tablet';
+
+const ALLOWED_DEVICE_TYPES: ReadonlySet<string> = new Set<DeviceType>(['desktop', 'mobile', 'tablet']);
+
+/**
+ * Normalize untrusted deviceType input against the allowlist
+ */
+export function normalizeDeviceType(deviceType: unknown): DeviceType {
+  return typeof deviceType === 'string' && ALLOWED_DEVICE_TYPES.has(deviceType)
+    ? (deviceType as DeviceType)
+    : 'desktop';
+}
+
 /**
  * Peer attachment data stored with WebSocket (survives hibernation)
  */
 interface PeerAttachment {
   id?: string;
   name?: string;
-  deviceType?: 'desktop' | 'mobile' | 'tablet';
+  deviceType?: DeviceType;
   browserInfo?: string;
   deviceKey?: string; // 持久设备身份公钥（防伪造信任）
   publicKey?: string;
@@ -638,8 +651,8 @@ export class Room {
   /**
    * Sanitize string input (truncate to max length)
    */
-  private sanitizeString(str: string, maxLength: number): string {
-    if (!str) return '';
+  private sanitizeString(str: unknown, maxLength: number): string {
+    if (typeof str !== 'string' || !str) return '';
     return str.substring(0, maxLength);
   }
 
@@ -647,7 +660,12 @@ export class Room {
    * Handle peer joining the room
    */
   private async handleJoin(ws: WebSocket, msg: SignalingMessage): Promise<void> {
-    const joinData = msg.data as { name: string; deviceType: 'desktop' | 'mobile' | 'tablet'; browserInfo?: string; deviceKey?: string };
+    const joinData = (msg.data && typeof msg.data === 'object' ? msg.data : {}) as {
+      name?: unknown;
+      deviceType?: unknown;
+      browserInfo?: unknown;
+      deviceKey?: unknown;
+    };
 
     // 重复 join：记录旧 ID（缓存清理 + 通知其他设备旧 ID 离开）
     const oldAttachment = ws.deserializeAttachment() as PeerAttachment | null;
@@ -655,8 +673,10 @@ export class Room {
 
     const peerId = crypto.randomUUID();
 
-    // Sanitize name
-    const sanitizedName = this.sanitizeString(joinData.name || this.generateName(), Room.MAX_NAME_LENGTH);
+    // Sanitize name and validate deviceType against allowlist
+    const rawName = typeof joinData.name === 'string' && joinData.name ? joinData.name : this.generateName();
+    const sanitizedName = this.sanitizeString(rawName, Room.MAX_NAME_LENGTH);
+    const normalizedDeviceType = normalizeDeviceType(joinData.deviceType);
 
     // Get room code from WebSocket tag
     const tags = this.state.getTags(ws);
@@ -666,9 +686,9 @@ export class Room {
     const attachment: PeerAttachment = {
       id: peerId,
       name: sanitizedName,
-      deviceType: joinData.deviceType || 'desktop',
-      browserInfo: this.sanitizeString(joinData.browserInfo || '', 100), // Limit browser info length
-      deviceKey: this.sanitizeString(joinData.deviceKey || '', 500), // 设备身份公钥（SPKI base64）
+      deviceType: normalizedDeviceType,
+      browserInfo: this.sanitizeString(joinData.browserInfo, 100), // Limit browser info length
+      deviceKey: this.sanitizeString(joinData.deviceKey, 500), // 设备身份公钥（SPKI base64）
       isAuthenticated: true, // If they reached here, they are authenticated (or no password required)
       joinedAt: Date.now(),
     };
@@ -696,7 +716,7 @@ export class Room {
 
     const otherPeers = Array.from(activePeers.entries())
       .filter(([id]) => id !== peerId)
-      .map(([id, { attachment: p }]) => ({ id, name: p.name, deviceType: p.deviceType, browserInfo: p.browserInfo, deviceKey: p.deviceKey }));
+      .map(([id, { attachment: p }]) => ({ id, name: p.name, deviceType: normalizeDeviceType(p.deviceType), browserInfo: p.browserInfo, deviceKey: p.deviceKey }));
 
     // Send peer their ID, room code, and list of other peers
     ws.send(JSON.stringify({
