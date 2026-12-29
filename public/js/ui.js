@@ -62,6 +62,19 @@ export const deviceIcons = {
   tablet: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></svg>`
 };
 
+const ALLOWED_DEVICE_TYPES = new Set(['desktop', 'mobile', 'tablet']);
+
+/**
+ * Normalize deviceType against the allowlist
+ * @param {unknown} deviceType
+ * @returns {'desktop' | 'mobile' | 'tablet'}
+ */
+export function normalizeDeviceType(deviceType) {
+  return typeof deviceType === 'string' && ALLOWED_DEVICE_TYPES.has(deviceType)
+    ? deviceType
+    : 'desktop';
+}
+
 // Escape HTML
 export function escapeHtml(str) {
   const div = document.createElement('div');
@@ -194,12 +207,15 @@ export function updateReceiveModal({ senderName, senderDeviceType, senderBrowser
   const senderDeviceInfoEl = document.getElementById('senderDeviceInfo');
   const senderAvatarEl = document.getElementById('senderAvatar');
 
+  const normalizedDeviceType = normalizeDeviceType(senderDeviceType);
   if (senderNameEl) senderNameEl.textContent = senderName || i18n.t('deviceTypes.unknown');
-  if (senderDeviceInfoEl) senderDeviceInfoEl.textContent = senderBrowserInfo || getDeviceLabel(senderDeviceType);
+  if (senderDeviceInfoEl) senderDeviceInfoEl.textContent = senderBrowserInfo || getDeviceLabel(normalizedDeviceType);
 
   if (senderAvatarEl) {
-    senderAvatarEl.className = `sender-avatar ${senderDeviceType || 'desktop'}`;
-    senderAvatarEl.innerHTML = deviceIcons[senderDeviceType] || deviceIcons.desktop;
+    senderAvatarEl.className = `sender-avatar ${normalizedDeviceType}`;
+    senderAvatarEl.innerHTML = Object.hasOwn(deviceIcons, normalizedDeviceType)
+      ? deviceIcons[normalizedDeviceType]
+      : deviceIcons.desktop;
   }
 
   // Update file info
@@ -240,7 +256,8 @@ export function updateReceiveModal({ senderName, senderDeviceType, senderBrowser
  * Get device label from device type
  */
 function getDeviceLabel(deviceType) {
-  const key = `deviceTypes.${deviceType}`;
+  const normalizedType = normalizeDeviceType(deviceType);
+  const key = `deviceTypes.${normalizedType}`;
   return i18n.t(key);
 }
 
@@ -356,23 +373,59 @@ export function showBrowserNotification(options = {}) {
 export function createPeerCard(peer) {
   const card = document.createElement('div');
   card.className = 'peer-card';
-  card.dataset.peerId = peer.id;
-  const icon = deviceIcons[peer.deviceType] || deviceIcons.desktop;
-  const deviceLabel = getDeviceLabel(peer.deviceType);
-  card.innerHTML = `
-    <div class="peer-avatar ${peer.deviceType}">${icon}</div>
-    <div class="connection-mode-badge" data-mode="none" title="${i18n.t('transfer.modes.waiting')}">
-      <span class="mode-icon"></span>
-      <span class="mode-text"></span>
-    </div>
-    <span class="peer-name">${escapeHtml(peer.name)}</span>
-    <span class="peer-device">${deviceLabel}</span>
-    <span class="peer-browser">${escapeHtml(peer.browserInfo || '')}</span>
-    <span class="peer-safety-code" data-role="safety-code"></span>
-    <button class="peer-action-btn" data-peer-id="${peer.id}" data-action="message" title="${i18n.t('chat.placeholder')}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
-    </button>
-  `;
+  card.dataset.peerId = peer.id ?? '';
+
+  const deviceType = normalizeDeviceType(peer.deviceType);
+  const icon = Object.hasOwn(deviceIcons, deviceType) ? deviceIcons[deviceType] : deviceIcons.desktop;
+  const deviceLabel = getDeviceLabel(deviceType);
+
+  const avatar = document.createElement('div');
+  avatar.classList.add('peer-avatar', deviceType);
+  avatar.innerHTML = icon;
+
+  const modeBadge = document.createElement('div');
+  modeBadge.className = 'connection-mode-badge';
+  modeBadge.dataset.mode = 'none';
+  modeBadge.title = i18n.t('transfer.modes.waiting');
+
+  const modeIcon = document.createElement('span');
+  modeIcon.className = 'mode-icon';
+  const modeText = document.createElement('span');
+  modeText.className = 'mode-text';
+  modeBadge.appendChild(modeIcon);
+  modeBadge.appendChild(modeText);
+
+  const nameEl = document.createElement('span');
+  nameEl.className = 'peer-name';
+  nameEl.textContent = peer.name ?? '';
+
+  const deviceEl = document.createElement('span');
+  deviceEl.className = 'peer-device';
+  deviceEl.textContent = deviceLabel;
+
+  const browserEl = document.createElement('span');
+  browserEl.className = 'peer-browser';
+  browserEl.textContent = peer.browserInfo || '';
+
+  const safetyCodeEl = document.createElement('span');
+  safetyCodeEl.className = 'peer-safety-code';
+  safetyCodeEl.dataset.role = 'safety-code';
+
+  const actionBtn = document.createElement('button');
+  actionBtn.className = 'peer-action-btn';
+  actionBtn.dataset.peerId = peer.id ?? '';
+  actionBtn.dataset.action = 'message';
+  actionBtn.title = i18n.t('chat.placeholder');
+  actionBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>';
+
+  card.appendChild(avatar);
+  card.appendChild(modeBadge);
+  card.appendChild(nameEl);
+  card.appendChild(deviceEl);
+  card.appendChild(browserEl);
+  card.appendChild(safetyCodeEl);
+  card.appendChild(actionBtn);
+
   return card;
 }
 

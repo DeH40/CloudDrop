@@ -159,7 +159,7 @@ export const SettingsMixin = {
     }
     this.trustedDevices.set(fingerprint, {
       name: peer.name,
-      deviceType: peer.deviceType,
+      deviceType: ui.normalizeDeviceType(peer.deviceType),
       browserInfo: peer.browserInfo,
       trustedAt: Date.now()
     });
@@ -259,7 +259,7 @@ export const SettingsMixin = {
       <div class="trusted-device-item" data-fingerprint="${device.fingerprint}">
         <div class="trusted-device-info">
           <div class="trusted-device-icon">
-            ${deviceTypeIcons[device.deviceType] || deviceTypeIcons.desktop}
+            ${typeof device.deviceType === 'string' && Object.hasOwn(deviceTypeIcons, device.deviceType) ? deviceTypeIcons[device.deviceType] : deviceTypeIcons.desktop}
           </div>
           <div class="trusted-device-details">
             <div class="trusted-device-name">${ui.escapeHtml(device.name)}</div>
