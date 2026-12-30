@@ -2280,7 +2280,16 @@ export class WebRTCManager {
 
     let blob;
     if (transfer.useIdb) {
-      const stored = await chunkStore.getAllChunks(transfer.fileId);
+      let stored;
+      try {
+        await chunkStore.flush(transfer.fileId);
+        stored = await chunkStore.getAllChunks(transfer.fileId);
+      } catch (err) {
+        console.error('[WebRTC] Failed to flush/read relay IndexedDB chunks:', err);
+        transfer.finalizing = false;
+        this._failRelayTransfer(peerId, transfer);
+        return;
+      }
       if (stored.length !== expectedCount) {
         transfer.finalizing = false;
         this._failRelayTransfer(peerId, transfer);
@@ -2347,11 +2356,12 @@ export class WebRTCManager {
   }
 
   /**
-   * 初始化接收存储：IndexedDB 可用则分块落盘（大文件不占内存），
-   * 否则回退到内存数组
+   * 初始化接收存储：超过阈值的较大文件且 IndexedDB 可用时分块落盘（避免内存 OOM），
+   * 小文件或不支持 IndexedDB 时使用内存数组
    */
   async _initTransferStorage(transfer, fileId, totalChunks) {
-    transfer.useIdb = await chunkStore.isAvailable();
+    const needsIdb = typeof transfer.size === 'number' && transfer.size > TRANSFER.IDB_THRESHOLD;
+    transfer.useIdb = needsIdb ? await chunkStore.isAvailable() : false;
     transfer.chunkCount = 0;
     if (transfer.useIdb) {
       transfer.chunks = null; // 不再驻留内存
@@ -2436,9 +2446,14 @@ export class WebRTCManager {
           let blob = null;
           if (chunkCount === expectedChunks && transfer.received === transfer.size) {
             if (transfer.useIdb) {
-              const stored = await chunkStore.getAllChunks(transfer.fileId);
-              if (stored.length === expectedChunks) {
-                blob = new Blob(stored, { type: transfer.mimeType || 'application/octet-stream' });
+              try {
+                await chunkStore.flush(transfer.fileId);
+                const stored = await chunkStore.getAllChunks(transfer.fileId);
+                if (stored.length === expectedChunks) {
+                  blob = new Blob(stored, { type: transfer.mimeType || 'application/octet-stream' });
+                }
+              } catch (err) {
+                console.error('[WebRTC] Failed to flush/read P2P IndexedDB chunks:', err);
               }
             } else {
               blob = new Blob(transfer.chunks, { type: transfer.mimeType || 'application/octet-stream' });

@@ -101,6 +101,13 @@ export const MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024;
 export const TRANSFER = {
   // Incoming transfer inactivity timeout (no chunks/file-end received)
   INACTIVITY_TIMEOUT: 30000, // 30 seconds
+
+  // IndexedDB disk-staging threshold: files at or below this size stay in memory
+  IDB_THRESHOLD: 16 * 1024 * 1024, // 16 MB
+
+  // IndexedDB batch write limits (caps per-transfer staging buffer to ~3 MB)
+  IDB_BATCH_CHUNKS: 48,
+  IDB_BATCH_BYTES: 3 * 1024 * 1024, // 3 MB
 };
 
 // =============================================================================
