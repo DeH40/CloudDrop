@@ -356,6 +356,17 @@
     "confirmTrust": "Confirmar y confiar",
     "trustedPinned": "Clave pública de {{name}} fijada"
   },
+  "shareMode": {
+    "filesReady": {
+      "one": "{{count}} archivo listo para compartir ({{size}})",
+      "other": "{{count}} archivos listos para compartir ({{size}})"
+    },
+    "imageReady": "Imagen lista para compartir ({{size}})",
+    "textReady": "Texto listo para compartir",
+    "hint": "Haz clic en un dispositivo abajo para enviar, o suelta directamente en una tarjeta",
+    "clickOrDropToSend": "Clic o soltar para enviar",
+    "dropHint": "Suelta sobre una tarjeta para enviar, o en el fondo para preparar"
+  },
   "stagedShare": {
     "ariaLabel": "Archivos listos para enviar",
     "title": {

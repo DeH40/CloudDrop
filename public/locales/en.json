@@ -356,6 +356,17 @@
     "confirmTrust": "Confirm & Trust",
     "trustedPinned": "Pinned {{name}}'s public key - no need to re-verify unless the key changes"
   },
+  "shareMode": {
+    "filesReady": {
+      "one": "{{count}} file ready to share ({{size}})",
+      "other": "{{count}} files ready to share ({{size}})"
+    },
+    "imageReady": "Image ready to share ({{size}})",
+    "textReady": "Text ready to share",
+    "hint": "Click any device below to send, or drop directly onto a card",
+    "clickOrDropToSend": "Click or drop to send",
+    "dropHint": "Drop onto a device card to send, or drop anywhere to stage"
+  },
   "stagedShare": {
     "ariaLabel": "Staged files ready to send",
     "title": {

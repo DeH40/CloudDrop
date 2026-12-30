@@ -355,6 +355,16 @@
     "confirmTrust": "確認一致並信任",
     "trustedPinned": "已固定 {{name}} 的公鑰"
   },
+  "shareMode": {
+    "filesReady": {
+      "other": "{{count}} 個檔案待分享 ({{size}})"
+    },
+    "imageReady": "圖片待分享 ({{size}})",
+    "textReady": "文字待分享",
+    "hint": "點擊下方任意裝置即可傳送，或直接拖放到裝置卡片上",
+    "clickOrDropToSend": "點擊或拖放傳送",
+    "dropHint": "拖放到裝置卡片直接傳送，或釋放在空白處暫存"
+  },
   "stagedShare": {
     "ariaLabel": "待傳送的檔案",
     "title": {

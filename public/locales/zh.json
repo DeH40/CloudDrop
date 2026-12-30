@@ -355,6 +355,16 @@
     "confirmTrust": "确认一致并信任",
     "trustedPinned": "已固定 {{name}} 的公钥，密钥不变无需重复验证"
   },
+  "shareMode": {
+    "filesReady": {
+      "other": "{{count}} 个文件待分享 ({{size}})"
+    },
+    "imageReady": "图片待分享 ({{size}})",
+    "textReady": "文字待分享",
+    "hint": "点击下方任意设备即可发送，或直接拖放到设备卡片上",
+    "clickOrDropToSend": "点击或拖放发送",
+    "dropHint": "拖放到设备卡片直接发送，或释放在空白处暂存"
+  },
   "stagedShare": {
     "ariaLabel": "待发送的文件",
     "title": {

@@ -355,6 +355,16 @@
     "confirmTrust": "확인 및 신뢰",
     "trustedPinned": "{{name}}의 공개 키를 고정했습니다"
   },
+  "shareMode": {
+    "filesReady": {
+      "other": "공유할 파일 {{count}}개 ({{size}})"
+    },
+    "imageReady": "공유할 이미지 ({{size}})",
+    "textReady": "공유할 텍스트",
+    "hint": "아래 기기를 클릭하여 전송하거나 카드 위에 직접 드롭하세요",
+    "clickOrDropToSend": "클릭 또는 드롭하여 전송",
+    "dropHint": "기기 카드에 드롭하여 바로 전송하거나 빈 공간에 드롭하여 대기"
+  },
   "stagedShare": {
     "ariaLabel": "전송 준비된 파일",
     "title": {

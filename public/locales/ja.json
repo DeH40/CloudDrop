@@ -355,6 +355,16 @@
     "confirmTrust": "一致を確認して信頼",
     "trustedPinned": "{{name}} の公開鍵を固定しました"
   },
+  "shareMode": {
+    "filesReady": {
+      "other": "{{count}} 件のファイルを共有準備中 ({{size}})"
+    },
+    "imageReady": "画像を共有準備中 ({{size}})",
+    "textReady": "テキストを共有準備中",
+    "hint": "下のデバイスをクリックして送信するか、カードに直接ドロップしてください",
+    "clickOrDropToSend": "クリックまたはドロップで送信",
+    "dropHint": "デバイスカードにドロップして送信、または背景にドロップして一時保存"
+  },
   "stagedShare": {
     "ariaLabel": "送信準備済みのファイル",
     "title": {

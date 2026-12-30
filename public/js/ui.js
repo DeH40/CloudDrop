@@ -377,7 +377,7 @@ export function showBrowserNotification(options = {}) {
 }
 
 // Create peer card
-export function createPeerCard(peer) {
+export function createPeerCard(peer, onFileDrop) {
   const card = document.createElement('div');
   card.className = 'peer-card';
   card.dataset.peerId = peer.id ?? '';
@@ -418,6 +418,11 @@ export function createPeerCard(peer) {
   safetyCodeEl.className = 'peer-safety-code';
   safetyCodeEl.dataset.role = 'safety-code';
 
+  const dropBadge = document.createElement('span');
+  dropBadge.className = 'peer-drop-badge';
+  dropBadge.dataset.i18n = 'shareMode.clickOrDropToSend';
+  dropBadge.textContent = i18n.t('shareMode.clickOrDropToSend');
+
   const actionBtn = document.createElement('button');
   actionBtn.className = 'peer-action-btn';
   actionBtn.dataset.peerId = peer.id ?? '';
@@ -431,7 +436,53 @@ export function createPeerCard(peer) {
   card.appendChild(deviceEl);
   card.appendChild(browserEl);
   card.appendChild(safetyCodeEl);
+  card.appendChild(dropBadge);
   card.appendChild(actionBtn);
+
+  if (typeof card.addEventListener === 'function') {
+    let dragDepth = 0;
+    const isFileDrag = (e) => {
+      const types = e?.dataTransfer?.types;
+      if (!types) return true;
+      return Array.from(types).includes('Files');
+    };
+
+    card.addEventListener('dragenter', (e) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+      dragDepth++;
+      card.classList.add('drag-over');
+    });
+
+    card.addEventListener('dragover', (e) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
+      card.classList.add('drag-over');
+    });
+
+    card.addEventListener('dragleave', (e) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) {
+        card.classList.remove('drag-over');
+      }
+    });
+
+    card.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragDepth = 0;
+      card.classList.remove('drag-over');
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (files.length > 0 && typeof onFileDrop === 'function') {
+        onFileDrop(peer, files);
+      }
+    });
+  }
 
   return card;
 }
@@ -547,12 +598,11 @@ export function updatePeerConnectionMode(peerId, mode) {
 }
 
 // Add peer to grid
-// Add peer to grid
-export function addPeerToGrid(peer, grid, onClick) {
+export function addPeerToGrid(peer, grid, onClick, onFileDrop) {
   // Check if peer already exists
   const existingCard = grid.querySelector(`[data-peer-id="${peer.id}"]`);
   
-  const card = createPeerCard(peer);
+  const card = createPeerCard(peer, onFileDrop);
   card.addEventListener('click', (e) => onClick(peer, e));
 
   if (existingCard) {
@@ -966,6 +1016,171 @@ export function getCurrentConnectionStatus() {
 // Drop zone
 export function showDropZone() { document.getElementById('dropZone')?.classList.add('active'); }
 export function hideDropZone() { document.getElementById('dropZone')?.classList.remove('active'); }
+
+// Multi-peer non-blocking drag hint
+export function showMultiPeerDragHint() {
+  document.body?.classList?.add('multi-peer-dragging');
+  document.getElementById('multiPeerDropHint')?.setAttribute('aria-hidden', 'false');
+}
+
+export function hideMultiPeerDragHint() {
+  document.body?.classList?.remove('multi-peer-dragging');
+  document.getElementById('multiPeerDropHint')?.setAttribute('aria-hidden', 'true');
+}
+
+export function clearPeerDragHighlights() {
+  document.querySelectorAll('.peer-card.drag-over').forEach((card) => {
+    card.classList.remove('drag-over');
+  });
+}
+
+// Share Mode staging bar helpers
+const SHARE_MODE_ICONS = {
+  files: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
+  text: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>`
+};
+
+/**
+ * Determine whether a document-level paste event should be ignored
+ * (e.g. focus is inside an input, textarea, contenteditable, chat panel, quick join inputs, or open modal).
+ * @param {Element|null} target
+ * @param {Element|null} activeElement
+ * @returns {boolean}
+ */
+export function shouldIgnoreGlobalPaste(target, activeElement = null) {
+  const isEditableOrProtected = (el) => {
+    if (!el) return false;
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (el.isContentEditable) return true;
+    if (typeof el.getAttribute === 'function') {
+      const ce = el.getAttribute('contenteditable');
+      if (ce === '' || ce === 'true') return true;
+    }
+    if (typeof el.closest === 'function') {
+      if (el.closest('[contenteditable="true"], [contenteditable=""]')) return true;
+      if (el.closest('#chatPanel, #chatInput, #quickJoinInputs, .modal.active')) return true;
+    }
+    return false;
+  };
+
+  if (isEditableOrProtected(target) || isEditableOrProtected(activeElement)) {
+    return true;
+  }
+
+  if (getTopModal()) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Extract clipboard payload: files first, plain text second.
+ * @param {DataTransfer|null|undefined} clipboardData
+ * @returns {{ type: 'files', files: File[] } | { type: 'text', text: string } | null}
+ */
+export function extractClipboardPayload(clipboardData) {
+  if (!clipboardData) return null;
+
+  let files = [];
+  if (clipboardData.files && clipboardData.files.length > 0) {
+    files = Array.from(clipboardData.files).filter(Boolean);
+  }
+  if (files.length === 0 && clipboardData.items && clipboardData.items.length > 0) {
+    for (const item of Array.from(clipboardData.items)) {
+      if (item && item.kind === 'file' && typeof item.getAsFile === 'function') {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+  }
+
+  if (files.length > 0) {
+    return { type: 'files', files };
+  }
+
+  if (typeof clipboardData.getData === 'function') {
+    const text = clipboardData.getData('text/plain');
+    if (typeof text === 'string' && text.trim().length > 0) {
+      return { type: 'text', text };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Render the Share Mode staging bar above #peersGrid.
+ * @param {{ type: 'files', files: File[], previewUrl?: string } | { type: 'text', text: string }} payload
+ */
+export function renderShareModeBar(payload) {
+  const bar = document.getElementById('shareModeBar');
+  const preview = document.getElementById('shareModePreview');
+  const titleEl = document.getElementById('shareModeTitle');
+  const snippetEl = document.getElementById('shareModeSnippet');
+  const hintEl = document.getElementById('shareModeHint');
+  if (!bar || !titleEl) return;
+
+  if (payload.type === 'files') {
+    const files = payload.files || [];
+    const totalSize = files.reduce((sum, f) => sum + (f.size || 0), 0);
+    const formattedSize = formatFileSize(totalSize);
+    const isSingleImage = files.length === 1 && typeof files[0].type === 'string' && files[0].type.startsWith('image/');
+
+    titleEl.textContent = isSingleImage
+      ? i18n.t('shareMode.imageReady', { size: formattedSize })
+      : i18n.t('shareMode.filesReady', { count: files.length, size: formattedSize });
+
+    if (snippetEl) {
+      if (files.length === 1 && files[0].name) {
+        snippetEl.textContent = files[0].name;
+        snippetEl.classList.remove('hidden');
+      } else {
+        snippetEl.textContent = '';
+        snippetEl.classList.add('hidden');
+      }
+    }
+
+    if (preview) {
+      preview.innerHTML = '';
+      if (payload.previewUrl) {
+        const img = document.createElement('img');
+        img.className = 'share-mode-thumb';
+        img.src = payload.previewUrl;
+        img.alt = files[0]?.name || i18n.t('fileTypes.image');
+        preview.appendChild(img);
+      } else {
+        preview.innerHTML = SHARE_MODE_ICONS.files;
+      }
+    }
+  } else if (payload.type === 'text') {
+    titleEl.textContent = i18n.t('shareMode.textReady');
+    if (snippetEl) {
+      const normalized = payload.text.replace(/\s+/g, ' ').trim();
+      snippetEl.textContent = normalized.length > 120 ? `${normalized.slice(0, 120)}…` : normalized;
+      snippetEl.classList.remove('hidden');
+    }
+    if (preview) {
+      preview.innerHTML = SHARE_MODE_ICONS.text;
+    }
+  }
+
+  if (hintEl) {
+    hintEl.textContent = i18n.t('shareMode.hint');
+  }
+
+  bar.classList.remove('hidden');
+  document.body?.classList?.add('share-mode-active');
+}
+
+export function hideShareModeBar() {
+  const bar = document.getElementById('shareModeBar');
+  if (bar) {
+    bar.classList.add('hidden');
+  }
+  document.body?.classList?.remove('share-mode-active');
+}
 
 // Check if mobile device
 export function isMobile() {
