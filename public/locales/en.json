@@ -295,7 +295,8 @@
     "room": "Room",
     "send": "Send",
     "share": "Share",
-    "settings": "Settings"
+    "settings": "Settings",
+    "mobileNavLabel": "Primary navigation"
   },
   "quickActions": {
     "title": "Send to...",
@@ -341,5 +342,10 @@
     "warning": "Confirm they match, then pin this device's public key. If the key changes later, a red warning will be shown and trust will be revoked.",
     "confirmTrust": "Confirm & Trust",
     "trustedPinned": "Pinned {{name}}'s public key - no need to re-verify unless the key changes"
+  },
+  "accessibility": {
+    "skipToMain": "Skip to main content",
+    "mainHeading": "CloudDrop - Secure P2P File Sharing",
+    "peersHeading": "Connected Devices"
   }
 }
