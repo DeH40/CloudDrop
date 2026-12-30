@@ -176,8 +176,9 @@ async function rankIceServers(iceServers) {
 /**
  * Fetch ICE servers configuration from the server with health check
  * Results are cached in memory for 5 minutes and in sessionStorage for
- * 30 minutes (avoids the cold-start cost of probing 5 STUN servers with
- * parallel RTCPeerConnections on every page load).
+ * 15 minutes (avoids the cold-start cost of probing 5 STUN servers with
+ * parallel RTCPeerConnections on every page load while staying well within
+ * the shortened 1-hour TURN credential TTL).
  * @param {boolean} forceRefresh - Force refresh cache
  */
 async function fetchIceServers(forceRefresh = false) {
@@ -201,7 +202,7 @@ async function fetchIceServers(forceRefresh = false) {
         if (
           parsed &&
           Array.isArray(parsed.servers) &&
-          now - parsed.timestamp < ICE_SERVERS_CACHE_TTL * 6
+          now - parsed.timestamp < ICE_SERVERS_CACHE_TTL * 3
         ) {
           cachedIceServers = parsed.servers;
           cachedIceServersTimestamp = parsed.timestamp;
