@@ -188,9 +188,21 @@ export const ChatMixin = {
   renderChatHistory(peerId, forceRebuild = false) {
     const messages = this.getMessageHistory(peerId);
     const container = document.getElementById('chatMessages');
+    if (!container) return;
     const renderedCount = this.renderedChatCounts.get(peerId) || 0;
     // 会话切换检测：两个会话消息数相同时，旧逻辑不会清空共享容器
     const peerChanged = this.renderedChatPeer !== peerId;
+    const needsBulkRebuild =
+      messages.length === 0
+        ? (forceRebuild || peerChanged)
+        : (forceRebuild || peerChanged || renderedCount > messages.length || container.children.length !== renderedCount);
+
+    let rebuildToken = null;
+    if (needsBulkRebuild) {
+      this._chatRebuildToken = (this._chatRebuildToken || 0) + 1;
+      rebuildToken = this._chatRebuildToken;
+      container.setAttribute?.('aria-busy', 'true');
+    }
 
     // 空历史：清空容器后渲染一次空状态
     if (messages.length === 0) {
@@ -207,11 +219,18 @@ export const ChatMixin = {
       }
       this.renderedChatCounts.set(peerId, 0);
       this.renderedChatPeer = peerId;
+      if (needsBulkRebuild) {
+        requestAnimationFrame(() => {
+          if (this._chatRebuildToken === rebuildToken) {
+            container.setAttribute?.('aria-busy', 'false');
+          }
+        });
+      }
       return;
     }
 
     // 需要全量重建：强制标记、会话切换、历史缩短或容器与计数不一致
-    if (forceRebuild || peerChanged || renderedCount > messages.length || container.children.length !== renderedCount) {
+    if (needsBulkRebuild) {
       container.innerHTML = '';
       this.renderedChatCounts.set(peerId, 0);
     }
@@ -227,6 +246,9 @@ export const ChatMixin = {
     // Use requestAnimationFrame to ensure DOM is fully updated before scrolling
     // This handles async image loading and prevents race conditions
     requestAnimationFrame(() => {
+      if (needsBulkRebuild && this._chatRebuildToken === rebuildToken) {
+        container.setAttribute?.('aria-busy', 'false');
+      }
       this.scrollChatToBottom(container);
     });
   },

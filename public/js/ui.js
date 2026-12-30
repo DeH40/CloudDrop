@@ -470,11 +470,14 @@ export function updatePeerKeyWarning(peerId, warn) {
 
   const existing = card.querySelector('.peer-key-warning');
   if (warn && !existing) {
+    const warningText = i18n.t('transfer.keyChanged');
     const badge = document.createElement('div');
     badge.className = 'peer-key-warning';
+    badge.setAttribute('role', 'alert');
     badge.title = i18n.t('transfer.keyChangedTitle');
-    badge.textContent = `⚠️ ${i18n.t('transfer.keyChanged')}`;
+    badge.textContent = `⚠️ ${warningText}`;
     card.appendChild(badge);
+    announce(warningText, 'assertive');
   } else if (!warn && existing) {
     existing.remove();
   }
@@ -797,7 +800,67 @@ export function setupModalCloseHandlers() {
   });
 }
 
+// Screen reader live-region announcer
+const announceRafIds = { polite: null, assertive: null };
+
+function scheduleAnnounceFrame(callback) {
+  if (typeof requestAnimationFrame === 'function') {
+    return requestAnimationFrame(callback);
+  }
+  return setTimeout(callback, 0);
+}
+
+function cancelAnnounceFrame(id) {
+  if (id === null) return;
+  if (typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(id);
+  } else {
+    clearTimeout(id);
+  }
+}
+
+/**
+ * Announce a message to screen readers via persistent live regions.
+ * Clears the region first and writes text on the next animation frame so
+ * repeated identical messages are re-announced reliably.
+ * @param {string} message - Message to announce
+ * @param {'polite'|'assertive'} [politeness='polite'] - Live region politeness
+ */
+export function announce(message, politeness = 'polite') {
+  if (message === undefined || message === null) return;
+  const text = String(message).trim();
+  if (!text) return;
+
+  const key = politeness === 'assertive' ? 'assertive' : 'polite';
+  const id = key === 'assertive' ? 'srAnnouncerAssertive' : 'srAnnouncerPolite';
+  const el = document.getElementById(id);
+  if (!el) return;
+
+  cancelAnnounceFrame(announceRafIds[key]);
+  el.textContent = '';
+  announceRafIds[key] = scheduleAnnounceFrame(() => {
+    announceRafIds[key] = null;
+    el.textContent = text;
+  });
+}
+
+function getToastPoliteness(type) {
+  return type === 'error' || type === 'warning' ? 'assertive' : 'polite';
+}
+
 // Transfer progress
+const PROGRESS_MILESTONES = [25, 50, 75, 100];
+const PROGRESS_ANNOUNCE_INTERVAL_MS = 3000;
+let lastAnnouncedMilestone = 0;
+let lastAnnouncedPercent = 0;
+let lastProgressAnnounceTime = 0;
+
+export function resetTransferProgressAnnouncer() {
+  lastAnnouncedMilestone = 0;
+  lastAnnouncedPercent = 0;
+  lastProgressAnnounceTime = Date.now();
+}
+
 export function resetTransferModalState() {
   const modal = document.getElementById('transferModal');
   if (modal) modal.classList.remove('is-error');
@@ -866,8 +929,46 @@ export function updateTransferProgress({ fileName, fileSize, percent, speed, mod
   if (fileName !== undefined) document.getElementById('transferFileName').textContent = fileName;
   if (fileSize !== undefined) document.getElementById('transferFileSize').textContent = formatFileSize(fileSize);
   if (percent !== undefined) {
-    document.getElementById('transferProgress').style.width = `${percent}%`;
-    document.getElementById('transferPercent').textContent = `${Math.round(percent)}%`;
+    const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+    const progressEl = document.getElementById('transferProgress');
+    if (progressEl) {
+      progressEl.style.width = `${percent}%`;
+      progressEl.setAttribute('aria-valuenow', String(clamped));
+      progressEl.setAttribute('aria-valuetext', `${clamped}%`);
+    }
+    const percentEl = document.getElementById('transferPercent');
+    if (percentEl) {
+      percentEl.textContent = `${clamped}%`;
+    }
+
+    const now = Date.now();
+    if (lastProgressAnnounceTime === 0) {
+      lastProgressAnnounceTime = now;
+    }
+
+    let crossedMilestone = 0;
+    for (const milestone of PROGRESS_MILESTONES) {
+      if (clamped >= milestone) {
+        crossedMilestone = milestone;
+      }
+    }
+
+    const hitNewMilestone = crossedMilestone > lastAnnouncedMilestone;
+    const hitTimeWindow =
+      clamped > 0 &&
+      clamped !== lastAnnouncedPercent &&
+      now - lastProgressAnnounceTime >= PROGRESS_ANNOUNCE_INTERVAL_MS;
+
+    if (hitNewMilestone || hitTimeWindow) {
+      if (hitNewMilestone) {
+        lastAnnouncedMilestone = crossedMilestone;
+      }
+      lastAnnouncedPercent = clamped;
+      lastProgressAnnounceTime = now;
+      const titleText = document.getElementById('modalTitle')?.textContent?.trim();
+      const announcement = titleText ? `${titleText}: ${clamped}%` : `${clamped}%`;
+      announce(announcement, 'polite');
+    }
   }
   if (speed !== undefined) document.getElementById('transferSpeed').textContent = formatSpeed(speed);
 
@@ -905,6 +1006,7 @@ export function updateTransferModeIndicator(mode) {
 }
 
 export function showReceivingModal(fileName, fileSize, mode = 'p2p') {
+  resetTransferProgressAnnouncer();
   document.getElementById('modalTitle').textContent = i18n.t('transfer.receiving');
   updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode });
   showModal('transferModal');
@@ -924,6 +1026,7 @@ export function showToast(message, type = 'info', duration = 3000) {
   toast.className = `toast ${type}`;
   toast.innerHTML = `<div class="toast-icon">${icons[type] || icons.info}</div><span class="toast-message">${escapeHtml(message)}</span>`;
   container.appendChild(toast);
+  announce(message, getToastPoliteness(type));
   setTimeout(() => { toast.classList.add('hiding'); setTimeout(() => toast.remove(), 300); }, duration);
 }
 
@@ -932,22 +1035,40 @@ export function showToast(message, type = 'info', duration = 3000) {
 let currentConnectionStatus = 'connecting';
 
 export function updateConnectionStatus(status) {
+  const statusChanged = status !== currentConnectionStatus;
   currentConnectionStatus = status;
   const el = document.getElementById('connectionStatus');
   if (el) {
-    el.className = `connection-status ${status}`;
+    const nextClassName = `connection-status ${status}`;
 
     // 翻译尚未加载完时先保留已有文本，待 i18n.init 完成后统一重绘，避免闪现原始键名
-    if (i18n.isReady) {
+    if (!i18n.isReady) {
+      if (statusChanged || el.className !== nextClassName) {
+        el.className = nextClassName;
+      }
+    } else {
       // 使用 i18n 获取翻译文本
       const statusTextKey = `common.${status}`;
-      const statusTextEl = el.querySelector('.status-text');
-      if (statusTextEl) {
-        statusTextEl.textContent = i18n.t(statusTextKey);
-      }
+      const nextText = i18n.t(statusTextKey);
+      const nextTitle = i18n.t(`header.connectionStatus.${status}`);
+      const textEl = el.querySelector('.status-text');
 
-      // 设置 hover 提示，说明是否已连接到主服务器
-      el.title = i18n.t(`header.connectionStatus.${status}`);
+      // Guard against redundant DOM mutations that trigger duplicate screen-reader speech
+      const alreadyMatches =
+        !statusChanged &&
+        el.className === nextClassName &&
+        textEl &&
+        textEl.textContent === nextText &&
+        el.title === nextTitle;
+
+      if (!alreadyMatches) {
+        el.className = nextClassName;
+        if (textEl && textEl.textContent !== nextText) {
+          textEl.textContent = nextText;
+        }
+        // 设置 hover 提示，说明是否已连接到主服务器
+        el.title = nextTitle;
+      }
     }
   }
 
@@ -996,9 +1117,11 @@ export function showPersistentToast(id, message, type = 'info') {
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
   toast.dataset.persistentId = id;
+  toast.dataset.toastType = type;
   toast.innerHTML = `<div class="toast-icon">${icons[type] || icons.info}</div><span class="toast-message">${escapeHtml(message)}</span>`;
   container.appendChild(toast);
   persistentToasts.set(id, toast);
+  announce(message, getToastPoliteness(type));
 }
 
 export function updatePersistentToast(id, message, type) {
@@ -1015,9 +1138,12 @@ export function updatePersistentToast(id, message, type) {
   
   if (type) {
     toast.className = `toast ${type}`;
+    toast.dataset.toastType = type;
     toast.querySelector('.toast-icon').innerHTML = icons[type] || icons.info;
   }
   toast.querySelector('.toast-message').textContent = message;
+  const effectiveType = type || toast.dataset.toastType || 'info';
+  announce(message, getToastPoliteness(effectiveType));
 }
 
 export function hidePersistentToast(id) {
@@ -1034,6 +1160,8 @@ export function hidePersistentToast(id) {
 // ============================================
 // Secure Room UI Functions
 // ============================================
+
+let lastPasswordStrengthTier = null;
 
 /**
  * Show password strength indicator
@@ -1057,18 +1185,26 @@ export function showPasswordStrength(strength) {
     { width: '100%', token: 'var(--status-success)', key: 'room.passwordStrength.strong' }
   ];
 
-  const level = levels[strength] || levels[0];
+  const tier = levels[strength] ? strength : 0;
+  const level = levels[tier];
+  const label = i18n.t(level.key);
 
   fill.style.width = level.width;
   fill.style.background = level.token;
-  text.textContent = i18n.t(level.key);
+  text.textContent = label;
   text.style.color = level.token;
+
+  if (tier !== lastPasswordStrengthTier) {
+    lastPasswordStrengthTier = tier;
+    announce(label, 'polite');
+  }
 }
 
 /**
  * Hide password strength indicator
  */
 export function hidePasswordStrength() {
+  lastPasswordStrengthTier = null;
   const container = document.getElementById('passwordStrength');
   if (container) {
     container.style.display = 'none';

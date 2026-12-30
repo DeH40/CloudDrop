@@ -103,7 +103,7 @@
             </svg>
           </button>
         </div>
-        <span class="connection-status" id="connectionStatus">
+        <span class="connection-status" id="connectionStatus" role="status" aria-live="polite" aria-atomic="true">
           <span class="status-dot"></span>
           <span class="status-text" data-i18n="common.connecting">连接中...</span>
         </span>
@@ -570,7 +570,8 @@
             <span class="file-size" id="transferFileSize">-</span>
           </div>
           <div class="progress-container">
-            <div class="progress-bar" id="transferProgress"></div>
+            <div class="progress-bar" id="transferProgress" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+              aria-valuenow="0" aria-labelledby="modalTitle"></div>
           </div>
           <div class="transfer-stats">
             <span id="transferPercent">0%</span>
@@ -895,6 +896,7 @@
             <label class="form-label" data-i18n="room.password">房间密码</label>
             <div class="password-input-wrapper">
               <input type="password" class="room-input" id="secureRoomPassword"
+                aria-describedby="passwordStrengthText"
                 data-i18n-placeholder="room.passwordMinLength" placeholder="至少6位字符" minlength="6">
               <button class="btn-icon password-toggle" id="createPasswordToggle" type="button">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -907,7 +909,7 @@
               <div class="password-strength-bar">
                 <div class="password-strength-fill" id="passwordStrengthFill"></div>
               </div>
-              <span class="password-strength-text" id="passwordStrengthText"
+              <span class="password-strength-text" id="passwordStrengthText" role="status" aria-live="polite"
                 data-i18n="room.passwordStrength.weak">弱</span>
             </div>
           </div>
@@ -963,7 +965,7 @@
           </svg>
         </button>
       </div>
-      <div class="chat-messages" id="chatMessages"></div>
+      <div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-relevant="additions text"></div>
       <!-- Image Preview Area -->
       <div class="chat-image-preview" id="chatImagePreview" style="display: none;">
         <div class="preview-image-container">
@@ -997,6 +999,10 @@
 
     <!-- Toast Container -->
     <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Screen Reader Live Regions -->
+    <div id="srAnnouncerPolite" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="srAnnouncerAssertive" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
     <!-- Image Fullscreen Modal -->
     <div class="image-fullscreen-modal" id="imageFullscreenModal">
