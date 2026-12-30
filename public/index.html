@@ -758,6 +758,7 @@
           </button>
         </div>
         <div class="modal-body">
+          <div class="download-media-preview" id="downloadMediaPreview" hidden></div>
           <div class="download-file-info">
             <div class="download-file-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -769,6 +770,7 @@
               <p class="download-file-name" id="downloadFileName">-</p>
               <p class="download-file-size" id="downloadFileSize">-</p>
             </div>
+            <span class="download-auto-status" id="downloadAutoStatus" data-i18n="download.autoDownloaded" hidden>已在桌面端自动下载</span>
           </div>
           <div class="download-actions">
             <a class="btn btn-primary download-btn" id="downloadFileBtn" href="#" download>
@@ -1211,6 +1213,19 @@
               </label>
             </div>
           </div>
+          <!-- Auto-download Setting -->
+          <div class="settings-section">
+            <div class="settings-row settings-toggle-row">
+              <div class="settings-toggle-info">
+                <label class="settings-label" data-i18n="settings.autoDownload.title">自动下载</label>
+                <p class="settings-hint" data-i18n="settings.autoDownload.description">在桌面端自动保存接收完成的文件</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="settingsAutoDownload" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+          </div>
           <!-- Trusted Devices Section -->
           <div class="settings-section">
             <label class="settings-label" data-i18n="settings.trustedDevices">信任的设备</label>
@@ -1318,6 +1333,19 @@
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="popoverNotifications">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+        <!-- Auto-download Setting -->
+        <div class="settings-popover-section">
+          <div class="settings-popover-row">
+            <div class="settings-popover-info">
+              <span class="settings-popover-label" data-i18n="settings.autoDownload.title">自动下载</span>
+              <span class="settings-popover-hint" data-i18n="settings.autoDownload.description">在桌面端自动保存接收完成的文件</span>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="popoverAutoDownload" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>

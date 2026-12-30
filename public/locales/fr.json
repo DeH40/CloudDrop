@@ -241,6 +241,7 @@
     "title": "Fichier reçu",
     "saveFile": "Enregistrer le fichier",
     "saved": "Enregistré : {{name}}",
+    "autoDownloaded": "Téléchargé automatiquement sur ordinateur",
     "shareFile": "Partager"
   },
   "toast": {
@@ -301,6 +302,10 @@
     "notifications": {
       "title": "Notifications du navigateur",
       "description": "Afficher les notifications du navigateur lors de la réception de fichiers ou de messages"
+    },
+    "autoDownload": {
+      "title": "Téléchargement automatique",
+      "description": "Enregistrer automatiquement les fichiers reçus sur ordinateur"
     }
   },
   "navigation": {

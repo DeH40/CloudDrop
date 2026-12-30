@@ -21,6 +21,41 @@ const SET_PASSWORD_REJECTIONS = new Set([
   'PASSWORD_REQUIRED'
 ]);
 
+const IMAGE_PREVIEW_EXTENSIONS = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.bmp', '.ico', '.svg'
+]);
+const VIDEO_PREVIEW_EXTENSIONS = new Set([
+  '.mp4', '.webm', '.ogv', '.mov', '.m4v'
+]);
+const AUDIO_PREVIEW_EXTENSIONS = new Set([
+  '.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac', '.opus', '.oga'
+]);
+const AUTO_DOWNLOAD_REVOKE_DELAY = 1000;
+
+/**
+ * Determine whether a received file can be previewed inline as image, video, or audio.
+ * Prefers blob.type when present and specific; falls back to file extension when empty
+ * or generic (application/octet-stream).
+ */
+export function getMediaPreviewType(fileName = '', blob = null) {
+  const mimeType = typeof blob?.type === 'string' ? blob.type.trim().toLowerCase() : '';
+  if (mimeType && mimeType !== 'application/octet-stream') {
+    if (mimeType.startsWith('image/')) return 'image';
+    if (mimeType.startsWith('video/')) return 'video';
+    if (mimeType.startsWith('audio/')) return 'audio';
+    return null;
+  }
+
+  const name = typeof fileName === 'string' ? fileName.trim().toLowerCase() : '';
+  const dotIndex = name.lastIndexOf('.');
+  if (dotIndex === -1) return null;
+  const ext = name.slice(dotIndex);
+  if (IMAGE_PREVIEW_EXTENSIONS.has(ext)) return 'image';
+  if (VIDEO_PREVIEW_EXTENSIONS.has(ext)) return 'video';
+  if (AUDIO_PREVIEW_EXTENSIONS.has(ext)) return 'audio';
+  return null;
+}
+
 export class CloudDrop {
   constructor() {
     this.peerId = null;
@@ -1458,11 +1493,7 @@ export class CloudDrop {
     };
 
     this.webrtc.onFileReceived = (peerId, name, blob) => {
-      ui.hideModal('transferModal');
-
-      // Show download modal instead of auto-download (better mobile support)
-      this.showFileDownloadModal(name, blob);
-      this.currentTransfer = null;
+      this.handleFileReceived(peerId, name, blob);
     };
 
     // Note: onFileRequest is now handled via signaling (file-request message)
@@ -2385,16 +2416,157 @@ export class CloudDrop {
   }
 
   /**
-   * Show file download modal (for mobile-friendly download)
+   * Programmatically trigger a browser file download from an Object URL
+   */
+  triggerBrowserDownload(url, fileName) {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.style.display = 'none';
+    document.body.appendChild?.(link);
+    link.click();
+    link.remove?.();
+  }
+
+  /**
+   * Handle completed file reception:
+   * - Desktop with autoDownload enabled: automatically save the file.
+   *   Non-media files skip the modal (toast + delayed URL revocation);
+   *   media files still open the modal for inline preview without premature revocation.
+   * - Mobile or autoDownload disabled: open modal for manual save (with inline preview for media).
+   */
+  handleFileReceived(peerId, name, blob) {
+    ui.hideModal('transferModal');
+    this.currentTransfer = null;
+
+    const shouldAutoDownload = Boolean(this.settings?.autoDownload) && !ui.isMobile();
+    const mediaType = getMediaPreviewType(name, blob);
+
+    if (shouldAutoDownload && !mediaType) {
+      const url = URL.createObjectURL(blob);
+      this.triggerBrowserDownload(url, name);
+      ui.showToast(i18n.t('download.saved', { name }), 'success');
+      ui.triggerNotification('file');
+      const revokeDelay = typeof this._autoDownloadRevokeDelay === 'number'
+        ? this._autoDownloadRevokeDelay
+        : AUTO_DOWNLOAD_REVOKE_DELAY;
+      setTimeout(() => URL.revokeObjectURL(url), revokeDelay);
+      return;
+    }
+
+    if (shouldAutoDownload && mediaType) {
+      const modal = document.getElementById('fileDownloadModal');
+      if (modal && modal.classList.contains('active')) {
+        // Modal already open: auto-download immediately with a short-lived URL,
+        // and queue the file for preview without re-downloading when dequeued.
+        const url = URL.createObjectURL(blob);
+        this.triggerBrowserDownload(url, name);
+        ui.showToast(i18n.t('download.saved', { name }), 'success');
+        const revokeDelay = typeof this._autoDownloadRevokeDelay === 'number'
+          ? this._autoDownloadRevokeDelay
+          : AUTO_DOWNLOAD_REVOKE_DELAY;
+        setTimeout(() => URL.revokeObjectURL(url), revokeDelay);
+        this.showFileDownloadModal(name, blob, { autoDownloaded: true });
+        return;
+      }
+
+      this.showFileDownloadModal(name, blob, { autoDownloaded: true });
+      if (this._pendingDownloadUrl) {
+        this.triggerBrowserDownload(this._pendingDownloadUrl, name);
+        ui.showToast(i18n.t('download.saved', { name }), 'success');
+      }
+      return;
+    }
+
+    this.showFileDownloadModal(name, blob, { autoDownloaded: false });
+  }
+
+  /**
+   * Clear and hide the inline media preview container, pausing any active playback
+   */
+  _clearDownloadMediaPreview() {
+    const previewContainer = document.getElementById('downloadMediaPreview');
+    if (!previewContainer) return;
+
+    const mediaElements = previewContainer.querySelectorAll?.('video, audio') || [];
+    mediaElements.forEach((mediaEl) => {
+      try {
+        mediaEl.pause?.();
+        mediaEl.removeAttribute?.('src');
+        mediaEl.load?.();
+      } catch (_) {}
+    });
+
+    previewContainer.innerHTML = '';
+    if (Array.isArray(previewContainer.children)) {
+      previewContainer.children.length = 0;
+    }
+    previewContainer.hidden = true;
+    previewContainer.classList?.remove('active');
+  }
+
+  /**
+   * Render an inline image, video, or audio preview inside #downloadMediaPreview
+   */
+  _renderDownloadMediaPreview(fileName, blob, url) {
+    this._clearDownloadMediaPreview();
+
+    const previewContainer = document.getElementById('downloadMediaPreview');
+    if (!previewContainer) return;
+
+    const mediaType = getMediaPreviewType(fileName, blob);
+    if (!mediaType) return;
+
+    let mediaEl = null;
+    if (mediaType === 'image') {
+      mediaEl = document.createElement('img');
+      mediaEl.src = url;
+      mediaEl.alt = fileName;
+    } else if (mediaType === 'video') {
+      mediaEl = document.createElement('video');
+      mediaEl.src = url;
+      mediaEl.controls = true;
+      mediaEl.playsInline = true;
+      mediaEl.setAttribute?.('controls', '');
+      mediaEl.setAttribute?.('playsinline', '');
+      mediaEl.preload = 'metadata';
+    } else if (mediaType === 'audio') {
+      mediaEl = document.createElement('audio');
+      mediaEl.src = url;
+      mediaEl.controls = true;
+      mediaEl.setAttribute?.('controls', '');
+      mediaEl.preload = 'metadata';
+    }
+
+    if (!mediaEl) return;
+
+    mediaEl.addEventListener('error', () => {
+      if (this._pendingDownloadUrl !== url) return;
+      this._clearDownloadMediaPreview();
+    });
+
+    previewContainer.appendChild?.(mediaEl);
+    previewContainer.hidden = false;
+    previewContainer.classList?.add('active');
+  }
+
+  /**
+   * Show file download modal (with inline media preview & mobile-friendly manual save)
    * 批量接收时若弹窗已打开，则排队展示，避免前一文件的下载 URL 被撤销覆盖
    */
-  showFileDownloadModal(fileName, blob) {
+  showFileDownloadModal(fileName, blob, options = {}) {
+    const autoDownloaded = Boolean(options.autoDownloaded);
     const modal = document.getElementById('fileDownloadModal');
     if (modal && modal.classList.contains('active')) {
       // 弹窗正在展示：入队，等待用户处理完当前文件
-      this.downloadQueue.push({ fileName, blob });
+      this.downloadQueue.push({ fileName, blob, autoDownloaded });
       debugLog(`[App] 下载弹窗排队: ${fileName}（队列 ${this.downloadQueue.length}）`);
       return;
+    }
+
+    if (this._downloadCleanupTimer) {
+      clearTimeout(this._downloadCleanupTimer);
+      this._downloadCleanupTimer = null;
     }
 
     // Store blob URL and File instance for download / native share / cleanup
@@ -2406,9 +2578,17 @@ export class CloudDrop {
     this._pendingDownloadBlob = blob;
     this._pendingDownloadFile = this.createDownloadFile(fileName, blob);
 
+    // Render inline media preview if supported
+    this._renderDownloadMediaPreview(fileName, blob, this._pendingDownloadUrl);
+
     // Update modal content
     document.getElementById('downloadFileName').textContent = fileName;
     document.getElementById('downloadFileSize').textContent = ui.formatFileSize(blob.size);
+
+    const autoStatusEl = document.getElementById('downloadAutoStatus');
+    if (autoStatusEl) {
+      autoStatusEl.hidden = !autoDownloaded;
+    }
 
     // Set download link
     const downloadBtn = document.getElementById('downloadFileBtn');
@@ -2481,6 +2661,18 @@ export class CloudDrop {
    * Clean up download modal resources（关闭后展示队列中的下一个文件）
    */
   cleanupDownloadModal() {
+    if (this._downloadCleanupTimer) {
+      clearTimeout(this._downloadCleanupTimer);
+      this._downloadCleanupTimer = null;
+    }
+
+    this._clearDownloadMediaPreview();
+
+    const autoStatusEl = document.getElementById('downloadAutoStatus');
+    if (autoStatusEl) {
+      autoStatusEl.hidden = true;
+    }
+
     if (this._pendingDownloadUrl) {
       URL.revokeObjectURL(this._pendingDownloadUrl);
       this._pendingDownloadUrl = null;
@@ -2497,7 +2689,7 @@ export class CloudDrop {
     // 展示队列中的下一个文件
     const next = this.downloadQueue.shift();
     if (next) {
-      setTimeout(() => this.showFileDownloadModal(next.fileName, next.blob), 300);
+      setTimeout(() => this.showFileDownloadModal(next.fileName, next.blob, { autoDownloaded: next.autoDownloaded }), 300);
     }
   }
 
@@ -2922,7 +3114,8 @@ export class CloudDrop {
       // Show success toast after user clicks download
       ui.showToast(i18n.t('download.saved', { name: this._pendingDownloadName }), 'success');
       // Delay cleanup to allow download to start
-      setTimeout(() => this.cleanupDownloadModal(), 500);
+      if (this._downloadCleanupTimer) clearTimeout(this._downloadCleanupTimer);
+      this._downloadCleanupTimer = setTimeout(() => this.cleanupDownloadModal(), 500);
     });
 
     // Staged share target banner
@@ -3630,8 +3823,8 @@ export class CloudDrop {
 Object.assign(CloudDrop.prototype, ChatMixin);
 Object.assign(CloudDrop.prototype, SettingsMixin);
 
-// Initialize app
-if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__CLOUDDROP_DISABLE_AUTO_INIT__) {
+// Initialize app (skipped when imported under unit tests)
+if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__CLOUDDROP_DISABLE_AUTO_INIT__ && !globalThis.__CLOUDDROP_TEST__) {
   const app = new CloudDrop();
   app.init().catch(console.error);
 }

@@ -5,6 +5,7 @@ import { i18n } from './i18n.js';
 import * as ui from './ui.js';
 import { STORAGE_KEYS, DEFAULT_SETTINGS } from './config.js';
 import { cryptoManager } from './crypto.js';
+import { debugLog } from './logger.js';
 
 export const SettingsMixin = {
   loadSettings() {
@@ -362,6 +363,7 @@ export const SettingsMixin = {
       ['relayTimeoutRow', 'popoverRelayTimeoutRow']);
     this._bindToggleSync('settingsPrewarm', 'popoverPrewarm', 'enablePrewarm');
     this._bindToggleSync('settingsNotifications', 'popoverNotifications', 'enableNotifications', null, true);
+    this._bindToggleSync('settingsAutoDownload', 'popoverAutoDownload', 'autoDownload');
 
     // 降级超时：两端滑块+输入框四控件双向同步
     this._bindTimeoutSync('settingsRelayTimeoutSlider', 'settingsRelayTimeout',
@@ -496,6 +498,10 @@ export const SettingsMixin = {
     // 通知开关
     const notificationsToggle = document.getElementById(target === 'popover' ? 'popoverNotifications' : 'settingsNotifications');
     if (notificationsToggle) notificationsToggle.checked = this.settings.enableNotifications;
+
+    // 自动下载开关
+    const autoDownloadToggle = document.getElementById(target === 'popover' ? 'popoverAutoDownload' : 'settingsAutoDownload');
+    if (autoDownloadToggle) autoDownloadToggle.checked = this.settings.autoDownload;
 
     // 主题切换
     this.syncThemeToUI(target);

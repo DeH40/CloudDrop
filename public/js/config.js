@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS = {
   relayFallbackTimeout: 5,       // 中继降级超时（秒）
   enablePrewarm: true,           // 是否启用连接预热
   enableNotifications: false,    // 是否启用浏览器通知（默认关闭，用户主动开启时请求权限）
+  autoDownload: true,            // 桌面端接收完成后是否自动下载
 };
 
 // =============================================================================

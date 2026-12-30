@@ -240,6 +240,7 @@
     "title": "ファイルを受信しました",
     "saveFile": "ファイルを保存",
     "saved": "保存しました: {{name}}",
+    "autoDownloaded": "デスクトップで自動ダウンロード済み",
     "shareFile": "共有"
   },
   "toast": {
@@ -300,6 +301,10 @@
     "notifications": {
       "title": "ブラウザ通知",
       "description": "ファイルやメッセージを受信したときにブラウザ通知を表示"
+    },
+    "autoDownload": {
+      "title": "自動ダウンロード",
+      "description": "デスクトップで受信完了したファイルを自動保存"
     }
   },
   "navigation": {

@@ -241,6 +241,7 @@
     "title": "Archivo recibido",
     "saveFile": "Guardar archivo",
     "saved": "Guardado: {{name}}",
+    "autoDownloaded": "Descargado automáticamente en escritorio",
     "shareFile": "Compartir"
   },
   "toast": {
@@ -301,6 +302,10 @@
     "notifications": {
       "title": "Notificaciones del navegador",
       "description": "Mostrar notificaciones del navegador al recibir archivos o mensajes"
+    },
+    "autoDownload": {
+      "title": "Descarga automática",
+      "description": "Guardar automáticamente los archivos recibidos en escritorio"
     }
   },
   "navigation": {

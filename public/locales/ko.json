@@ -240,6 +240,7 @@
     "title": "파일 수신 완료",
     "saveFile": "파일 저장",
     "saved": "저장됨: {{name}}",
+    "autoDownloaded": "데스크톱에서 자동 다운로드됨",
     "shareFile": "공유"
   },
   "toast": {
@@ -300,6 +301,10 @@
     "notifications": {
       "title": "브라우저 알림",
       "description": "파일이나 메시지를 받을 때 브라우저 알림 표시"
+    },
+    "autoDownload": {
+      "title": "자동 다운로드",
+      "description": "데스크톱에서 수신 완료된 파일을 자동 저장"
     }
   },
   "navigation": {

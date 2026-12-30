@@ -241,6 +241,7 @@
     "title": "File Received",
     "saveFile": "Save File",
     "saved": "Saved: {{name}}",
+    "autoDownloaded": "Auto-downloaded on desktop",
     "shareFile": "Share"
   },
   "toast": {
@@ -301,6 +302,10 @@
     "notifications": {
       "title": "Browser Notifications",
       "description": "Show browser notifications when receiving files or messages"
+    },
+    "autoDownload": {
+      "title": "Auto-download",
+      "description": "Automatically save received files on desktop"
     }
   },
   "navigation": {

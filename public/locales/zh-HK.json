@@ -240,6 +240,7 @@
     "title": "文件接收完成",
     "saveFile": "儲存文件",
     "saved": "已儲存: {{name}}",
+    "autoDownloaded": "已在桌面端自動下載",
     "shareFile": "分享"
   },
   "toast": {
@@ -300,6 +301,10 @@
     "notifications": {
       "title": "瀏覽器通知",
       "description": "收到文件或訊息時顯示瀏覽器通知"
+    },
+    "autoDownload": {
+      "title": "自動下載",
+      "description": "在桌面端自動儲存接收完成的檔案"
     }
   },
   "navigation": {
