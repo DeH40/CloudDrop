@@ -12,6 +12,22 @@ const IDENTITY_DB_NAME = 'clouddrop-identity';
 const IDENTITY_DB_VERSION = 1;
 let identityDbPromise = null;
 
+// 复用单一 TextEncoder，避免每个分块重复分配实例
+const textEncoder = new TextEncoder();
+
+/**
+ * 将 AAD 规范化为 WebCrypto 可接受的 BufferSource（或 undefined）。
+ * - null / undefined -> undefined（调用方据此省略 additionalData 以兼容 Safari）
+ * - string -> UTF-8 Uint8Array
+ * - BufferSource -> 原样透传
+ * @param {string | BufferSource | null | undefined} aad
+ * @returns {BufferSource | undefined}
+ */
+function encodeAad(aad) {
+  if (aad === undefined || aad === null) return undefined;
+  return typeof aad === 'string' ? textEncoder.encode(aad) : aad;
+}
+
 function openIdentityDb() {
   if (identityDbPromise) return identityDbPromise;
   identityDbPromise = new Promise((resolve, reject) => {
@@ -52,6 +68,22 @@ async function idbPut(key, value) {
 }
 
 export const IDENTITY_CHALLENGE_DOMAIN = 'clouddrop-id-v2';
+export const ECDH_KEY_SIGNATURE_DOMAIN = 'ecdh-key-v1';
+
+/**
+ * 构建带域分隔的临时 ECDH 公钥签名原文：
+ * 绑定房间号、发送方 peerId 和 Base64 SPKI 格式的临时 ECDH 公钥。
+ * 任一必填字段缺失或包含分隔符 ':' 时 fail-closed 返回 null。
+ */
+export function buildEcdhKeySignaturePayload(roomCode, senderPeerId, publicKeyBase64) {
+  const fields = [roomCode, senderPeerId, publicKeyBase64];
+  for (const field of fields) {
+    if (typeof field !== 'string' || !field || field.includes(':')) {
+      return null;
+    }
+  }
+  return `${ECDH_KEY_SIGNATURE_DOMAIN}:${roomCode}:${senderPeerId}:${publicKeyBase64}`;
+}
 
 /**
  * 构建带域分隔的身份挑战签名原文：
@@ -150,13 +182,23 @@ export class CryptoManager {
    * Import peer's public key and derive shared secret
    * @param {string} peerId - Peer identifier
    * @param {string} publicKeyBase64 - Base64-encoded public key
+   * @param {{ reset?: boolean }} [options] - Set reset: true to explicitly replace an existing key
    */
-  async importPeerPublicKey(peerId, publicKeyBase64) {
+  async importPeerPublicKey(peerId, publicKeyBase64, options = {}) {
+    const reset = Boolean(options && options.reset);
+    const existingKey = this.peerPublicKeys.get(peerId);
+
+    if (existingKey && existingKey !== publicKeyBase64 && !reset) {
+      throw new Error(`Refusing to overwrite existing ECDH public key for peer: ${peerId}`);
+    }
+
+    if (existingKey && existingKey === publicKeyBase64 && this.sharedSecrets.has(peerId) && !reset) {
+      return this.sharedSecrets.get(peerId);
+    }
+
     const keyPair = this.keyPair || await this.generateKeyPair();
     const publicKeyBuffer = this.base64ToArrayBuffer(publicKeyBase64);
 
-    this.peerPublicKeys.set(peerId, publicKeyBase64);
-    
     const peerPublicKey = await crypto.subtle.importKey(
       'spki',
       publicKeyBuffer,
@@ -183,6 +225,13 @@ export class CryptoManager {
       ['encrypt', 'decrypt']
     );
 
+    // Re-check after async crypto ops to prevent concurrent overwrite races
+    const currentKey = this.peerPublicKeys.get(peerId);
+    if (currentKey && currentKey !== publicKeyBase64 && !reset) {
+      throw new Error(`Refusing to overwrite existing ECDH public key for peer: ${peerId}`);
+    }
+
+    this.peerPublicKeys.set(peerId, publicKeyBase64);
     this.sharedSecrets.set(peerId, sharedSecret);
     return sharedSecret;
   }
@@ -268,9 +317,7 @@ export class CryptoManager {
    */
   _buildAesGcmParams(iv, additionalData) {
     // AAD 必须是 BufferSource；字符串统一转 UTF-8 字节
-    const aad = (additionalData === undefined || additionalData === null)
-      ? undefined
-      : (typeof additionalData === 'string' ? new TextEncoder().encode(additionalData) : additionalData);
+    const aad = encodeAad(additionalData);
 
     // Safari 兼容：additionalData 为 undefined 时不能出现在参数对象里，
     // 否则抛 "AeadParams: additionalData: Not a BufferSource"
@@ -333,17 +380,18 @@ export class CryptoManager {
   async encryptChunk(peerId, chunk, aad) {
     let data = chunk;
     let roomIv = null;
+    const aadBytes = encodeAad(aad);
 
     // Layer 1: Room-level encryption (if password is set)
     // AAD 同样绑定 room 层：主动信令 MITM 无法把内层密文换序重封装
     if (this.hasRoomPassword()) {
-      const roomEncrypted = await this.encryptWithRoomKey(data, aad);
+      const roomEncrypted = await this.encryptWithRoomKey(data, aadBytes);
       data = roomEncrypted.encrypted;
       roomIv = roomEncrypted.iv;
     }
 
     // Layer 2: Peer-to-peer encryption（AAD 绑定分块元数据，防换序/替换）
-    const { encrypted, iv: peerIv } = await this.encrypt(peerId, data, aad);
+    const { encrypted, iv: peerIv } = await this.encrypt(peerId, data, aadBytes);
 
     // Format: [room_iv_length (1 byte)][room_iv (0 or 12 bytes)][peer_iv (12 bytes)][encrypted_data]
     const roomIvLength = roomIv ? roomIv.length : 0;
@@ -387,7 +435,9 @@ export class CryptoManager {
    * @returns {Promise<ArrayBuffer>} Decrypted chunk
    */
   async decryptChunk(peerId, data, aad) {
-    const dataArray = new Uint8Array(data);
+    const dataArray = ArrayBuffer.isView(data)
+      ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+      : new Uint8Array(data);
 
     // Parse format: [room_iv_length (1 byte)][room_iv (0 or 12 bytes)][peer_iv (12 bytes)][encrypted_data (含 GCM tag)]
     if (dataArray.length < 1 + 12 + 16) {
@@ -405,14 +455,14 @@ export class CryptoManager {
       if (1 + roomIvLength + 12 + 16 > dataArray.length) {
         throw new Error('Invalid chunk frame');
       }
-      roomIv = dataArray.slice(offset, offset + roomIvLength);
+      roomIv = dataArray.subarray(offset, offset + roomIvLength);
       offset += roomIvLength;
     }
 
-    const peerIv = dataArray.slice(offset, offset + 12);
+    const peerIv = dataArray.subarray(offset, offset + 12);
     offset += 12;
 
-    const encrypted = dataArray.slice(offset);
+    const encrypted = dataArray.subarray(offset);
     if (encrypted.length < 16) {
       throw new Error('Invalid chunk frame');
     }
@@ -427,13 +477,15 @@ export class CryptoManager {
       throw new Error('Unexpected room encryption layer');
     }
 
+    const aadBytes = encodeAad(aad);
+
     // Layer 1: Peer-to-peer decryption（AAD 绑定，防换序/替换）
-    let decrypted = await this.decrypt(peerId, encrypted.buffer, peerIv, aad);
+    let decrypted = await this.decrypt(peerId, encrypted, peerIv, aadBytes);
 
     // Layer 2: Room-level decryption (if password is set)
     // 同一 AAD 绑定 room 层，换序/替换内层密文会解密失败
     if (hasRoomKey && roomIv) {
-      decrypted = await this.decryptWithRoomKey(decrypted, roomIv, aad);
+      decrypted = await this.decryptWithRoomKey(decrypted, roomIv, aadBytes);
     }
 
     return decrypted;
@@ -573,6 +625,57 @@ export class CryptoManager {
       this.base64ToArrayBuffer(signatureBase64),
       new TextEncoder().encode(payload)
     );
+  }
+
+  /**
+   * 用持久设备身份私钥对临时 ECDH 公钥签名（绑定房间号与发送方 peerId）
+   * @param {string} roomCode - 当前房间号
+   * @param {string} senderPeerId - 发送方 peerId
+   * @param {string|null} [publicKeyBase64] - 可选，默认导出本端 ECDH 公钥
+   * @returns {Promise<string>} Base64 ECDSA 签名
+   */
+  async signEphemeralPublicKey(roomCode, senderPeerId, publicKeyBase64 = null) {
+    const keyBase64 = publicKeyBase64 || await this.exportPublicKey();
+    const payload = buildEcdhKeySignaturePayload(roomCode, senderPeerId, keyBase64);
+    if (!payload) {
+      throw new Error('Invalid parameters for ephemeral ECDH key signature');
+    }
+    return this.signIdentityChallenge(payload);
+  }
+
+  /**
+   * 用对端持久设备公钥验证临时 ECDH 公钥签名（fail-closed）
+   * @param {string} devicePublicKeyBase64 - 对端持久设备公钥（SPKI Base64）
+   * @param {string} roomCode - 当前房间号
+   * @param {string} senderPeerId - 发送方 peerId
+   * @param {string} publicKeyBase64 - 对端临时 ECDH 公钥（SPKI Base64）
+   * @param {string} signatureBase64 - Base64 ECDSA 签名
+   * @returns {Promise<boolean>}
+   */
+  async verifyEphemeralPublicKey(
+    devicePublicKeyBase64,
+    roomCode,
+    senderPeerId,
+    publicKeyBase64,
+    signatureBase64
+  ) {
+    if (
+      typeof devicePublicKeyBase64 !== 'string' || !devicePublicKeyBase64 ||
+      typeof signatureBase64 !== 'string' || !signatureBase64
+    ) {
+      return false;
+    }
+
+    const payload = buildEcdhKeySignaturePayload(roomCode, senderPeerId, publicKeyBase64);
+    if (!payload) {
+      return false;
+    }
+
+    try {
+      return Boolean(await this.verifyIdentityChallenge(devicePublicKeyBase64, payload, signatureBase64));
+    } catch (e) {
+      return false;
+    }
   }
 
   /**
