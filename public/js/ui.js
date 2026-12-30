@@ -960,7 +960,10 @@ export function hideDropZone() { document.getElementById('dropZone')?.classList.
 
 // Check if mobile device
 export function isMobile() {
-  return window.innerWidth <= 640 || /mobile|android|iphone|ipad/i.test(navigator.userAgent.toLowerCase());
+  const ua = typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string'
+    ? navigator.userAgent.toLowerCase()
+    : '';
+  return window.innerWidth <= 640 || /mobile|android|iphone|ipad/i.test(ua);
 }
 
 // Check if touch device
