@@ -351,7 +351,7 @@ export class WebRTCManager {
         try {
           // Try P2P with fast timeout - if it fails, switch to relay SILENTLY
           // so the first message/file can go out instantly instead of re-racing
-          const result = await this._raceP2PWithFallbackSilent(peerId);
+          const result = await this._raceP2PWithFallback(peerId, { silent: true });
           debugLog(`[WebRTC] Prewarm result for ${peerId}: ${result}`);
         } catch (err) {
           // Prewarm failure (e.g. relay fallback disabled) - just log
@@ -509,7 +509,7 @@ export class WebRTCManager {
       return false;
     }
 
-    this._resolveKeyWaiters(peerId);
+    this._resolveWaiters('keyWaiters', peerId);
     if (this.onPeerKeyReady) this.onPeerKeyReady(peerId);
     return true;
   }
@@ -854,7 +854,7 @@ export class WebRTCManager {
       this.connectionQuality.delete(peerId);
 
       // Attempt P2P connection silently
-      await this._attemptP2PConnectionSilent(peerId);
+      await this._attemptP2PConnection(peerId, { silent: true });
 
       // If we get here, P2P succeeded!
       debugLog(`[WebRTC] Background P2P reconnect succeeded for ${peerId}`);
@@ -969,7 +969,7 @@ export class WebRTCManager {
     channel.onopen = () => {
       debugLog(`[WebRTC] DataChannel opened with ${peerId}`);
       // Wake up any waitForChannel() waiters
-      this._resolveChannelWaiters(peerId);
+      this._resolveWaiters('channelWaiters', peerId);
       // Reset relay mode when direct channel opens
       this.relayMode.delete(peerId);
       // Stop any background P2P retry since we're now connected
@@ -1000,21 +1000,23 @@ export class WebRTCManager {
   }
 
   // Create offer
-  async createOffer(peerId) {
+  async createOffer(peerId, { silent = false } = {}) {
     // Set flag immediately to prevent race conditions during async setup
     this.makingOffer.set(peerId, true);
 
     try {
-      // Check if we already have a working data channel - skip if so
-      if (this.dataChannels.has(peerId)) {
-        const dc = this.dataChannels.get(peerId);
-        if (dc.readyState === 'open' || dc.readyState === 'connecting') {
-          return; // Already have a working channel
+      if (!silent) {
+        // Check if we already have a working data channel - skip if so
+        if (this.dataChannels.has(peerId)) {
+          const dc = this.dataChannels.get(peerId);
+          if (dc.readyState === 'open' || dc.readyState === 'connecting') {
+            return; // Already have a working channel
+          }
         }
-      }
 
-      // Notify UI that we're connecting (only if we're actually creating new connection)
-      this._notifyConnectionState(peerId, 'connecting', i18n.t('transfer.connection.establishing'));
+        // Notify UI that we're connecting (only if we're actually creating new connection)
+        this._notifyConnectionState(peerId, 'connecting', i18n.t('transfer.connection.establishing'));
+      }
 
       const pc = await this.createConnection(peerId);
 
@@ -1027,15 +1029,19 @@ export class WebRTCManager {
       await pc.setLocalDescription(offer);
 
       debugLog(`[WebRTC] Sending offer to ${peerId}`);
+      const sdp = silent ? pc.localDescription : offer;
       const offerData = publicKeySignature
-        ? { sdp: offer, publicKey, publicKeySignature }
-        : { sdp: offer, publicKey };
+        ? { sdp, publicKey, publicKeySignature }
+        : { sdp, publicKey };
       this.signaling.send({
         type: 'offer',
         to: peerId,
         data: offerData
       });
     } catch (e) {
+      if (silent) {
+        throw e;
+      }
       console.error(`[WebRTC] Error creating offer for ${peerId}:`, e);
     } finally {
       // Only clear flag if we're done (stable) or failed
@@ -1189,28 +1195,26 @@ export class WebRTCManager {
 
     // Step 1: Send file request and wait for confirmation
     debugLog(`[WebRTC] Requesting file transfer permission from ${peerId}`);
-    const accepted = await this._requestFileTransfer(peerId, file, fileId, isRelayMode);
+    const accepted = await this._requestFileTransfer(
+      peerId,
+      fileId,
+      {
+        fileId,
+        name: file.name,
+        size: file.size,
+        mimeType: file.type || 'application/octet-stream', // Add MIME type
+        totalChunks: Math.ceil(file.size / CHUNK_SIZE),
+        transferMode: isRelayMode ? 'relay' : 'p2p'
+      },
+      { file }
+    );
 
     if (!accepted) {
       throw new Error(ERROR_CODES.FILE_DECLINED);
     }
 
     // Step 2: Actually transfer the file
-    if (isRelayMode) {
-      debugLog(`[WebRTC] Sending file to ${peerId} via relay`);
-      return this._sendFileDataViaRelay(peerId, file, fileId);
-    }
-
-    // Verify we have a working P2P channel
-    const dc = this.dataChannels.get(peerId);
-    if (!dc || dc.readyState !== 'open') {
-      debugLog(`[WebRTC] No P2P channel available, using relay for ${peerId}`);
-      this._switchToRelay(peerId, null, true);
-      return this._sendFileDataViaRelay(peerId, file, fileId);
-    }
-
-    debugLog(`[WebRTC] Sending file to ${peerId} via P2P`);
-    return this._sendFileDataViaP2P(peerId, file, fileId, dc);
+    return this._dispatchFileData(peerId, file, fileId, isRelayMode);
   }
 
   /**
@@ -1235,7 +1239,13 @@ export class WebRTCManager {
 
     // Step 1: Send one batch request and wait for a single confirmation
     debugLog(`[WebRTC] Requesting batch transfer permission (${files.length} files) from ${peerId}`);
-    const accepted = await this._requestFileTransferBatch(peerId, metas);
+    const batchId = crypto.randomUUID();
+    const accepted = await this._requestFileTransfer(
+      peerId,
+      batchId,
+      { batchId, files: metas },
+      { file: metas[0], isBatch: true }
+    );
 
     if (!accepted) {
       throw new Error(ERROR_CODES.FILE_DECLINED);
@@ -1250,104 +1260,62 @@ export class WebRTCManager {
         this.onTransferStart({ peerId, fileId: meta.fileId, fileName: meta.name, fileSize: meta.size, direction: 'send' });
       }
 
-      if (isRelayMode) {
-        debugLog(`[WebRTC] Sending batch file ${i + 1}/${files.length} via relay: ${meta.name}`);
-        await this._sendFileDataViaRelay(peerId, files[i], meta.fileId);
-      } else {
-        // Verify we have a working P2P channel
-        const dc = this.dataChannels.get(peerId);
-        if (!dc || dc.readyState !== 'open') {
-          debugLog(`[WebRTC] No P2P channel for batch, using relay for ${meta.name}`);
-          this._switchToRelay(peerId, null, true);
-          await this._sendFileDataViaRelay(peerId, files[i], meta.fileId);
-        } else {
-          debugLog(`[WebRTC] Sending batch file ${i + 1}/${files.length} via P2P: ${meta.name}`);
-          await this._sendFileDataViaP2P(peerId, files[i], meta.fileId, dc);
-        }
-      }
+      await this._dispatchFileData(peerId, files[i], meta.fileId, isRelayMode);
     }
   }
 
   /**
-   * 批量文件请求：一个 file-request 携带全部文件元数据，
-   * 接收方单次确认，响应 fileId 使用 batchId
-   * @returns {Promise<boolean>} - true if accepted, false if declined
+   * Dispatch file data over relay or an open P2P data channel (falling back to relay if needed)
    */
-  _requestFileTransferBatch(peerId, metas) {
-    return new Promise((resolve, reject) => {
-      const batchId = crypto.randomUUID();
+  _dispatchFileData(peerId, file, fileId, isRelayMode) {
+    if (isRelayMode) {
+      debugLog(`[WebRTC] Sending file to ${peerId} via relay: ${file.name}`);
+      return this._sendFileDataViaRelay(peerId, file, fileId);
+    }
 
-      const timeoutId = setTimeout(() => {
-        this.pendingFileRequests.delete(batchId);
-        reject(new Error(ERROR_CODES.FILE_TIMEOUT));
-      }, this.FILE_REQUEST_TIMEOUT);
+    // Verify we have a working P2P channel
+    const dc = this.dataChannels.get(peerId);
+    if (!dc || dc.readyState !== 'open') {
+      debugLog(`[WebRTC] No P2P channel available, using relay for ${peerId}: ${file.name}`);
+      this._switchToRelay(peerId, null, true);
+      return this._sendFileDataViaRelay(peerId, file, fileId);
+    }
 
-      this.pendingFileRequests.set(batchId, {
-        peerId,
-        file: metas[0],
-        isBatch: true,
-        resolve: (accepted) => {
-          clearTimeout(timeoutId);
-          this.pendingFileRequests.delete(batchId);
-          resolve(accepted);
-        },
-        reject: (error) => {
-          clearTimeout(timeoutId);
-          this.pendingFileRequests.delete(batchId);
-          reject(error);
-        }
-      });
-
-      // Batch request always goes through signaling
-      this.signaling.send({
-        type: 'file-request',
-        to: peerId,
-        data: {
-          batchId,
-          files: metas
-        }
-      });
-    });
+    debugLog(`[WebRTC] Sending file to ${peerId} via P2P: ${file.name}`);
+    return this._sendFileDataViaP2P(peerId, file, fileId, dc);
   }
 
   /**
-   * Request file transfer permission from recipient
+   * Request file transfer permission (single or batch) from recipient via signaling
    * @returns {Promise<boolean>} - true if accepted, false if declined
    */
-  async _requestFileTransfer(peerId, file, fileId, isRelayMode) {
+  _requestFileTransfer(peerId, requestId, requestData, pendingMeta) {
     return new Promise((resolve, reject) => {
       const timeoutId = setTimeout(() => {
-        this.pendingFileRequests.delete(fileId);
+        this.pendingFileRequests.delete(requestId);
         reject(new Error(ERROR_CODES.FILE_TIMEOUT));
       }, this.FILE_REQUEST_TIMEOUT);
 
-      this.pendingFileRequests.set(fileId, {
+      this.pendingFileRequests.set(requestId, {
         peerId,
-        file,
+        ...pendingMeta,
         resolve: (accepted) => {
           clearTimeout(timeoutId);
-          this.pendingFileRequests.delete(fileId);
+          this.pendingFileRequests.delete(requestId);
           resolve(accepted);
         },
         reject: (error) => {
           clearTimeout(timeoutId);
-          this.pendingFileRequests.delete(fileId);
+          this.pendingFileRequests.delete(requestId);
           reject(error);
         }
       });
 
-      // Send file request via signaling (always goes through server)
+      // File request always goes through signaling
       this.signaling.send({
         type: 'file-request',
         to: peerId,
-        data: {
-          fileId,
-          name: file.name,
-          size: file.size,
-          mimeType: file.type || 'application/octet-stream', // Add MIME type
-          totalChunks: Math.ceil(file.size / CHUNK_SIZE),
-          transferMode: isRelayMode ? 'relay' : 'p2p'
-        }
+        data: requestData
       });
     });
   }
@@ -2361,6 +2329,85 @@ export class WebRTCManager {
     }
   }
 
+  /**
+   * Handle authorized incoming file-start for both P2P and relay transports
+   */
+  async _handleIncomingFileStart(peerId, msg, { isRelay = false } = {}) {
+    // 授权校验：只接受用户确认过的传输（防未确认推送/DoS），
+    // 并逐字段匹配用户确认的元数据（一次性授权，开始后消费）
+    const authorized = this.authorizedIncoming.get(msg.fileId);
+    if (!authorized || authorized.peerId !== peerId) {
+      debugLog(`[WebRTC] 未授权的 ${isRelay ? 'relay' : 'P2P'} file-start 已拒绝: ${msg.fileId}`);
+      return;
+    }
+    if (!this._matchAuthorizedMeta(authorized, msg)) {
+      console.warn(`[WebRTC] file-start 与授权元数据不一致已拒绝: ${msg.fileId}`);
+      return;
+    }
+    this.authorizedIncoming.delete(msg.fileId);
+
+    // Check if we have a pre-confirmed transfer (from file-request flow)
+    const existingTransfer = this.incomingTransfers.get(peerId);
+    const mode = isRelay ? 'relay' : 'p2p';
+
+    if (existingTransfer && existingTransfer.confirmed && existingTransfer.fileId === msg.fileId) {
+      // Transfer was already confirmed, update with actual start time
+      existingTransfer.startTime = Date.now();
+      existingTransfer.mode = mode;
+      await this._initTransferStorage(existingTransfer, msg.fileId, msg.totalChunks);
+      if (isRelay) {
+        // RESET chunk state to avoid stale data!
+        existingTransfer.received = 0;
+        existingTransfer.totalChunks = msg.totalChunks;
+        existingTransfer.receivedIndices = new Set(); // Track received chunk indices
+      }
+      // Register as active transfer for cancellation support
+      this.activeTransfers.set(msg.fileId, { peerId, direction: 'receive', mode, cancelled: false, abortReason: null });
+      this._resetIncomingInactivityTimer(peerId, existingTransfer);
+      debugLog(
+        isRelay
+          ? `[WebRTC] Starting confirmed relay file transfer: ${msg.name} (chunks reset)`
+          : `[WebRTC] Starting confirmed file transfer: ${msg.name}`
+      );
+    } else {
+      // Clean up any stale transfer first
+      if (existingTransfer) {
+        if (isRelay) {
+          debugLog(`[WebRTC] Cleaning up stale transfer for peer ${peerId}`);
+        }
+        this._cleanupIncomingTransfer(peerId, existingTransfer);
+      }
+
+      // Initialize new transfer
+      const transfer = {
+        fileId: msg.fileId,
+        name: msg.name,
+        size: msg.size,
+        mimeType: msg.mimeType || 'application/octet-stream', // Save MIME type
+        totalChunks: msg.totalChunks,
+        chunks: [],
+        ...(isRelay ? { receivedIndices: new Set() } : {}),
+        received: 0,
+        startTime: Date.now(),
+        confirmed: true, // Mark as confirmed since it's already starting
+        mode
+      };
+      this.incomingTransfers.set(peerId, transfer);
+      await this._initTransferStorage(transfer, msg.fileId, msg.totalChunks);
+      // Register as active transfer
+      this.activeTransfers.set(msg.fileId, { peerId, direction: 'receive', mode, cancelled: false, abortReason: null });
+      this._resetIncomingInactivityTimer(peerId, transfer);
+      debugLog(
+        isRelay
+          ? `[WebRTC] Relay file transfer started (direct): ${msg.name}`
+          : `[WebRTC] File transfer started (direct): ${msg.name}`
+      );
+    }
+
+    // Notify for progress modal update
+    if (this.onFileRequest) this.onFileRequest(peerId, msg);
+  }
+
   // Handle incoming message
   async handleMessage(peerId, data) {
     if (this._destroyed) return;
@@ -2375,55 +2422,7 @@ export class WebRTCManager {
       if (!msg || typeof msg !== 'object') return;
 
       if (msg.type === 'file-start') {
-        // 授权校验：只接受用户确认过的传输（防未确认推送/DoS），
-        // 并逐字段匹配用户确认的元数据（一次性授权，开始后消费）
-        const authorized = this.authorizedIncoming.get(msg.fileId);
-        if (!authorized || authorized.peerId !== peerId) {
-          debugLog(`[WebRTC] 未授权的 P2P file-start 已拒绝: ${msg.fileId}`);
-          return;
-        }
-        if (!this._matchAuthorizedMeta(authorized, msg)) {
-          console.warn(`[WebRTC] file-start 与授权元数据不一致已拒绝: ${msg.fileId}`);
-          return;
-        }
-        this.authorizedIncoming.delete(msg.fileId);
-
-        // Check if we have a pre-confirmed transfer (from file-request flow)
-        const existingTransfer = this.incomingTransfers.get(peerId);
-
-        if (existingTransfer && existingTransfer.confirmed && existingTransfer.fileId === msg.fileId) {
-          // Transfer was already confirmed, update with actual start time
-          existingTransfer.startTime = Date.now();
-          existingTransfer.mode = 'p2p';
-          await this._initTransferStorage(existingTransfer, msg.fileId, msg.totalChunks);
-          // Register as active transfer for cancellation support
-          this.activeTransfers.set(msg.fileId, { peerId, direction: 'receive', mode: 'p2p', cancelled: false, abortReason: null });
-          this._resetIncomingInactivityTimer(peerId, existingTransfer);
-          debugLog(`[WebRTC] Starting confirmed file transfer: ${msg.name}`);
-        } else {
-          // Clean up any stale transfer first
-          if (existingTransfer) {
-            this._cleanupIncomingTransfer(peerId, existingTransfer);
-          }
-          // Legacy flow or direct P2P without confirmation
-          // Initialize new transfer
-          const transfer = {
-            fileId: msg.fileId, name: msg.name, size: msg.size,
-            mimeType: msg.mimeType || 'application/octet-stream', // Save MIME type
-            totalChunks: msg.totalChunks, chunks: [], received: 0, startTime: Date.now(),
-            confirmed: true, // Mark as confirmed since it's already starting
-            mode: 'p2p'
-          };
-          this.incomingTransfers.set(peerId, transfer);
-          await this._initTransferStorage(transfer, msg.fileId, msg.totalChunks);
-          // Register as active transfer
-          this.activeTransfers.set(msg.fileId, { peerId, direction: 'receive', mode: 'p2p', cancelled: false, abortReason: null });
-          this._resetIncomingInactivityTimer(peerId, transfer);
-          debugLog(`[WebRTC] File transfer started (direct): ${msg.name}`);
-        }
-
-        // Notify for progress modal update
-        if (this.onFileRequest) this.onFileRequest(peerId, msg);
+        await this._handleIncomingFileStart(peerId, msg);
       } else if (msg.type === 'file-end') {
         const transfer = this.incomingTransfers.get(peerId);
         if (transfer) {
@@ -2529,63 +2528,7 @@ export class WebRTCManager {
     }
 
     if (data.type === 'file-start') {
-      // 授权校验：只接受用户确认过的传输（防未确认推送/DoS），
-      // 并逐字段匹配用户确认的元数据（一次性授权，开始后消费）
-      const authorized = this.authorizedIncoming.get(data.fileId);
-      if (!authorized || authorized.peerId !== peerId) {
-        debugLog(`[WebRTC] 未授权的 relay file-start 已拒绝: ${data.fileId}`);
-        return;
-      }
-      if (!this._matchAuthorizedMeta(authorized, data)) {
-        console.warn(`[WebRTC] file-start 与授权元数据不一致已拒绝: ${data.fileId}`);
-        return;
-      }
-      this.authorizedIncoming.delete(data.fileId);
-
-      // Check if we have a pre-confirmed transfer (from file-request flow)
-      const existingTransfer = this.incomingTransfers.get(peerId);
-
-      if (existingTransfer && existingTransfer.confirmed && existingTransfer.fileId === data.fileId) {
-        // Transfer was already confirmed - RESET chunk state to avoid stale data!
-        existingTransfer.startTime = Date.now();
-        existingTransfer.mode = 'relay';
-        await this._initTransferStorage(existingTransfer, data.fileId, data.totalChunks);
-        existingTransfer.received = 0;
-        existingTransfer.totalChunks = data.totalChunks;
-        existingTransfer.receivedIndices = new Set(); // Track received chunk indices
-        // Register as active transfer for cancellation support
-        this.activeTransfers.set(data.fileId, { peerId, direction: 'receive', mode: 'relay', cancelled: false, abortReason: null });
-        this._resetIncomingInactivityTimer(peerId, existingTransfer);
-        debugLog(`[WebRTC] Starting confirmed relay file transfer: ${data.name} (chunks reset)`);
-      } else {
-        // Clean up any stale transfer first
-        if (existingTransfer) {
-          debugLog(`[WebRTC] Cleaning up stale transfer for peer ${peerId}`);
-          this._cleanupIncomingTransfer(peerId, existingTransfer);
-        }
-
-        // Initialize new transfer with fresh state
-        const transfer = {
-          fileId: data.fileId, name: data.name, size: data.size,
-          mimeType: data.mimeType || 'application/octet-stream',
-          totalChunks: data.totalChunks,
-          chunks: [],           // Fresh empty array（useIdb 时置空）
-          receivedIndices: new Set(), // Track received chunk indices
-          received: 0,
-          startTime: Date.now(),
-          confirmed: true,
-          mode: 'relay'
-        };
-        this.incomingTransfers.set(peerId, transfer);
-        await this._initTransferStorage(transfer, data.fileId, data.totalChunks);
-        // Register as active transfer
-        this.activeTransfers.set(data.fileId, { peerId, direction: 'receive', mode: 'relay', cancelled: false, abortReason: null });
-        this._resetIncomingInactivityTimer(peerId, transfer);
-        debugLog(`[WebRTC] Relay file transfer started (direct): ${data.name}`);
-      }
-
-      // Notify for progress modal update
-      if (this.onFileRequest) this.onFileRequest(peerId, data);
+      await this._handleIncomingFileStart(peerId, data, { isRelay: true });
     } else if (data.type === 'file-cancel') {
       // Handle cancel message
       this.handleFileCancel(peerId, data);
@@ -2887,25 +2830,13 @@ export class WebRTCManager {
   }
 
   /**
-   * Wake channel waiters (data channel opened)
+   * Wake waiters for an event map (e.g. 'channelWaiters', 'keyWaiters')
    */
-  _resolveChannelWaiters(peerId) {
-    const waiter = this.channelWaiters.get(peerId);
+  _resolveWaiters(mapKey, peerId) {
+    const waiter = this[mapKey].get(peerId);
     if (waiter) {
       clearTimeout(waiter.timer);
-      this.channelWaiters.delete(peerId);
-      waiter.resolve();
-    }
-  }
-
-  /**
-   * Wake key waiters (ECDH shared secret ready)
-   */
-  _resolveKeyWaiters(peerId) {
-    const waiter = this.keyWaiters.get(peerId);
-    if (waiter) {
-      clearTimeout(waiter.timer);
-      this.keyWaiters.delete(peerId);
+      this[mapKey].delete(peerId);
       waiter.resolve();
     }
   }
@@ -3001,23 +2932,42 @@ export class WebRTCManager {
   }
 
   /**
-   * Race P2P connection establishment against a fast-fallback timer
-   * Returns 'p2p' if P2P succeeds, or 'relay' if fallback triggered
+   * Race P2P connection establishment against a fast-fallback timer.
+   * When silent=true (prewarm), suppresses UI toasts, respects relayFallbackEnabled,
+   * and switches to relay silently (badge only) without cancelling the in-flight P2P attempt.
+   * Returns 'p2p', 'relay', or (in silent mode with fallback disabled) 'failed'.
    */
-  async _raceP2PWithFallback(peerId) {
+  async _raceP2PWithFallback(peerId, { silent = false } = {}) {
     // Initialize racing state
-    const racingState = { resolved: false, winner: null };
+    const racingState = silent
+      ? { resolved: false, winner: null, silent: true }
+      : { resolved: false, winner: null };
     this.connectionRacing.set(peerId, racingState);
 
     // Create P2P connection attempt
-    const p2pPromise = this._attemptP2PConnection(peerId).then(() => {
+    const p2pPromise = this._attemptP2PConnection(peerId, { silent }).then(() => {
       if (!racingState.resolved) {
         racingState.resolved = true;
         racingState.winner = 'p2p';
-        debugLog(`[WebRTC] P2P connection won the race for ${peerId}`);
+        debugLog(
+          silent
+            ? `[WebRTC] Prewarm P2P succeeded for ${peerId}`
+            : `[WebRTC] P2P connection won the race for ${peerId}`
+        );
       }
       return 'p2p';
     }).catch(err => {
+      if (silent) {
+        debugLog(`[WebRTC] Prewarm P2P failed for ${peerId}: ${err.message}`);
+        // If we already fell back to relay, take over background P2P retrying now
+        // that the in-flight prewarm attempt has ended.
+        if (this.relayMode.get(peerId) && !this.p2pRetryTimers.has(peerId)) {
+          debugLog(`[WebRTC] In-flight prewarm attempt ended for ${peerId}, starting background P2P retry`);
+          this._startBackgroundP2PRetry(peerId);
+        }
+        return racingState.winner || 'failed';
+      }
+
       debugLog(`[WebRTC] P2P attempt failed for ${peerId}: ${err.message}`);
       // P2P 失败时自动切换到中继，而不是抛出错误导致整个流程失败
       if (!racingState.resolved) {
@@ -3031,9 +2981,19 @@ export class WebRTCManager {
     });
 
     // Create fast-fallback timer
-    const fallbackPromise = new Promise((resolve) => {
-      // Show "slow connection" hint after threshold
-      const slowTimer = setTimeout(() => {
+    const fallbackPromise = new Promise((resolve, reject) => {
+      const fallbackToRelaySilent = () => {
+        if (racingState.resolved) return;
+        racingState.resolved = true;
+        racingState.winner = 'relay';
+        debugLog(`[WebRTC] Prewarm falling back to relay for ${peerId} (proactive)`);
+        // Silent switch + skip background retry (the in-flight attempt above is still running)
+        this._switchToRelay(peerId, null, true, true);
+        resolve('relay');
+      };
+
+      // Show "slow connection" hint after threshold (active mode only)
+      const slowTimer = silent ? null : setTimeout(() => {
         if (!racingState.resolved) {
           this._notifyConnectionState(peerId, 'slow', i18n.t('transfer.connection.slow'));
         }
@@ -3041,14 +3001,15 @@ export class WebRTCManager {
 
       // Fast fallback timer
       const fallbackTimer = setTimeout(() => {
-        clearTimeout(slowTimer);
+        if (slowTimer) clearTimeout(slowTimer);
 
         if (!racingState.resolved) {
-          // Check if we should give up on P2P based on ICE candidates
-          const shouldFallback = this._shouldFastFallback(peerId) ||
-            !this._hasP2PProgress(peerId);
-
-          if (shouldFallback) {
+          const p2pStalled = this._shouldFastFallback(peerId) || !this._hasP2PProgress(peerId);
+          if (silent) {
+            if (this.relayFallbackEnabled && p2pStalled) {
+              fallbackToRelaySilent();
+            }
+          } else if (p2pStalled) {
             debugLog(`[WebRTC] Fast-fallback triggered for ${peerId}`);
             this._switchToRelay(peerId, i18n.t('transfer.connection.switchedToRelay'));
             resolve('relay');
@@ -3061,26 +3022,45 @@ export class WebRTCManager {
 
       // Ultimate timeout - switch to relay if P2P not established
       const ultimateTimer = setTimeout(() => {
-        clearTimeout(slowTimer);
+        if (slowTimer) clearTimeout(slowTimer);
         clearTimeout(fallbackTimer);
 
         if (!racingState.resolved) {
-          debugLog(`[WebRTC] Ultimate timeout for ${peerId}, switching to relay`);
-          this._switchToRelay(peerId, i18n.t('transfer.connection.timeoutSwitchRelay'));
-          resolve('relay');
+          if (silent) {
+            if (this.relayFallbackEnabled) {
+              fallbackToRelaySilent();
+            } else {
+              reject(new Error('Prewarm ultimate timeout - will retry on actual transfer'));
+            }
+          } else {
+            debugLog(`[WebRTC] Ultimate timeout for ${peerId}, switching to relay`);
+            this._switchToRelay(peerId, i18n.t('transfer.connection.timeoutSwitchRelay'));
+            resolve('relay');
+          }
         }
       }, CONNECTION_TIMEOUT);
 
+      const clearTimers = () => {
+        if (slowTimer) clearTimeout(slowTimer);
+        clearTimeout(fallbackTimer);
+        clearTimeout(ultimateTimer);
+      };
+
       // Clean up timers when resolved
-      p2pPromise.then(() => {
-        clearTimeout(slowTimer);
-        clearTimeout(fallbackTimer);
-        clearTimeout(ultimateTimer);
-      }).catch(() => {
-        clearTimeout(slowTimer);
-        clearTimeout(fallbackTimer);
-        clearTimeout(ultimateTimer);
-      });
+      p2pPromise.then((result) => {
+        clearTimers();
+        if (!silent) return;
+        if (racingState.resolved) {
+          resolve(racingState.winner);
+        } else if (result === 'p2p') {
+          resolve('p2p');
+        } else if (this.relayFallbackEnabled) {
+          // P2P attempt failed before any timer fired - fall back now
+          fallbackToRelaySilent();
+        } else {
+          resolve('failed');
+        }
+      }).catch(clearTimers);
     });
 
     // Race: P2P success vs fallback timer
@@ -3088,99 +3068,6 @@ export class WebRTCManager {
       p2pPromise,
       fallbackPromise
     ]).finally(() => {
-      this.connectionRacing.delete(peerId);
-    });
-
-    // Expose the promise so concurrent callers (e.g. ensureConnection) can
-    // await the same race instead of starting a competing one
-    racingState.promise = racePromise;
-    return racePromise;
-  }
-
-  /**
-   * Silent version of _raceP2PWithFallback for prewarming
-   * No UI toasts. On fallback the peer is SILENTLY marked as relay (badge only)
-   * and encryption keys are pre-exchanged, so the first message/file goes out
-   * instantly instead of re-running the whole race. The in-flight P2P attempt
-   * keeps running in the background - if it eventually opens a data channel,
-   * setupDataChannel.onopen upgrades the connection back to P2P automatically.
-   */
-  async _raceP2PWithFallbackSilent(peerId) {
-    const racingState = { resolved: false, winner: null, silent: true };
-    this.connectionRacing.set(peerId, racingState);
-
-    // Create P2P connection attempt (silent - no notification)
-    const p2pPromise = this._attemptP2PConnectionSilent(peerId).then(() => {
-      if (!racingState.resolved) {
-        racingState.resolved = true;
-        racingState.winner = 'p2p';
-        debugLog(`[WebRTC] Prewarm P2P succeeded for ${peerId}`);
-      }
-      return 'p2p';
-    }).catch(err => {
-      debugLog(`[WebRTC] Prewarm P2P failed for ${peerId}: ${err.message}`);
-      // If we already fell back to relay, take over background P2P retrying now
-      // that the in-flight prewarm attempt has ended.
-      if (this.relayMode.get(peerId) && !this.p2pRetryTimers.has(peerId)) {
-        debugLog(`[WebRTC] In-flight prewarm attempt ended for ${peerId}, starting background P2P retry`);
-        this._startBackgroundP2PRetry(peerId);
-      }
-      return racingState.winner || 'failed';
-    });
-
-    // Proactive fallback: if P2P isn't established quickly, switch to relay
-    // silently (badge only) so subsequent sends are instant.
-    const fallbackPromise = new Promise((resolve, reject) => {
-      const fallbackToRelay = () => {
-        if (racingState.resolved) return;
-        racingState.resolved = true;
-        racingState.winner = 'relay';
-        debugLog(`[WebRTC] Prewarm falling back to relay for ${peerId} (proactive)`);
-        // Silent switch + skip background retry (the in-flight attempt above is still running)
-        this._switchToRelay(peerId, null, true, true);
-        resolve('relay');
-      };
-
-      // Fast fallback timer (respects user's relay fallback setting)
-      const fallbackTimer = setTimeout(() => {
-        if (!racingState.resolved) {
-          const shouldFallback = this.relayFallbackEnabled &&
-            (this._shouldFastFallback(peerId) || !this._hasP2PProgress(peerId));
-          if (shouldFallback) {
-            fallbackToRelay();
-          }
-        }
-      }, this.relayFallbackTimeout);
-
-      // Ultimate timeout
-      const ultimateTimer = setTimeout(() => {
-        clearTimeout(fallbackTimer);
-        if (!racingState.resolved) {
-          if (this.relayFallbackEnabled) {
-            fallbackToRelay();
-          } else {
-            reject(new Error('Prewarm ultimate timeout - will retry on actual transfer'));
-          }
-        }
-      }, CONNECTION_TIMEOUT);
-
-      p2pPromise.then((result) => {
-        clearTimeout(fallbackTimer);
-        clearTimeout(ultimateTimer);
-        if (racingState.resolved) {
-          resolve(racingState.winner);
-        } else if (result === 'p2p') {
-          resolve('p2p');
-        } else if (this.relayFallbackEnabled) {
-          // P2P attempt failed before any timer fired - fall back now
-          fallbackToRelay();
-        } else {
-          resolve('failed');
-        }
-      });
-    });
-
-    const racePromise = Promise.race([p2pPromise, fallbackPromise]).finally(() => {
       this.connectionRacing.delete(peerId);
     });
 
@@ -3203,40 +3090,6 @@ export class WebRTCManager {
       // Non-fatal - the key exchange will be retried on first actual send
       console.warn(`[WebRTC] Prewarm key exchange failed for ${peerId}: ${err.message}`);
     });
-  }
-
-  /**
-   * Silent P2P connection attempt (for prewarming)
-   */
-  async _attemptP2PConnectionSilent(peerId) {
-    this.makingOffer.set(peerId, true);
-
-    try {
-      const pc = await this.createConnection(peerId);
-      const channel = pc.createDataChannel('file-transfer', { ordered: true });
-      this.setupDataChannel(peerId, channel);
-
-      const { publicKey, publicKeySignature } = await this._exportSignedPublicKey();
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-
-      const offerData = publicKeySignature
-        ? { sdp: pc.localDescription, publicKey, publicKeySignature }
-        : { sdp: pc.localDescription, publicKey };
-      this.signaling.send({
-        type: 'offer',
-        to: peerId,
-        data: offerData
-      });
-    } finally {
-      this.makingOffer.set(peerId, false);
-    }
-
-    // Wait for channel and key
-    await Promise.all([
-      this.waitForChannel(peerId, CONNECTION_TIMEOUT),
-      this.waitForEncryptionKey(peerId, CONNECTION_TIMEOUT)
-    ]);
   }
 
   /**
@@ -3267,13 +3120,16 @@ export class WebRTCManager {
   }
 
   /**
-   * Attempt P2P connection
+   * Attempt P2P connection (active or silent prewarm/reconnect)
    */
-  async _attemptP2PConnection(peerId) {
-    const channel = this.dataChannels.get(peerId);
-
-    if (!channel || channel.readyState === 'closed') {
-      await this.createOffer(peerId);
+  async _attemptP2PConnection(peerId, { silent = false } = {}) {
+    if (silent) {
+      await this.createOffer(peerId, { silent: true });
+    } else {
+      const channel = this.dataChannels.get(peerId);
+      if (!channel || channel.readyState === 'closed') {
+        await this.createOffer(peerId);
+      }
     }
 
     // Wait for channel and key with timeout
@@ -3282,7 +3138,9 @@ export class WebRTCManager {
       this.waitForEncryptionKey(peerId, CONNECTION_TIMEOUT)
     ]);
 
-    debugLog(`[WebRTC] P2P connection established with ${peerId}`);
+    if (!silent) {
+      debugLog(`[WebRTC] P2P connection established with ${peerId}`);
+    }
   }
 
   _notifyConnectionState(peerId, status, message) {
