@@ -13,10 +13,8 @@
     "accept": "接受",
     "decline": "拒绝",
     "send": "发送",
-    "save": "保存",
     "copy": "复制",
     "copied": "已复制",
-    "loading": "加载中...",
     "connecting": "连接中...",
     "connected": "已连接",
     "disconnected": "已断开",
@@ -105,7 +103,6 @@
       "p2pTooltip": "设备间直接点对点连接,无需经过服务器,传输速度更快、延迟更低",
       "relay": "中继传输",
       "relayTooltip": "通过服务器中继传输,数据仍然端到端加密,确保传输安全可靠",
-      "connecting": "正在连接",
       "waiting": "等待对方确认"
     },
     "connection": {
@@ -123,17 +120,12 @@
     "transferCancelled": "传输已取消",
     "senderCancelled": "{{name}} 已取消发送",
     "transferIncomplete": "传输失败：文件不完整，请重试",
-    "safetyCodeTitle": "安全码：两台设备显示一致即确认连接未被中间人篡改",
-    "transferComplete": "传输完成",
     "fileIndex": "第 {{current}} / {{total}} 个文件",
     "batchProgress": "已传输 {{completed}} / {{total}} 个文件",
     "preparingZip": "正在打包 ZIP 压缩包...",
     "releaseToDrop": "释放以发送文件",
     "fileCount": {
       "other": "{{count}} 个文件"
-    },
-    "deviceCount": {
-      "other": "{{count}} 个设备"
     },
     "safetyCodeClickHint": "点击查看完整验证（安全词 + 二维码 + 完整指纹）",
     "safetyCodeUnavailable": "对方密钥尚未就绪，稍后再试",
@@ -343,10 +335,6 @@
   },
   "errors": {
     "connectionFailed": "连接失败",
-    "transferFailed": "传输失败",
-    "fileTooBig": "文件过大",
-    "unsupportedBrowser": "浏览器不支持",
-    "networkError": "网络错误",
     "fileReadFailed": "文件读取失败",
     "imageLoadFailed": "图片加载失败",
     "messageTooLarge": "消息超过大小限制(256KB)，发送失败",
