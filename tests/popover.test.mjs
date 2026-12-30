@@ -76,6 +76,12 @@ globalThis.document = {
   addEventListener: () => {}
 };
 
+Object.defineProperty(globalThis, 'navigator', {
+  value: { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' },
+  configurable: true,
+  writable: true
+});
+
 const ui = await import('../public/js/ui.js');
 const { SettingsMixin } = await import('../public/js/settings.js');
 
