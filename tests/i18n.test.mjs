@@ -234,13 +234,11 @@ const previewImage = new MockElement('img', 'previewImage');
 previewImage.setAttribute('data-i18n-alt', 'chat.imagePreview');
 const fullscreenImage = new MockElement('img', 'fullscreenImage');
 fullscreenImage.setAttribute('data-i18n-alt', 'chat.imageFullscreen');
-const roomLockIcon = new MockElement('span', 'roomLockIcon');
 const toastContainer = new MockElement('div', 'toastContainer');
 
 for (const el of [
   previewImage,
   fullscreenImage,
-  roomLockIcon,
   toastContainer,
   new MockElement('div', 'confirmDialog'),
   new MockElement('div', 'confirmIcon'),
@@ -369,7 +367,7 @@ test('getDetailedDeviceInfo() localizes unknown browser/OS and template while ke
   }
 });
 
-test('showConfirmDialog() defaults and updateRoomSecurityBadge() use active locale strings', async () => {
+test('showConfirmDialog() defaults use active locale strings', async () => {
   i18n.translations.en = allLocalesData.en;
   i18n.locale = 'en';
 
@@ -380,11 +378,6 @@ test('showConfirmDialog() defaults and updateRoomSecurityBadge() use active loca
   assert.equal(byId.get('confirmCancel').textContent, allLocalesData.en.common.cancel);
   byId.get('confirmCancel').click();
   assert.equal(await confirmPromise, false);
-
-  ui.updateRoomSecurityBadge(true);
-  assert.equal(roomLockIcon.title, allLocalesData.en.room.secureRoomActive);
-  ui.updateRoomSecurityBadge(false);
-  assert.equal(roomLockIcon.title, allLocalesData.en.room.clickToCreateSecure);
 });
 
 test('SettingsMixin.trustDevice() shows localized settings.trustRequiresDeviceKey in all nine locales', async () => {

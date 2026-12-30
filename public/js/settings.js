@@ -3,7 +3,6 @@
  */
 import { i18n } from './i18n.js';
 import * as ui from './ui.js';
-import { debugLog } from './logger.js';
 import { STORAGE_KEYS, DEFAULT_SETTINGS } from './config.js';
 import { cryptoManager } from './crypto.js';
 

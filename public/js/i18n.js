@@ -61,7 +61,7 @@ export class I18n {
     }
 
     // 3. Check browser language
-    const browserLang = navigator.language || navigator.userLanguage;
+    const browserLang = navigator.language || '';
     const langCode = browserLang.split('-')[0].toLowerCase();
 
     // Map browser language codes to supported locales
@@ -474,37 +474,6 @@ export class I18n {
    */
   getCurrentLocale() {
     return this.locale;
-  }
-
-  /**
-   * Get locale display name
-   * @param {string} locale - Locale code
-   * @returns {string} Display name
-   */
-  getLocaleDisplayName(locale) {
-    const names = {
-      'en': 'English',
-      'zh': '简体中文',
-      'zh-HK': '繁體中文',
-      'ja': '日本語',
-      'ko': '한국어',
-      'es': 'Español',
-      'fr': 'Français',
-      'de': 'Deutsch',
-      'ar': 'العربية'
-    };
-    return names[locale] || locale;
-  }
-
-  /**
-   * Get all supported locales with display names
-   * @returns {Array<{code: string, name: string}>}
-   */
-  getSupportedLocales() {
-    return this.supportedLocales.map(code => ({
-      code,
-      name: this.getLocaleDisplayName(code)
-    }));
   }
 }
 
