@@ -39,6 +39,8 @@ class MockElement {
     this.style = {};
     this._textContent = '';
     this._rawInnerHTML = null;
+    this._parsedButtons = null;
+    this._listeners = new Map();
     this.classList = {
       add: (...cls) => {
         for (const c of cls) {
@@ -85,6 +87,7 @@ class MockElement {
     this.children = [];
     this._textContent = '';
     this._rawInnerHTML = String(val);
+    this._parsedButtons = null;
   }
 
   get outerHTML() {
@@ -117,13 +120,39 @@ class MockElement {
     return null;
   }
 
-  querySelectorAll() {
+  addEventListener(event, handler) {
+    if (!this._listeners.has(event)) this._listeners.set(event, []);
+    this._listeners.get(event).push(handler);
+  }
+
+  async click() {
+    const handlers = this._listeners.get('click') || [];
+    for (const handler of handlers) {
+      await handler({ currentTarget: this, target: this, stopPropagation() {} });
+    }
+  }
+
+  querySelectorAll(selector) {
+    if (selector === '.btn-untrust' && this._rawInnerHTML) {
+      if (!this._parsedButtons) {
+        this._parsedButtons = [];
+        const re = /<button\b[^>]*class="[^"]*\bbtn-untrust\b[^"]*"[^>]*data-fingerprint="([^"]*)"[^>]*>/g;
+        let match;
+        while ((match = re.exec(this._rawInnerHTML)) !== null) {
+          const btn = new MockElement('button');
+          btn.className = 'btn-untrust';
+          btn.dataset.fingerprint = match[1];
+          this._parsedButtons.push(btn);
+        }
+      }
+      return this._parsedButtons;
+    }
     return [];
   }
 }
 
 const byId = new Map();
-for (const id of ['senderName', 'senderDeviceInfo', 'senderAvatar', 'receiveFileName', 'receiveFileSize', 'receiveFileType', 'fileIconLarge', 'receiveModeBadge', 'trustedDevicesList']) {
+for (const id of ['senderName', 'senderDeviceInfo', 'senderAvatar', 'receiveFileName', 'receiveFileSize', 'receiveFileType', 'fileIconLarge', 'receiveModeBadge', 'trustedDevicesList', 'popoverTrustedDevicesList']) {
   byId.set(id, new MockElement('div', id));
 }
 
@@ -382,4 +411,136 @@ test('renderTrustedDevicesList guards deviceTypeIcons lookup against prototype k
 
   assert.equal(container.innerHTML.includes('function '), false, 'must not render inherited prototype function');
   assert.equal(container.innerHTML.includes('<svg viewBox="0 0 24 24"'), true, 'should render desktop/mobile SVG icons');
+});
+
+test('syncTrustedDevicesToUI("modal") produces identical markup to renderTrustedDevicesList()', () => {
+  const modalContainer = byId.get('trustedDevicesList');
+  const devices = [
+    { fingerprint: 'fp-desk', name: '<b>Alice</b>', deviceType: 'desktop', browserInfo: '<img src=x>' },
+    { fingerprint: 'fp-mob', name: 'Bob Phone', deviceType: 'mobile', browserInfo: 'Safari on iOS' },
+    { fingerprint: 'fp-proto', name: 'Proto', deviceType: 'toString', browserInfo: '' },
+  ];
+  const fakeSettings = {
+    getTrustedDevicesList: () => devices,
+    trustedDevices: new Map(devices.map((d) => [d.fingerprint, d])),
+  };
+
+  SettingsMixin.renderTrustedDevicesList.call(fakeSettings);
+  const modalViaRender = modalContainer.innerHTML;
+
+  modalContainer.innerHTML = '';
+  SettingsMixin.syncTrustedDevicesToUI.call(fakeSettings, 'modal');
+  const modalViaSync = modalContainer.innerHTML;
+
+  assert.equal(modalViaSync, modalViaRender);
+  assert.equal(modalViaSync.includes('trusted-device-details'), true);
+  assert.equal(modalViaSync.includes(ui.deviceIcons.desktop), true);
+  assert.equal(modalViaSync.includes(ui.deviceIcons.mobile), true);
+  assert.equal(modalViaSync.includes('<b>Alice</b>'), false, 'device name must be HTML-escaped');
+  assert.equal(modalViaSync.includes('<img src=x>'), false, 'browserInfo must be HTML-escaped');
+  assert.equal(modalViaSync.includes('function '), false);
+});
+
+test('syncTrustedDevicesToUI preserves modal and popover empty-state classes and renders popover items', () => {
+  const modalContainer = byId.get('trustedDevicesList');
+  const popoverContainer = byId.get('popoverTrustedDevicesList');
+  const emptySettings = {
+    getTrustedDevicesList: () => [],
+    trustedDevices: new Map(),
+  };
+
+  SettingsMixin.syncTrustedDevicesToUI.call(emptySettings, 'modal');
+  assert.equal(modalContainer.innerHTML.includes('class="trusted-empty"'), true);
+
+  SettingsMixin.syncTrustedDevicesToUI.call(emptySettings, 'popover');
+  assert.equal(popoverContainer.innerHTML.includes('class="settings-popover-empty"'), true);
+
+  const devices = [
+    { fingerprint: 'fp-tab', name: 'iPad Pro', deviceType: 'tablet', browserInfo: 'Safari' },
+  ];
+  const populatedSettings = {
+    getTrustedDevicesList: () => devices,
+    trustedDevices: new Map(devices.map((d) => [d.fingerprint, d])),
+  };
+
+  SettingsMixin.syncTrustedDevicesToUI.call(populatedSettings, 'popover');
+  assert.equal(popoverContainer.innerHTML.includes('trusted-device-details'), true);
+  assert.equal(popoverContainer.innerHTML.includes(ui.deviceIcons.tablet), true);
+  assert.equal(popoverContainer.innerHTML.includes('iPad Pro'), true);
+});
+
+test('untrust click handler requires confirmation and refreshes both modal and popover lists', async () => {
+  const modalContainer = byId.get('trustedDevicesList');
+  const popoverContainer = byId.get('popoverTrustedDevicesList');
+
+  const createSettingsState = (confirmResult) => {
+    const trustedDevices = new Map([
+      ['fp-1', { name: '<script>x</script>', deviceType: 'mobile', browserInfo: 'Chrome' }],
+    ]);
+    const confirmCalls = [];
+    const removed = [];
+    return {
+      trustedDevices,
+      confirmCalls,
+      removed,
+      getTrustedDevicesList() {
+        return Array.from(this.trustedDevices.entries()).map(([fingerprint, info]) => ({
+          fingerprint,
+          ...info,
+        }));
+      },
+      async _confirmUntrustDevice(name) {
+        confirmCalls.push(name);
+        return confirmResult;
+      },
+      async removeTrustedDevice(fp) {
+        removed.push(fp);
+        const info = this.trustedDevices.get(fp);
+        this.trustedDevices.delete(fp);
+        return info;
+      },
+      syncTrustedDevicesToUI: SettingsMixin.syncTrustedDevicesToUI,
+      _renderTrustedDevices: SettingsMixin._renderTrustedDevices,
+    };
+  };
+
+  // 1. Cancelled confirmation via modal must NOT remove device
+  const cancelledState = createSettingsState(false);
+  SettingsMixin.syncTrustedDevicesToUI.call(cancelledState, 'modal');
+  const modalBtns = modalContainer.querySelectorAll('.btn-untrust');
+  assert.equal(modalBtns.length, 1);
+  await modalBtns[0].click();
+  assert.deepEqual(cancelledState.confirmCalls, ['<script>x</script>']);
+  assert.deepEqual(cancelledState.removed, []);
+  assert.equal(cancelledState.trustedDevices.size, 1);
+
+  // 2. Confirmed untrust via popover removes device and refreshes BOTH popover and modal
+  const confirmedState = createSettingsState(true);
+  SettingsMixin.syncTrustedDevicesToUI.call(confirmedState, 'popover');
+  SettingsMixin.syncTrustedDevicesToUI.call(confirmedState, 'modal');
+  const popoverBtns = popoverContainer.querySelectorAll('.btn-untrust');
+  assert.equal(popoverBtns.length, 1);
+  await popoverBtns[0].click();
+  assert.deepEqual(confirmedState.confirmCalls, ['<script>x</script>']);
+  assert.deepEqual(confirmedState.removed, ['fp-1']);
+  assert.equal(confirmedState.trustedDevices.size, 0);
+  assert.equal(popoverContainer.innerHTML.includes('class="settings-popover-empty"'), true);
+  assert.equal(modalContainer.innerHTML.includes('class="trusted-empty"'), true);
+});
+
+test('_confirmUntrustDevice delegates to ui.showConfirmDialog with escaped device name', async () => {
+  const prevConfirm = globalThis.confirm;
+  let capturedMessage = null;
+  globalThis.confirm = (msg) => {
+    capturedMessage = msg;
+    return true;
+  };
+  try {
+    const result = await SettingsMixin._confirmUntrustDevice('<b>Evil</b>');
+    assert.equal(result, true);
+    assert.ok(typeof capturedMessage === 'string');
+    assert.equal(capturedMessage.includes('<b>Evil</b>'), false, 'raw HTML must not be passed unescaped');
+  } finally {
+    globalThis.confirm = prevConfirm;
+  }
 });
