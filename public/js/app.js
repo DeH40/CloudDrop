@@ -66,11 +66,7 @@ class CloudDrop {
       }
     };
     if (this.themeMediaQuery) {
-      if (this.themeMediaQuery.addEventListener) {
-        this.themeMediaQuery.addEventListener('change', this.handleSystemThemeChange);
-      } else if (this.themeMediaQuery.addListener) {
-        this.themeMediaQuery.addListener(this.handleSystemThemeChange);
-      }
+      this.themeMediaQuery.addEventListener('change', this.handleSystemThemeChange);
     }
 
     // Room password state
