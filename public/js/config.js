@@ -129,6 +129,10 @@ export const RELAY = {
   // 收到服务端限流告警后发送端还会自适应翻倍
   CHUNK_INTERVAL: 40,
 
+  // Binary relay chunk send interval (no Base64/JSON inflation:
+  // 63KB + ~80B header / 32ms ≈ 1.97MB/s wire, under the 2MB/s server budget)
+  BINARY_CHUNK_INTERVAL: 32,
+
   // Transfer timeout (no progress)
   TRANSFER_TIMEOUT: 30000, // 30 seconds
 

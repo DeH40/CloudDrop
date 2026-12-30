@@ -36,6 +36,92 @@ export function normalizeDeviceType(deviceType: unknown): DeviceType {
     : 'desktop';
 }
 
+export const BINARY_RELAY_VERSION = 1;
+export const BINARY_FRAME_TYPE_CHUNK = 1;
+export const BINARY_RELAY_HEADER_CHUNK = (BINARY_RELAY_VERSION << 4) | BINARY_FRAME_TYPE_CHUNK;
+export const MAX_BINARY_ID_LENGTH = 128;
+
+const binaryTextEncoder = new TextEncoder();
+const binaryTextDecoder = new TextDecoder();
+
+export interface BinaryRelayChunkHeader {
+  versionType: number;
+  flags: number;
+  peerId: string;
+  peerIdLen: number;
+  restOffset: number;
+}
+
+/**
+ * Parse and validate the header of a binary relay chunk frame.
+ * Returns null if the frame is malformed or has an unsupported version/type.
+ */
+export function parseBinaryRelayChunkHeader(buffer: ArrayBuffer): BinaryRelayChunkHeader | null {
+  const byteLength = buffer.byteLength;
+  if (byteLength < 10) return null;
+
+  const bytes = new Uint8Array(buffer);
+  const versionType = bytes[0];
+  if (versionType !== BINARY_RELAY_HEADER_CHUNK) return null;
+
+  const flags = bytes[1];
+  const peerIdLen = bytes[2];
+  if (peerIdLen === 0 || peerIdLen > MAX_BINARY_ID_LENGTH) return null;
+
+  const fileIdLenOffset = 3 + peerIdLen;
+  if (fileIdLenOffset >= byteLength) return null;
+
+  const fileIdLen = bytes[fileIdLenOffset];
+  if (fileIdLen === 0 || fileIdLen > MAX_BINARY_ID_LENGTH) return null;
+
+  const payloadOffset = fileIdLenOffset + 1 + fileIdLen + 4;
+  if (payloadOffset > byteLength) return null;
+
+  const peerId = binaryTextDecoder.decode(bytes.subarray(3, fileIdLenOffset));
+  return {
+    versionType,
+    flags,
+    peerId,
+    peerIdLen,
+    restOffset: fileIdLenOffset,
+  };
+}
+
+/**
+ * Rewrite the peerId field in a validated binary relay chunk frame from targetPeerId to fromPeerId.
+ * Returns null if the rewritten frame would violate length limits.
+ */
+export function rewriteBinaryRelayChunkPeerId(
+  buffer: ArrayBuffer,
+  header: BinaryRelayChunkHeader,
+  fromPeerId: string,
+  maxBytes = 262144,
+): ArrayBuffer | null {
+  const fromPeerIdBytes = binaryTextEncoder.encode(fromPeerId);
+  if (fromPeerIdBytes.byteLength === 0 || fromPeerIdBytes.byteLength > MAX_BINARY_ID_LENGTH) {
+    return null;
+  }
+
+  const src = new Uint8Array(buffer);
+  const rest = src.subarray(header.restOffset);
+  const totalLength = 3 + fromPeerIdBytes.byteLength + rest.byteLength;
+  if (totalLength > maxBytes) {
+    return null;
+  }
+
+  const out = new Uint8Array(totalLength);
+  out[0] = header.versionType;
+  out[1] = header.flags;
+  out[2] = fromPeerIdBytes.byteLength;
+  out.set(fromPeerIdBytes, 3);
+  out.set(rest, 3 + fromPeerIdBytes.byteLength);
+  return out.buffer;
+}
+
+export interface PeerCapabilities {
+  binaryRelay?: boolean;
+}
+
 /**
  * Peer attachment data stored with WebSocket (survives hibernation)
  */
@@ -46,6 +132,7 @@ interface PeerAttachment {
   browserInfo?: string;
   deviceKey?: string; // 持久设备身份公钥（防伪造信任）
   publicKey?: string;
+  capabilities?: PeerCapabilities;
   isAuthenticated?: boolean;
   authChallenge?: string;
   authAttempts?: number; // Track failed attempts per connection
@@ -72,6 +159,7 @@ export class Room {
   // Removed global passwordAttempts to prevent DoS
 
   // Constants
+  private static readonly MAX_MESSAGE_SIZE = 262144; // 256KB frame limit
   private static readonly MAX_NAME_LENGTH = 50;
   private static readonly RATE_LIMIT_WINDOW = 1000; // 1 second
   private static readonly MAX_MSGS_PER_WINDOW = 10; // 10 messages per second (control messages)
@@ -301,10 +389,26 @@ export class Room {
    */
   async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string): Promise<void> {
     try {
-      const data = typeof message === 'string' ? message : new TextDecoder().decode(message);
+      // Binary WebSocket frames carry raw encrypted relay chunks
+      if (typeof message !== 'string') {
+        let buffer: ArrayBuffer | null = null;
+        if (message instanceof ArrayBuffer) {
+          buffer = message;
+        } else if (ArrayBuffer.isView(message)) {
+          const view = message as ArrayBufferView;
+          const copy = new Uint8Array(view.byteLength);
+          copy.set(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+          buffer = copy.buffer;
+        }
+        if (!buffer) return;
+        await this.handleBinaryMessage(ws, buffer);
+        return;
+      }
+
+      const data = message;
 
       // 1. Message Size Validation (Basic DoS protection)
-      if (data.length > 262144) { 
+      if (data.length > Room.MAX_MESSAGE_SIZE) {
          this.sendErrorFrame(ws, 'MESSAGE_TOO_LARGE', 'Message exceeds size limit (256KB)');
          return;
       }
@@ -390,6 +494,65 @@ export class Room {
       }
     } catch (error) {
       console.error('WebSocket message error:', error);
+    }
+  }
+
+  /**
+   * Handle binary WebSocket relay chunk frames.
+   * Enforces size limit, relay byte budget, room auth, sender identity rewrite,
+   * and forwards the binary frame directly to the target peer.
+   */
+  private async handleBinaryMessage(ws: WebSocket, buffer: ArrayBuffer): Promise<void> {
+    // 1. Message Size Validation (256KB limit)
+    if (buffer.byteLength > Room.MAX_MESSAGE_SIZE) {
+      this.sendErrorFrame(ws, 'MESSAGE_TOO_LARGE', 'Message exceeds size limit (256KB)');
+      return;
+    }
+
+    // 2. Relay byte budget enforcement (2MB/s sustained, 4MB burst)
+    if (!this.consumeRelayBudget(ws, buffer.byteLength)) {
+      const now = Date.now();
+      const lastWarn = this.relayDropWarn.get(ws) || 0;
+      if (now - lastWarn > 1000) {
+        this.relayDropWarn.set(ws, now);
+        this.sendErrorFrame(ws, 'RATE_LIMIT_EXCEEDED', '中继数据超速，部分分块已丢弃（将自动重传）');
+      }
+      return;
+    }
+
+    // 3. Authentication check (password-protected rooms)
+    const attachment = ws.deserializeAttachment() as PeerAttachment | null;
+    if (this.passwordHash !== null && attachment?.isAuthenticated !== true) {
+      ws.send(JSON.stringify({
+        type: 'error',
+        error: 'PASSWORD_REQUIRED',
+        message: '此房间需要密码',
+      }));
+      return;
+    }
+
+    // 4. Verify joined sender identity
+    const fromPeerId = attachment?.id;
+    if (!fromPeerId) return;
+
+    // 5. Parse and validate binary relay frame header
+    const header = parseBinaryRelayChunkHeader(buffer);
+    if (!header) return;
+
+    const targetWs = this.getPeerWs(header.peerId);
+    if (!targetWs) return;
+
+    // 6. Always replace targetPeerId with authenticated fromPeerId to prevent spoofing
+    const forwarded = rewriteBinaryRelayChunkPeerId(buffer, header, fromPeerId, Room.MAX_MESSAGE_SIZE);
+    if (!forwarded) {
+      this.sendErrorFrame(ws, 'MESSAGE_TOO_LARGE', 'Message exceeds size limit (256KB)');
+      return;
+    }
+
+    try {
+      targetWs.send(forwarded);
+    } catch (e) {
+      console.error(`[Room] Failed to send binary relay frame to ${header.peerId}:`, e);
     }
   }
 
@@ -665,6 +828,7 @@ export class Room {
       deviceType?: unknown;
       browserInfo?: unknown;
       deviceKey?: unknown;
+      capabilities?: unknown;
     };
 
     // 重复 join：记录旧 ID（缓存清理 + 通知其他设备旧 ID 离开）
@@ -677,6 +841,12 @@ export class Room {
     const rawName = typeof joinData.name === 'string' && joinData.name ? joinData.name : this.generateName();
     const sanitizedName = this.sanitizeString(rawName, Room.MAX_NAME_LENGTH);
     const normalizedDeviceType = normalizeDeviceType(joinData.deviceType);
+    const rawCaps = joinData.capabilities && typeof joinData.capabilities === 'object'
+      ? (joinData.capabilities as Record<string, unknown>)
+      : null;
+    const capabilities: PeerCapabilities = {
+      binaryRelay: rawCaps?.binaryRelay === true,
+    };
 
     // Get room code from WebSocket tag
     const tags = this.state.getTags(ws);
@@ -689,6 +859,7 @@ export class Room {
       deviceType: normalizedDeviceType,
       browserInfo: this.sanitizeString(joinData.browserInfo, 100), // Limit browser info length
       deviceKey: this.sanitizeString(joinData.deviceKey, 500), // 设备身份公钥（SPKI base64）
+      capabilities,
       isAuthenticated: true, // If they reached here, they are authenticated (or no password required)
       joinedAt: Date.now(),
     };
@@ -716,20 +887,35 @@ export class Room {
 
     const otherPeers = Array.from(activePeers.entries())
       .filter(([id]) => id !== peerId)
-      .map(([id, { attachment: p }]) => ({ id, name: p.name, deviceType: normalizeDeviceType(p.deviceType), browserInfo: p.browserInfo, deviceKey: p.deviceKey }));
+      .map(([id, { attachment: p }]) => ({
+        id,
+        name: p.name,
+        deviceType: normalizeDeviceType(p.deviceType),
+        browserInfo: p.browserInfo,
+        deviceKey: p.deviceKey,
+        capabilities: { binaryRelay: p.capabilities?.binaryRelay === true },
+      }));
 
-    // Send peer their ID, room code, and list of other peers
+    // Send peer their ID, room code, server capabilities, and list of other peers
     ws.send(JSON.stringify({
       type: 'joined',
       peerId,
       roomCode,
+      capabilities: { binaryRelay: true },
       peers: otherPeers,
     }));
 
     // Notify other peers about new peer
     this.broadcast({
       type: 'peer-joined',
-      data: { id: peerId, name: attachment.name, deviceType: attachment.deviceType, browserInfo: attachment.browserInfo, deviceKey: attachment.deviceKey },
+      data: {
+        id: peerId,
+        name: attachment.name,
+        deviceType: attachment.deviceType,
+        browserInfo: attachment.browserInfo,
+        deviceKey: attachment.deviceKey,
+        capabilities: attachment.capabilities,
+      },
     }, peerId);
   }
 

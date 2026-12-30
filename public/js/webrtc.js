@@ -14,6 +14,7 @@ import { cryptoManager } from './crypto.js';
 import { chunkStore } from './chunkStore.js';
 import { debugLog } from './logger.js';
 import { WEBRTC, P2P_RETRY, RELAY, ERROR_CODES, MAX_FILE_SIZE } from './config.js';
+import { encodeBinaryRelayChunk } from './relayFrame.js';
 import { i18n } from './i18n.js';
 
 // Destructure config for convenience
@@ -354,6 +355,11 @@ export class WebRTCManager {
 
     // 中继发送自适应限速（收到服务端限流告警后递增，每文件传输重置）
     this.relayChunkInterval = null;
+    this.relayBaseChunkInterval = RELAY.CHUNK_INTERVAL;
+
+    // Binary relay capability negotiation (server + per-peer)
+    this.serverCapabilities = { binaryRelay: false };
+    this.peerCapabilities = new Map(); // peerId -> { binaryRelay: boolean }
 
     // Background P2P retry tracking
     this.p2pRetryTimers = new Map(); // peerId -> timeout id
@@ -404,11 +410,48 @@ export class WebRTCManager {
    * @param {boolean} enabled - 是否启用
    */
   /**
+   * Record server-advertised relay capabilities from the `joined` message.
+   */
+  setServerCapabilities(capabilities) {
+    this.serverCapabilities = {
+      binaryRelay: capabilities?.binaryRelay === true,
+    };
+  }
+
+  /**
+   * Record a remote peer's advertised relay capabilities from `joined` / `peer-joined`.
+   */
+  setPeerCapabilities(peerId, capabilities) {
+    if (!peerId) return;
+    this.peerCapabilities.set(peerId, {
+      binaryRelay: capabilities?.binaryRelay === true,
+    });
+  }
+
+  /**
+   * Remove cached capabilities when a peer leaves.
+   */
+  removePeerCapabilities(peerId) {
+    this.peerCapabilities.delete(peerId);
+  }
+
+  /**
+   * Whether binary WebSocket relay chunk framing can be used for a given target peer.
+   */
+  canUseBinaryRelay(peerId) {
+    return Boolean(
+      this.serverCapabilities?.binaryRelay &&
+      this.peerCapabilities.get(peerId)?.binaryRelay &&
+      typeof this.signaling?.sendBinary === 'function'
+    );
+  }
+
+  /**
    * 服务端限流告警：主动降速（发送间隔翻倍，上限 320ms）
    * 配合服务端 2MB/s 字节预算，避免持续撞预算→丢弃→重传循环
    */
   onServerRateLimit() {
-    const current = this.relayChunkInterval || RELAY.CHUNK_INTERVAL;
+    const current = this.relayChunkInterval || this.relayBaseChunkInterval || RELAY.CHUNK_INTERVAL;
     this.relayChunkInterval = Math.min(current * 2, 320);
     debugLog(`[WebRTC] 中继发送降速: ${current}ms -> ${this.relayChunkInterval}ms`);
   }
@@ -1516,7 +1559,10 @@ export class WebRTCManager {
    * Features: flow control, ACK, retransmission, timeout handling
    */
   async _sendFileDataViaRelay(peerId, file, fileId) {
+    const useBinary = this.canUseBinaryRelay(peerId);
+
     // 每个文件重置自适应限速状态
+    this.relayBaseChunkInterval = useBinary ? RELAY.BINARY_CHUNK_INTERVAL : RELAY.CHUNK_INTERVAL;
     this.relayChunkInterval = null;
 
     // Register active transfer with enhanced state
@@ -1524,8 +1570,9 @@ export class WebRTCManager {
       peerId,
       direction: 'send',
       cancelled: false,
+      useBinary,
       ackedChunks: new Set(),      // Chunks that have been acknowledged
-      pendingChunks: new Map(),    // Chunks waiting for ACK: index -> {data, retries, sentAt}
+      pendingChunks: new Map(),    // Chunks waiting for ACK: index -> {buffer|base64, retries, sentAt}
       lastAckTime: Date.now(),     // Last ACK received time
     };
     this.activeTransfers.set(fileId, transferState);
@@ -1570,13 +1617,14 @@ export class WebRTCManager {
             // Retransmit oldest unacked chunk
             const oldestPending = this._getOldestPendingChunk(transfer);
             if (oldestPending) {
-              const { index, data, retries } = oldestPending;
+              const { index, retries } = oldestPending;
               if (retries >= RELAY.MAX_CHUNK_RETRIES) {
                 console.error(`[WebRTC] Chunk ${index} failed after ${retries} retries`);
                 throw new Error(ERROR_CODES.TRANSFER_FAILED);
               }
               debugLog(`[WebRTC] Retransmitting chunk ${index}, retry ${retries + 1}`);
-              this._sendChunk(peerId, fileId, index, data.base64, retries + 1);
+              const retryPayload = transfer.useBinary ? oldestPending.buffer : oldestPending.base64;
+              this._sendChunk(peerId, fileId, index, retryPayload, retries + 1, transfer.useBinary);
               transfer.pendingChunks.get(index).retries = retries + 1;
               transfer.pendingChunks.get(index).sentAt = Date.now();
             }
@@ -1601,16 +1649,26 @@ export class WebRTCManager {
         const aad = `${fileId}:${chunkIndex}:${totalChunks}`;
         const encrypted = await cryptoManager.encryptChunk(peerId, buffer, aad);
 
-        const base64Data = arrayBufferToBase64(encrypted);
+        if (useBinary) {
+          // Binary mode: cache raw encrypted ArrayBuffer and skip Base64 encoding
+          transfer.pendingChunks.set(chunkIndex, {
+            buffer: encrypted,
+            retries: 0,
+            sentAt: Date.now()
+          });
+          this._sendChunk(peerId, fileId, chunkIndex, encrypted, 0, true);
+        } else {
+          const base64Data = arrayBufferToBase64(encrypted);
 
-        // Track pending chunk
-        transfer.pendingChunks.set(chunkIndex, {
-          base64: base64Data,
-          retries: 0,
-          sentAt: Date.now()
-        });
+          // Track pending chunk
+          transfer.pendingChunks.set(chunkIndex, {
+            base64: base64Data,
+            retries: 0,
+            sentAt: Date.now()
+          });
 
-        this._sendChunk(peerId, fileId, chunkIndex, base64Data, 0);
+          this._sendChunk(peerId, fileId, chunkIndex, base64Data, 0, false);
+        }
 
         offset += CHUNK_SIZE;
         chunkIndex++;
@@ -1626,7 +1684,7 @@ export class WebRTCManager {
         }
 
         // 自适应限速：默认与 2MB/s 预算匹配，收到告警后翻倍
-        await new Promise(r => setTimeout(r, this.relayChunkInterval || RELAY.CHUNK_INTERVAL));
+        await new Promise(r => setTimeout(r, this.relayChunkInterval || this.relayBaseChunkInterval));
       }
 
       // Wait for all chunks to be acknowledged (with timeout)
@@ -1667,9 +1725,21 @@ export class WebRTCManager {
   }
 
   /**
-   * Send a single chunk via relay
+   * Send a single chunk via relay (binary WebSocket frame or legacy Base64 JSON)
    */
-  _sendChunk(peerId, fileId, index, base64Data, retryCount) {
+  _sendChunk(peerId, fileId, index, payload, retryCount, useBinary = false) {
+    if (useBinary && typeof this.signaling.sendBinary === 'function') {
+      const frame = encodeBinaryRelayChunk({
+        peerId,
+        fileId,
+        chunkIndex: index,
+        payload,
+        retry: retryCount > 0,
+      });
+      this.signaling.sendBinary(frame);
+      return;
+    }
+
     this.signaling.send({
       type: 'relay-data',
       to: peerId,
@@ -1677,7 +1747,7 @@ export class WebRTCManager {
         type: 'chunk',
         fileId,
         index,
-        data: base64Data,
+        data: payload,
         retry: retryCount > 0
       }
     });
@@ -2212,7 +2282,8 @@ export class WebRTCManager {
         for (const index of missing) {
           const chunk = transfer.pendingChunks.get(index);
           if (chunk) {
-            this._sendChunk(peerId, data.fileId, index, chunk.base64, chunk.retries + 1);
+            const payload = transfer.useBinary ? chunk.buffer : chunk.base64;
+            this._sendChunk(peerId, data.fileId, index, payload, chunk.retries + 1, transfer.useBinary);
             chunk.retries += 1;
             chunk.sentAt = Date.now();
           }
@@ -2240,11 +2311,19 @@ export class WebRTCManager {
         }
 
         try {
-          const bytes = base64ToUint8Array(data.data);
+          let encryptedBuffer;
+          if (data.data instanceof ArrayBuffer) {
+            encryptedBuffer = data.data;
+          } else if (ArrayBuffer.isView(data.data)) {
+            encryptedBuffer = data.data.buffer.slice(data.data.byteOffset, data.data.byteOffset + data.data.byteLength);
+          } else {
+            const bytes = base64ToUint8Array(data.data);
+            encryptedBuffer = bytes.buffer;
+          }
 
           // AAD 绑定元数据：换序/替换分块会解密失败
           const aad = `${data.fileId}:${chunkIndex}:${transfer.totalChunks}`;
-          const decrypted = await cryptoManager.decryptChunk(peerId, bytes.buffer, aad);
+          const decrypted = await cryptoManager.decryptChunk(peerId, encryptedBuffer, aad);
 
           // Place chunk in correct position (IDB 落盘或内存数组)
           if (transfer.useIdb) {
@@ -2949,6 +3028,7 @@ export class WebRTCManager {
     }
     this.incomingTransfers.clear();
     this.activeTransfers.clear();
+    this.peerCapabilities.clear();
 
     // Detach callbacks so late async completions are ignored
     this.onFileReceived = null;

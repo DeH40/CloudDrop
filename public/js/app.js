@@ -8,6 +8,7 @@ import * as ui from './ui.js';
 import { STORAGE_KEYS, SESSION_KEYS, ROOM, DEFAULT_SETTINGS, ERROR_CODES } from './config.js';
 import { i18n } from './i18n.js';
 import { debugLog } from './logger.js';
+import { decodeBinaryRelayChunk } from './relayFrame.js';
 import { ChatMixin } from './chat.js';
 import { SettingsMixin } from './settings.js';
 
@@ -925,6 +926,7 @@ class CloudDrop {
     // We'll use a custom header through fetch API upgrade mechanism
 
     this.ws = new WebSocket(wsUrl);
+    this.ws.binaryType = 'arraybuffer';
 
     this.ws.onopen = () => {
       ui.updateConnectionStatus('connected');
@@ -967,6 +969,22 @@ class CloudDrop {
     };
 
     this.ws.onmessage = async (e) => {
+      if (e.data instanceof ArrayBuffer || ArrayBuffer.isView(e.data)) {
+        const frame = decodeBinaryRelayChunk(e.data);
+        if (!frame) return;
+        const mgr = this.webrtc;
+        if (!mgr) return;
+        this.enqueuePeerMessage(frame.peerId, () => mgr.handleRelayData(frame.peerId, {
+          type: 'chunk',
+          fileId: frame.fileId,
+          index: frame.chunkIndex,
+          data: frame.payload,
+          retry: frame.retry,
+          binary: true,
+        }));
+        return;
+      }
+
       const message = JSON.parse(e.data);
 
       // Handle server error frames
@@ -1085,7 +1103,8 @@ class CloudDrop {
     }
 
     this.webrtc = new WebRTCManager({
-      send: (msg) => this.ws.readyState === WebSocket.OPEN && this.ws.send(JSON.stringify(msg))
+      send: (msg) => this.ws.readyState === WebSocket.OPEN && this.ws.send(JSON.stringify(msg)),
+      sendBinary: (buffer) => this.ws.readyState === WebSocket.OPEN && this.ws.send(buffer),
     });
 
     // 应用用户设置到 WebRTC
@@ -1282,6 +1301,7 @@ class CloudDrop {
   }
 
   sendJoinMessage() {
+    const capabilities = { binaryRelay: true };
     // 携带持久设备身份公钥，供对方做防伪造信任验证
     cryptoManager.getDevicePublicKey().then(deviceKey => {
       this.ws.send(JSON.stringify({
@@ -1290,7 +1310,8 @@ class CloudDrop {
           name: this.deviceName,
           deviceType: this.deviceType,
           browserInfo: this.browserInfo,
-          deviceKey
+          deviceKey,
+          capabilities,
         }
       }));
     }).catch(() => {
@@ -1299,7 +1320,8 @@ class CloudDrop {
         data: {
           name: this.deviceName,
           deviceType: this.deviceType,
-          browserInfo: this.browserInfo
+          browserInfo: this.browserInfo,
+          capabilities,
         }
       }));
     });
@@ -1344,6 +1366,8 @@ class CloudDrop {
         debugLog('[Signaling] My peer ID:', this.peerId);
         // Set peer ID for Perfect Negotiation pattern
         this.webrtc.setMyPeerId(this.peerId);
+        // Record server capabilities (e.g. binary WebSocket relay support)
+        this.webrtc.setServerCapabilities(msg.capabilities || {});
         // Update room code from server if auto-assigned
         if (msg.roomCode) {
           this.roomCode = msg.roomCode;
@@ -1626,6 +1650,7 @@ class CloudDrop {
 
   addPeer(peer) {
     this.peers.set(peer.id, peer);
+    this.webrtc?.setPeerCapabilities(peer.id, peer.capabilities || {});
     ui.addPeerToGrid(peer, document.getElementById('peersGrid'), (p, e) => this.onPeerClick(p, e));
 
     // Check if this device is trusted and show badge
@@ -1693,6 +1718,7 @@ class CloudDrop {
     this.peers.delete(peerId);
     ui.removePeerFromGrid(peerId, document.getElementById('peersGrid'));
     this.peerMsgQueues.delete(peerId);
+    this.webrtc.removePeerCapabilities(peerId);
     this.webrtc.closeConnection(peerId);
   }
 
