@@ -19,6 +19,8 @@ import { i18n } from './i18n.js';
 // Destructure config for convenience
 const {
   CHUNK_SIZE,
+  BUFFER_HIGH_WATERMARK,
+  BUFFER_LOW_THRESHOLD,
   CONNECTION_TIMEOUT,
   FAST_FALLBACK_TIMEOUT,
   SLOW_CONNECTION_THRESHOLD,
@@ -892,6 +894,7 @@ export class WebRTCManager {
   // Setup data channel
   setupDataChannel(peerId, channel) {
     channel.binaryType = 'arraybuffer';
+    channel.bufferedAmountLowThreshold = BUFFER_LOW_THRESHOLD;
     this.dataChannels.set(peerId, channel);
 
     channel.onopen = () => {
@@ -1356,6 +1359,9 @@ export class WebRTCManager {
     const transfer = this.activeTransfers.get(fileId);
     if (transfer) {
       transfer.cancelled = true;
+      if (transfer.abortBufferWait) {
+        transfer.abortBufferWait(new Error(ERROR_CODES.FILE_CANCELLED));
+      }
     }
 
     // Clean up incoming transfer state
@@ -1395,6 +1401,9 @@ export class WebRTCManager {
     const transfer = this.activeTransfers.get(fileId);
     if (transfer) {
       transfer.cancelled = true;
+      if (transfer.abortBufferWait) {
+        transfer.abortBufferWait(new Error(ERROR_CODES.FILE_CANCELLED));
+      }
     }
 
     // Clean up incoming transfer state
@@ -1443,11 +1452,91 @@ export class WebRTCManager {
   }
 
   /**
+   * Wait for RTCDataChannel send buffer to drain to bufferedAmountLowThreshold
+   * using event-driven `bufferedamountlow` instead of timer polling.
+   * Rejects immediately on transfer cancellation, channel close/error, or teardown.
+   * @param {RTCDataChannel} dc
+   * @param {string} fileId
+   * @returns {Promise<void>}
+   */
+  _waitForBufferDrain(dc, fileId) {
+    const transfer = this.activeTransfers.get(fileId);
+    if (!transfer || transfer.cancelled) {
+      return Promise.reject(new Error(ERROR_CODES.FILE_CANCELLED));
+    }
+
+    if (dc.readyState !== 'open') {
+      return Promise.reject(new Error(ERROR_CODES.TRANSFER_FAILED));
+    }
+
+    const lowThreshold = typeof dc.bufferedAmountLowThreshold === 'number'
+      ? dc.bufferedAmountLowThreshold
+      : BUFFER_LOW_THRESHOLD;
+
+    if (dc.bufferedAmount <= lowThreshold) {
+      return Promise.resolve();
+    }
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+
+      const cleanup = () => {
+        dc.removeEventListener('bufferedamountlow', onLow);
+        dc.removeEventListener('close', onCloseOrError);
+        dc.removeEventListener('error', onCloseOrError);
+        const currentTransfer = this.activeTransfers.get(fileId);
+        if (currentTransfer && currentTransfer.abortBufferWait === abort) {
+          currentTransfer.abortBufferWait = null;
+        }
+      };
+
+      const finishResolve = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+
+      const finishReject = (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      };
+
+      const onLow = () => finishResolve();
+      const onCloseOrError = () => finishReject(new Error(ERROR_CODES.TRANSFER_FAILED));
+      const abort = (err = new Error(ERROR_CODES.FILE_CANCELLED)) => finishReject(err);
+
+      transfer.abortBufferWait = abort;
+
+      dc.addEventListener('bufferedamountlow', onLow);
+      dc.addEventListener('close', onCloseOrError);
+      dc.addEventListener('error', onCloseOrError);
+
+      // Post-registration re-checks to prevent lost wakeups if state changed
+      // between the initial check and listener attachment.
+      if (dc.readyState !== 'open') {
+        finishReject(new Error(ERROR_CODES.TRANSFER_FAILED));
+        return;
+      }
+      const latestTransfer = this.activeTransfers.get(fileId);
+      if (!latestTransfer || latestTransfer.cancelled) {
+        finishReject(new Error(ERROR_CODES.FILE_CANCELLED));
+        return;
+      }
+      if (dc.bufferedAmount <= lowThreshold) {
+        finishResolve();
+      }
+    });
+  }
+
+  /**
    * Send file data via P2P (after confirmation)
    */
   async _sendFileDataViaP2P(peerId, file, fileId, dc) {
     // Register active transfer
-    this.activeTransfers.set(fileId, { peerId, direction: 'send', cancelled: false });
+    this.activeTransfers.set(fileId, { peerId, direction: 'send', cancelled: false, abortBufferWait: null });
 
     const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
 
@@ -1477,13 +1566,13 @@ export class WebRTCManager {
         const aad = `${fileId}:${chunkIndex}:${totalChunks}`;
         const encrypted = await cryptoManager.encryptChunk(peerId, buffer, aad);
 
-        while (dc.bufferedAmount > 1024 * 1024) {
-          // Check cancellation during buffer wait
-          const t = this.activeTransfers.get(fileId);
-          if (!t || t.cancelled) {
-            throw new Error(ERROR_CODES.FILE_CANCELLED);
-          }
-          await new Promise(r => setTimeout(r, 10));
+        while (dc.bufferedAmount > BUFFER_HIGH_WATERMARK) {
+          await this._waitForBufferDrain(dc, fileId);
+        }
+
+        const currentTransfer = this.activeTransfers.get(fileId);
+        if (!currentTransfer || currentTransfer.cancelled) {
+          throw new Error(ERROR_CODES.FILE_CANCELLED);
         }
 
         dc.send(encrypted);
@@ -2861,6 +2950,11 @@ export class WebRTCManager {
 
     // Reject pending waiters (connection is going away)
     this._rejectPeerWaiters(peerId, new Error('Connection closed'));
+    for (const transfer of this.activeTransfers.values()) {
+      if (transfer.peerId === peerId && transfer.abortBufferWait) {
+        transfer.abortBufferWait(new Error(ERROR_CODES.TRANSFER_FAILED));
+      }
+    }
     this.messageQueues.delete(peerId);
 
     // Clear timers
@@ -2930,6 +3024,11 @@ export class WebRTCManager {
     }
     this.fileEndAckWaiters.clear();
     this._rejectAllWaiters(new Error('Manager destroyed'));
+    for (const transfer of this.activeTransfers.values()) {
+      if (transfer.abortBufferWait) {
+        transfer.abortBufferWait(new Error(ERROR_CODES.TRANSFER_FAILED));
+      }
+    }
 
     // 未决的文件确认请求全部终止
     for (const [fileId, pending] of this.pendingFileRequests.entries()) {

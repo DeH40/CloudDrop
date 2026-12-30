@@ -48,6 +48,10 @@ export const WEBRTC = {
   // File transfer chunk size（63KB：加密+AES-GCM tag+IV 后仍低于 SCTP 64KiB 上限）
   CHUNK_SIZE: 63 * 1024,
 
+  // DataChannel backpressure watermarks (event-driven bufferedamountlow flow control)
+  BUFFER_HIGH_WATERMARK: 1024 * 1024, // 1 MB: pause sending when bufferedAmount exceeds this
+  BUFFER_LOW_THRESHOLD: 256 * 1024,   // 256 KB: resume sending when bufferedamountlow fires
+
   // Connection timeouts
   CONNECTION_TIMEOUT: 10000,        // 10 seconds ultimate timeout - only reached when
                                     // srflx/prflx evidence exists (slow but promising P2P)
