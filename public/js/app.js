@@ -94,6 +94,10 @@ class CloudDrop {
 
     // 下载弹窗队列（批量接收时逐个展示，避免 URL 被撤销覆盖）
     this.downloadQueue = [];
+
+    // Share Mode staging state ({ type: 'files', files, previewUrl } | { type: 'text', text } | null)
+    this.shareMode = null;
+    this._dragCounter = 0;
   }
 
   /**
@@ -1626,7 +1630,12 @@ class CloudDrop {
 
   addPeer(peer) {
     this.peers.set(peer.id, peer);
-    ui.addPeerToGrid(peer, document.getElementById('peersGrid'), (p, e) => this.onPeerClick(p, e));
+    ui.addPeerToGrid(
+      peer,
+      document.getElementById('peersGrid'),
+      (p, e) => this.onPeerClick(p, e),
+      (p, files) => this.onPeerDrop(p, files)
+    );
 
     // Check if this device is trusted and show badge
     this.isDeviceTrusted(peer).then(async (trusted) => {
@@ -1733,7 +1742,68 @@ class CloudDrop {
     }
   }
 
-  onPeerClick(peer, e) {
+  enterShareMode(payload) {
+    if (!payload) return;
+
+    if (this.shareMode?.previewUrl) {
+      URL.revokeObjectURL(this.shareMode.previewUrl);
+    }
+
+    if (payload.type === 'files') {
+      const files = Array.from(payload.files || []).filter(Boolean);
+      if (files.length === 0) return;
+
+      let previewUrl = null;
+      if (files.length === 1 && typeof files[0].type === 'string' && files[0].type.startsWith('image/')) {
+        try {
+          previewUrl = URL.createObjectURL(files[0]);
+        } catch (_) {
+          previewUrl = null;
+        }
+      }
+
+      this.shareMode = { type: 'files', files, previewUrl };
+      ui.renderShareModeBar(this.shareMode);
+    } else if (payload.type === 'text') {
+      if (!payload.text || !payload.text.trim()) return;
+      this.shareMode = { type: 'text', text: payload.text };
+      ui.renderShareModeBar(this.shareMode);
+    }
+  }
+
+  exitShareMode() {
+    if (this.shareMode?.previewUrl) {
+      URL.revokeObjectURL(this.shareMode.previewUrl);
+    }
+    this.shareMode = null;
+    ui.hideShareModeBar();
+  }
+
+  resetDragState() {
+    this._dragCounter = 0;
+    ui.hideDropZone();
+    ui.hideMultiPeerDragHint();
+    ui.clearPeerDragHighlights();
+  }
+
+  onPeerDrop(peer, files) {
+    this.resetDragState();
+    if (!peer || !files || files.length === 0) return;
+    this.sendFiles(peer.id, files);
+  }
+
+  handleGlobalPaste(e) {
+    if (!e || e.defaultPrevented) return;
+    if (ui.shouldIgnoreGlobalPaste(e.target, document.activeElement)) return;
+
+    const payload = ui.extractClipboardPayload(e.clipboardData);
+    if (!payload) return;
+
+    e.preventDefault();
+    this.enterShareMode(payload);
+  }
+
+  async onPeerClick(peer, e) {
     // If message button was clicked, open chat panel
     if (e && e.target.closest('[data-action="message"]')) {
       if (e.stopPropagation) e.stopPropagation();
@@ -1743,6 +1813,28 @@ class CloudDrop {
 
     // 安全码点击：不弹文件选择器，交给网格代理打开完整验证弹窗
     if (e && e.target.closest('[data-role="safety-code"]')) {
+      return;
+    }
+
+    // Share Mode: send staged files or text directly to clicked peer
+    if (this.shareMode) {
+      const staged = this.shareMode;
+      this.selectedPeer = peer;
+
+      if (staged.type === 'files') {
+        const sent = await this.sendFiles(peer.id, staged.files);
+        if (sent && this.shareMode === staged) {
+          this.exitShareMode();
+        }
+      } else if (staged.type === 'text') {
+        const sent = await this.sendTextMessage(peer.id, staged.text);
+        if (sent) {
+          ui.showToast(i18n.t('toast.messageSent'), 'success');
+          if (this.shareMode === staged) {
+            this.exitShareMode();
+          }
+        }
+      }
       return;
     }
 
@@ -1759,11 +1851,10 @@ class CloudDrop {
     const peer = this.peers.get(peerId);
     const peerName = peer?.name || i18n.t('deviceTypes.unknown');
 
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0) return false;
 
     if (files.length === 1) {
-      await this.sendSingleFile(peerId, files[0], peerName);
-      return;
+      return await this.sendSingleFile(peerId, files[0], peerName);
     }
 
     // 多文件：一次确认框，确认后逐个传输
@@ -1773,8 +1864,10 @@ class CloudDrop {
       await this.webrtc.sendFiles(peerId, files);
       ui.hideModal('transferModal');
       ui.showToast(i18n.t('toast.filesSent', { count: files.length }), 'success');
+      return true;
     } catch (e) {
       this.handleSendError(e, peerName);
+      return false;
     } finally {
       this.pendingSend = null;
       this.currentTransfer = null;
@@ -1796,8 +1889,10 @@ class CloudDrop {
 
       ui.hideModal('transferModal');
       ui.showToast(i18n.t('toast.fileSent', { name: file.name }), 'success');
+      return true;
     } catch (e) {
       this.handleSendError(e, peerName);
+      return false;
     } finally {
       this.pendingSend = null;
       this.currentTransfer = null;
@@ -2010,7 +2105,6 @@ class CloudDrop {
 
   setupEventListeners() {
     const app = document.getElementById('app');
-    let dragCounter = 0;
 
     // 页面恢复可见时重连（配合 scheduleReconnect 的退避暂停）
     document.addEventListener('visibilitychange', () => this.handleVisibilityChange());
@@ -2043,30 +2137,69 @@ class CloudDrop {
       this._verifyPeerId = null;
     });
 
+    const isFileDrag = (e) => {
+      const types = e?.dataTransfer?.types;
+      if (!types) return true;
+      return Array.from(types).includes('Files');
+    };
+
     app.addEventListener('dragenter', (e) => {
+      if (!isFileDrag(e)) return;
       e.preventDefault();
-      dragCounter++;
-      if (this.peers.size > 0) ui.showDropZone();
+      this._dragCounter++;
+      if (this.peers.size === 1) {
+        ui.showDropZone();
+      } else if (this.peers.size > 1) {
+        ui.showMultiPeerDragHint();
+      }
     });
 
     app.addEventListener('dragleave', (e) => {
+      if (!isFileDrag(e)) return;
       e.preventDefault();
-      dragCounter--;
-      if (dragCounter === 0) ui.hideDropZone();
+      this._dragCounter = Math.max(0, this._dragCounter - 1);
+      if (this._dragCounter === 0) {
+        this.resetDragState();
+      }
     });
 
-    app.addEventListener('dragover', (e) => e.preventDefault());
+    app.addEventListener('dragover', (e) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+    });
 
     app.addEventListener('drop', (e) => {
       e.preventDefault();
-      dragCounter = 0;
-      ui.hideDropZone();
-      const files = Array.from(e.dataTransfer.files);
+      this.resetDragState();
+      const files = Array.from(e.dataTransfer?.files || []);
       if (files.length && this.peers.size === 1) {
         const [peerId] = this.peers.keys();
         this.sendFiles(peerId, files);
       } else if (files.length && this.peers.size > 1) {
-        ui.showToast(i18n.t('toast.selectDevice'), 'warning');
+        this.enterShareMode({ type: 'files', files });
+      }
+    });
+
+    window.addEventListener('dragend', () => this.resetDragState());
+
+    // Global clipboard paste -> Share Mode staging bar
+    document.addEventListener('paste', (e) => this.handleGlobalPaste(e));
+
+    // Share Mode Cancel button & Escape key
+    document.getElementById('shareModeCancel')?.addEventListener('click', () => {
+      this.exitShareMode();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.shareMode && !ui.getTopModal()) {
+        this.exitShareMode();
+      }
+    });
+
+    // Re-render Share Mode bar when language changes
+    window.addEventListener('localeChanged', () => {
+      if (this.shareMode) {
+        ui.renderShareModeBar(this.shareMode);
       }
     });
 
