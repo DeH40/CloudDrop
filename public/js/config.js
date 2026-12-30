@@ -99,6 +99,9 @@ export const MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024;
 // File Transfer Configuration
 // =============================================================================
 export const TRANSFER = {
+  // Progress update throttle
+  PROGRESS_THROTTLE: 100, // Update progress every 100ms max
+
   // Incoming transfer inactivity timeout (no chunks/file-end received)
   INACTIVITY_TIMEOUT: 30000, // 30 seconds
 };

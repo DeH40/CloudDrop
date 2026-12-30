@@ -272,6 +272,7 @@ export class WebRTCManager {
     this.disconnectedTimers = new Map(); // peerId -> timeout id
     this.makingOffer = new Map(); // peerId -> boolean (for perfect negotiation)
     this.ignoreOffer = new Map(); // peerId -> boolean
+    this._lastProgressTime = new Map(); // fileId -> last progress emit timestamp (ms)
 
     this.onFileReceived = null;
     this.onFileRequest = null; // Called when file request needs user confirmation
@@ -1455,6 +1456,7 @@ export class WebRTCManager {
     if (transfer.fileId) {
       this.activeTransfers.delete(transfer.fileId);
       this.authorizedIncoming.delete(transfer.fileId);
+      this._lastProgressTime.delete(transfer.fileId);
     }
   }
 
@@ -1614,6 +1616,7 @@ export class WebRTCManager {
     if (incomingTransfer && incomingTransfer.fileId === fileId) {
       this._cleanupIncomingTransfer(peerId, incomingTransfer);
     }
+    this._lastProgressTime.delete(fileId);
 
     // Notify the other peer
     this.signaling.send({
@@ -1661,6 +1664,7 @@ export class WebRTCManager {
       this._cleanupIncomingTransfer(peerId, incomingTransfer);
     }
     this.authorizedIncoming.delete(fileId);
+    this._lastProgressTime.delete(fileId);
 
     // Also check pending file requests (cancel during confirmation wait)
     const pendingRequest = this.pendingFileRequests.get(fileId);
@@ -1672,6 +1676,48 @@ export class WebRTCManager {
     if (this.onTransferCancelled) {
       this.onTransferCancelled(peerId, fileId, reason);
     }
+  }
+
+  /**
+   * Emit throttled progress updates per fileId.
+   * Always delivers the first tick and completion (sent >= total or percent >= 100)
+   * immediately; intermediate ticks are throttled to TRANSFER.PROGRESS_THROTTLE ms.
+   */
+  _emitProgress({ peerId, fileId, fileName, fileSize, sent, total, percent, startTime }) {
+    if (!this.onProgress) return false;
+    if (!this._lastProgressTime) {
+      this._lastProgressTime = new Map();
+    }
+
+    const now = Date.now();
+    const clampedSent = total > 0 ? Math.min(sent, total) : 0;
+    const computedPercent = percent !== undefined
+      ? Math.min(percent, 100)
+      : (total > 0 ? Math.min((clampedSent / total) * 100, 100) : 100);
+
+    const isFirst = !this._lastProgressTime.has(fileId);
+    const isComplete = total <= 0 || clampedSent >= total || computedPercent >= 100;
+    const lastTime = this._lastProgressTime.get(fileId);
+
+    if (!isFirst && !isComplete && (now - lastTime) < TRANSFER.PROGRESS_THROTTLE) {
+      return false;
+    }
+
+    this._lastProgressTime.set(fileId, now);
+    const elapsed = (now - startTime) / 1000;
+    const speed = elapsed > 0 ? clampedSent / elapsed : 0;
+
+    this.onProgress({
+      peerId,
+      fileId,
+      fileName,
+      fileSize,
+      sent: clampedSent,
+      total,
+      percent: computedPercent,
+      speed
+    });
+    return true;
   }
 
   /**
@@ -1767,6 +1813,7 @@ export class WebRTCManager {
       abortReason: null,
       abortBufferWait: null
     });
+    this._lastProgressTime.delete(fileId);
 
     const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
 
@@ -1826,15 +1873,28 @@ export class WebRTCManager {
         offset += CHUNK_SIZE;
         chunkIndex++;
 
-        if (this.onProgress) {
-          const elapsed = (Date.now() - startTime) / 1000;
-          this.onProgress({
-            peerId, fileId, fileName: file.name, fileSize: file.size,
-            sent: offset, total: file.size,
-            percent: (offset / file.size) * 100,
-            speed: offset / elapsed
-          });
-        }
+        this._emitProgress({
+          peerId,
+          fileId,
+          fileName: file.name,
+          fileSize: file.size,
+          sent: Math.min(offset, file.size),
+          total: file.size,
+          startTime
+        });
+      }
+
+      if (file.size === 0) {
+        this._emitProgress({
+          peerId,
+          fileId,
+          fileName: file.name,
+          fileSize: 0,
+          sent: 0,
+          total: 0,
+          percent: 100,
+          startTime
+        });
       }
 
       const tEnd = this.activeTransfers.get(fileId);
@@ -1862,6 +1922,7 @@ export class WebRTCManager {
         throw new Error(ERROR_CODES.TRANSFER_FAILED);
       }
     } finally {
+      this._lastProgressTime.delete(fileId);
       this.activeTransfers.delete(fileId);
     }
   }
@@ -1887,6 +1948,7 @@ export class WebRTCManager {
       wakeWaiter: null,            // Event-driven flow-control waiter callback
     };
     this.activeTransfers.set(fileId, transferState);
+    this._lastProgressTime.delete(fileId);
 
     // Ensure we have encryption key before sending
     if (!cryptoManager.hasSharedSecret(peerId)) {
@@ -1989,18 +2051,31 @@ export class WebRTCManager {
         offset += CHUNK_SIZE;
         chunkIndex++;
 
-        if (this.onProgress) {
-          const elapsed = (Date.now() - startTime) / 1000;
-          this.onProgress({
-            peerId, fileId, fileName: file.name, fileSize: file.size,
-            sent: Math.min(offset, file.size), total: file.size,
-            percent: Math.min((offset / file.size) * 100, 100),
-            speed: offset / elapsed
-          });
-        }
+        this._emitProgress({
+          peerId,
+          fileId,
+          fileName: file.name,
+          fileSize: file.size,
+          sent: Math.min(offset, file.size),
+          total: file.size,
+          startTime
+        });
 
         // 自适应限速：默认与 2MB/s 预算匹配，收到告警后翻倍
         await new Promise(r => setTimeout(r, this.relayChunkInterval || RELAY.CHUNK_INTERVAL));
+      }
+
+      if (file.size === 0) {
+        this._emitProgress({
+          peerId,
+          fileId,
+          fileName: file.name,
+          fileSize: 0,
+          sent: 0,
+          total: 0,
+          percent: 100,
+          startTime
+        });
       }
 
       if (transferState.cancelled) {
@@ -2024,6 +2099,7 @@ export class WebRTCManager {
         throw new Error(ERROR_CODES.TRANSFER_FAILED);
       }
     } finally {
+      this._lastProgressTime.delete(fileId);
       this._wakeRelayWaiter(transferState);
       if (transferState.cancelled) {
         this.activeTransfers.delete(fileId);
@@ -2305,7 +2381,21 @@ export class WebRTCManager {
       data: { type: 'file-end-ack', fileId: transfer.fileId, ok: true }
     });
 
+    if (transfer.size === 0) {
+      this._emitProgress({
+        peerId,
+        fileId: transfer.fileId,
+        fileName: transfer.name,
+        fileSize: 0,
+        sent: 0,
+        total: 0,
+        percent: 100,
+        startTime: transfer.startTime
+      });
+    }
+
     this.authorizedIncoming.delete(transfer.fileId);
+    this._lastProgressTime.delete(transfer.fileId);
     if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob);
     this.incomingTransfers.delete(peerId);
     this.activeTransfers.delete(transfer.fileId);
@@ -2324,6 +2414,7 @@ export class WebRTCManager {
       data: { type: 'file-end-ack', fileId: transfer.fileId, ok: false }
     });
     this.authorizedIncoming.delete(transfer.fileId);
+    this._lastProgressTime.delete(transfer.fileId);
     if (this.onTransferFailed) {
       this.onTransferFailed(peerId, transfer.fileId, transfer.name, 'incomplete');
     }
@@ -2458,6 +2549,7 @@ export class WebRTCManager {
 
           if (!blob) {
             console.error(`[WebRTC] P2P transfer incomplete: ${chunkCount}/${expectedChunks} chunks, ${transfer.received}/${transfer.size} bytes - discarding`);
+            this._lastProgressTime.delete(transfer.fileId);
             if (this.onTransferFailed) {
               this.onTransferFailed(peerId, transfer.fileId, transfer.name, 'incomplete');
             }
@@ -2466,6 +2558,20 @@ export class WebRTCManager {
             return;
           }
 
+          if (transfer.size === 0) {
+            this._emitProgress({
+              peerId,
+              fileId: transfer.fileId,
+              fileName: transfer.name,
+              fileSize: 0,
+              sent: 0,
+              total: 0,
+              percent: 100,
+              startTime: transfer.startTime
+            });
+          }
+
+          this._lastProgressTime.delete(transfer.fileId);
           if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob);
           this.incomingTransfers.delete(peerId);
           this.activeTransfers.delete(transfer.fileId);
@@ -2503,15 +2609,15 @@ export class WebRTCManager {
         transfer.received += decrypted.byteLength;
         this._resetIncomingInactivityTimer(peerId, transfer);
 
-        if (this.onProgress) {
-          const elapsed = (Date.now() - transfer.startTime) / 1000;
-          this.onProgress({
-            peerId, fileId: transfer.fileId, fileName: transfer.name, fileSize: transfer.size,
-            sent: transfer.received, total: transfer.size,
-            percent: (transfer.received / transfer.size) * 100,
-            speed: transfer.received / elapsed
-          });
-        }
+        this._emitProgress({
+          peerId,
+          fileId: transfer.fileId,
+          fileName: transfer.name,
+          fileSize: transfer.size,
+          sent: transfer.received,
+          total: transfer.size,
+          startTime: transfer.startTime
+        });
       }
     }
   }
@@ -2681,15 +2787,15 @@ export class WebRTCManager {
             transfer.pendingAcks = [];
           }
 
-          if (this.onProgress) {
-            const elapsed = (Date.now() - transfer.startTime) / 1000;
-            this.onProgress({
-              peerId, fileId: transfer.fileId, fileName: transfer.name, fileSize: transfer.size,
-              sent: transfer.received, total: transfer.size,
-              percent: (transfer.received / transfer.size) * 100,
-              speed: transfer.received / elapsed
-            });
-          }
+          this._emitProgress({
+            peerId,
+            fileId: transfer.fileId,
+            fileName: transfer.name,
+            fileSize: transfer.size,
+            sent: transfer.received,
+            total: transfer.size,
+            startTime: transfer.startTime
+          });
 
           // file-end 已到且缺口补齐：在队列内直接完成组装（串行安全）
           if (transfer.fileEndReceived && this._relayTransferComplete(transfer)) {
@@ -3416,6 +3522,7 @@ export class WebRTCManager {
       this._wakeRelayWaiter(transfer);
     }
     this.activeTransfers.clear();
+    this._lastProgressTime.clear();
 
     // Detach callbacks so late async completions are ignored
     this.onFileReceived = null;
