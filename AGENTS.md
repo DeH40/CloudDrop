@@ -49,11 +49,11 @@ This guide summarizes the project, commands, coding standards, and architectural
     ```
     *Runs `tsc --noEmit` to validate TypeScript types across the project without emitting output files.*
 
-*   **Frontend JS Syntax Check**
+*   **Frontend ESM Syntax Check**
     ```bash
     npm run check:syntax
     ```
-    *Validates ES module syntax for all frontend scripts in `public/js/*.js`.*
+    *Validates ES module syntax for all frontend scripts in `public/js/*.js` with `node --input-type=module --check`.*
 
 *   **Run Unit Tests**
     ```bash
@@ -61,11 +61,20 @@ This guide summarizes the project, commands, coding standards, and architectural
     ```
     *Runs the `node:test` unit test suite (`node --test tests/*.test.mjs`).*
 
-*   **Run Smoke Test**
+*   **Run All Fast Checks**
+    ```bash
+    npm run check
+    ```
+    *Runs `npm run typecheck`, `npm run check:syntax`, and `npm test` in sequence.*
+
+*   **Run Smoke Test (Pre-PR)**
     ```bash
     npm run smoke
     ```
-    *Runs `node tests/smoke-ci.mjs`, starting `wrangler dev` to verify HTTP responses, security headers, and WebSocket room join.*
+    *Runs `node tests/smoke-ci.mjs`, starting `wrangler dev` to verify HTTP responses, security headers, and WebSocket room join. Run this before opening a pull request to match all checks in `.github/workflows/ci.yml`.*
+
+*   **Git Pre-Commit Hook**
+    *Running `npm install` automatically configures `git config core.hooksPath .githooks` via the `prepare` script (and exits cleanly outside a Git checkout). On every `git commit`, `.githooks/pre-commit` runs `npm run typecheck`, checks staged `public/js/*.js` files for ESM syntax errors, and runs `npm test`. The slower `npm run smoke` check is intentionally excluded from the commit hook and should be run manually before pushing.*
 
 ## Code Style & Guidelines
 
