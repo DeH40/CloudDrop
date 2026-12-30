@@ -43,18 +43,38 @@ This guide summarizes the project, commands, coding standards, and architectural
 
 ### Testing & Linting
 
-*   **Run Tests**
+*   **Run Unit Tests**
     ```bash
     npm test
     ```
-    *Current Status: No test suite is configured ("echo 'No tests yet'").*
-    *Recommended: When adding tests, use `vitest` with `@cloudflare/vitest-pool-workers`.*
+    *Runs the `node:test` unit test suite (`tests/*.test.mjs`).*
 
 *   **Type Check**
     ```bash
-    npx tsc --noEmit
+    npm run typecheck
     ```
-    *Validates TypeScript types across the project without emitting output files.*
+    *Validates TypeScript types across the project (`tsc --noEmit`) without emitting output files.*
+
+*   **Frontend ESM Syntax Check**
+    ```bash
+    npm run check:syntax
+    ```
+    *Validates all frontend ES modules under `public/js/*.js` with `node --input-type=module --check`.*
+
+*   **Run All Fast Checks**
+    ```bash
+    npm run check
+    ```
+    *Runs `npm run typecheck`, `npm run check:syntax`, and `npm test` in sequence.*
+
+*   **Run CI Smoke Test (Pre-PR)**
+    ```bash
+    npm run smoke
+    ```
+    *Runs `node tests/smoke-ci.mjs`, which boots `wrangler dev` and verifies a live WebSocket room join. Run this before opening a pull request to match all four checks in `.github/workflows/ci.yml`.*
+
+*   **Git Pre-Commit Hook**
+    *Running `npm install` automatically configures `git config core.hooksPath .githooks` via the `prepare` script (and exits cleanly outside a Git checkout). On every `git commit`, `.githooks/pre-commit` runs `npm run typecheck`, checks staged `public/js/*.js` files for ESM syntax errors, and runs `npm test`. The slower `npm run smoke` check is intentionally excluded from the commit hook and should be run manually before pushing.*
 
 ## Code Style & Guidelines
 
