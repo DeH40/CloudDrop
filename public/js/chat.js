@@ -3,7 +3,6 @@
  */
 import { i18n } from './i18n.js';
 import * as ui from './ui.js';
-import { debugLog } from './logger.js';
 import { ERROR_CODES } from './config.js';
 
 export const ChatMixin = {
@@ -35,7 +34,7 @@ export const ChatMixin = {
     }
   },
 
-  async sendImageMessage(peerId, imageDataUrl) {
+  async sendImageMessage(peerId, imageDataUrl, options = {}) {
     if (!imageDataUrl) return false;
 
     // 预算预检：与 compressImage 的 IMAGE_BUDGET(100000) 自洽，超限直接失败
@@ -43,6 +42,20 @@ export const ChatMixin = {
       ui.showToast(i18n.t('errors.messageTooLarge'), 'error');
       return false;
     }
+
+    // 预算检查通过后再清理预览并保存乐观消息
+    options.onAccepted?.();
+
+    const tempMessage = {
+      type: 'sent',
+      messageType: 'image',
+      imageData: imageDataUrl,
+      timestamp: Date.now(),
+      sending: true
+    };
+    const messageIndex = this.getMessageHistory(peerId).length;
+    this.saveMessage(peerId, tempMessage);
+    this.renderChatHistory(peerId);
 
     try {
       // Create message payload
@@ -52,14 +65,13 @@ export const ChatMixin = {
       });
 
       await this.webrtc.sendText(peerId, payload);
-      this.saveMessage(peerId, {
-        type: 'sent',
-        messageType: 'image',
-        imageData: imageDataUrl,
-        timestamp: Date.now()
-      });
+      tempMessage.sending = false;
+      this.refreshChatMessage(peerId, messageIndex);
       return true;
     } catch (e) {
+      tempMessage.sending = false;
+      tempMessage.failed = true;
+      this.refreshChatMessage(peerId, messageIndex);
       if (e.message === ERROR_CODES.MESSAGE_TOO_LARGE) {
         ui.showToast(i18n.t('errors.messageTooLarge'), 'error');
       } else {
@@ -69,7 +81,7 @@ export const ChatMixin = {
     }
   },
 
-  async compressImage(file, maxWidth = 1200, quality = 0.8) {
+  async compressImage(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -219,6 +231,31 @@ export const ChatMixin = {
     });
   },
 
+  refreshChatMessage(peerId, index) {
+    const messages = this.getMessageHistory(peerId);
+    const msg = messages[index];
+    if (!msg) return;
+
+    if (this.renderedChatPeer !== peerId) {
+      if (this.currentChatPeer?.id === peerId) {
+        this.renderChatHistory(peerId, true);
+      }
+      return;
+    }
+
+    const container = document.getElementById('chatMessages');
+    if (!container) return;
+
+    const existing = container.children[index];
+    if (!existing || container.children.length !== messages.length) {
+      this.renderChatHistory(peerId, true);
+      return;
+    }
+
+    const updated = this.buildChatMessageElement(peerId, msg, index);
+    container.replaceChild(updated, existing);
+  },
+
   buildChatMessageElement(peerId, msg, index) {
     const msgEl = document.createElement('div');
     let statusClass = msg.type;
@@ -253,10 +290,12 @@ export const ChatMixin = {
         wrapper.appendChild(bubble);
         msgEl.appendChild(wrapper);
 
-        // Add click handler for fullscreen view
-        imgEl.addEventListener('click', () => {
-          this.showImageFullscreen(safeSrc);
-        });
+        // Add click handler for fullscreen view (disabled while failed so click triggers retry)
+        if (!msg.failed) {
+          imgEl.addEventListener('click', () => {
+            this.showImageFullscreen(safeSrc);
+          });
+        }
 
         // Copy button
         const copyBtn = document.createElement('button');
@@ -308,8 +347,8 @@ export const ChatMixin = {
       });
     }
 
-    // Add click event for retry on failed messages
-    if (msg.failed && !msg.messageType) {
+    // Add click event for retry on failed messages (text and image)
+    if (msg.failed && (!msg.messageType || (msg.messageType === 'image' && msg.imageData))) {
       msgEl.style.cursor = 'pointer';
       msgEl.addEventListener('click', () => this.retryMessage(peerId, index));
     }
@@ -402,23 +441,27 @@ export const ChatMixin = {
     const msg = messages[messageIndex];
 
     if (!msg || !msg.failed) return;
+    if (msg.messageType === 'image' && !msg.imageData) return;
 
     // Reset status to sending
     msg.failed = false;
     msg.sending = true;
     msg.timestamp = Date.now();
-    this.renderChatHistory(peerId, true);
+    this.refreshChatMessage(peerId, messageIndex);
 
     try {
-      await this.webrtc.sendText(peerId, msg.text);
+      const payload = msg.messageType === 'image'
+        ? JSON.stringify({ type: 'image', data: msg.imageData })
+        : msg.text;
+      await this.webrtc.sendText(peerId, payload);
       // Mark as sent
       msg.sending = false;
-      this.renderChatHistory(peerId, true);
+      this.refreshChatMessage(peerId, messageIndex);
     } catch (e) {
       // Mark as failed again
       msg.sending = false;
       msg.failed = true;
-      this.renderChatHistory(peerId, true);
+      this.refreshChatMessage(peerId, messageIndex);
       ui.showToast(i18n.t('toast.retryFailed', { error: e.message }), 'error');
     }
   },

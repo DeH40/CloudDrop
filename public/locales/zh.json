@@ -57,7 +57,9 @@
       "connected": "已连接到主服务器",
       "disconnected": "与主服务器断开连接",
       "connecting": "正在连接主服务器..."
-    }
+    },
+    "reconnect": "重连",
+    "reconnectTooltip": "立即重新连接服务器"
   },
   "emptyState": {
     "title": "等待设备加入",
@@ -128,7 +130,15 @@
     "safetyCodeUnavailable": "对方密钥尚未就绪，稍后再试",
     "keyChanged": "设备密钥已变化",
     "keyChangedTitle": "此设备的公钥与已信任记录不一致，可能是重装或设备被替换，请重新验证",
-    "keyChangedToast": "检测到 {{name}} 的密钥已变化，原信任已取消，请重新验证"
+    "keyChangedToast": "检测到 {{name}} 的密钥已变化，原信任已取消，请重新验证",
+    "failedTitle": "传输失败",
+    "retry": "重试",
+    "errors": {
+      "peerDisconnected": "对方设备已断开连接。",
+      "channelClosed": "直连通道意外关闭。",
+      "connectionLost": "连接已断开，请检查网络后重试。",
+      "timeout": "长时间未收到数据，传输已超时。"
+    }
   },
   "fileRequest": {
     "title": "收到文件",
@@ -230,7 +240,8 @@
     "title": "文件接收完成",
     "saveFile": "保存文件",
     "saved": "已保存: {{name}}",
-    "autoDownloaded": "已在桌面端自动下载"
+    "autoDownloaded": "已在桌面端自动下载",
+    "shareFile": "分享"
   },
   "toast": {
     "peerJoined": "{{name}} 已加入",
@@ -253,7 +264,9 @@
     "shareNotSupported": "您的浏览器不支持分享功能",
     "shareFailed": "分享失败",
     "invalidRoomCode": "请输入完整的6位房间号",
-    "notificationPermissionDenied": "浏览器通知权限被拒绝"
+    "notificationPermissionDenied": "浏览器通知权限被拒绝",
+    "notificationPermissionBlocked": "浏览器已拦截通知权限，请在浏览器站点设置中重新开启",
+    "notificationNotSupported": "当前浏览器不支持桌面通知"
   },
   "settings": {
     "title": "设置",
@@ -299,7 +312,8 @@
     "room": "房间",
     "send": "发送",
     "share": "分享",
-    "settings": "设置"
+    "settings": "设置",
+    "mobileNavLabel": "主导航"
   },
   "quickActions": {
     "title": "发送到...",
@@ -345,5 +359,19 @@
     "warning": "确认一致后点击下方按钮固定该设备公钥。若以后密钥发生变化，将显示红色警告并自动取消信任。",
     "confirmTrust": "确认一致并信任",
     "trustedPinned": "已固定 {{name}} 的公钥，密钥不变无需重复验证"
+  },
+  "stagedShare": {
+    "ariaLabel": "待发送的文件",
+    "title": {
+      "other": "{{count}} 个文件待发送"
+    },
+    "subtitle": "{{size}} · 点击下方设备即可发送",
+    "clear": "清除",
+    "moreFiles": "还有 {{count}} 个"
+  },
+  "accessibility": {
+    "skipToMain": "跳至主要内容",
+    "mainHeading": "CloudDrop - 安全 P2P 文件共享",
+    "peersHeading": "在线设备"
   }
 }
