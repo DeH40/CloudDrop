@@ -306,7 +306,14 @@ test('_handleIncomingFileStart enforces authorization and preserves relay chunk 
     assert.equal(confirmed.received, 0);
     assert.equal(confirmed.totalChunks, 1);
     assert.equal(confirmed.receivedIndices.size, 0);
-    assert.equal(mgr.activeTransfers.has('f-100'), true);
+    assert.equal(confirmed.mode, 'relay');
+    assert.deepEqual(mgr.activeTransfers.get('f-100'), {
+      peerId: 'peer-1',
+      direction: 'receive',
+      mode: 'relay',
+      cancelled: false,
+      abortReason: null
+    });
     assert.deepEqual(fileRequests, [['peer-1', 'f-100']]);
 
     // Relay direct transfer cleans up stale transfer (including IDB)
@@ -318,16 +325,17 @@ test('_handleIncomingFileStart enforces authorization and preserves relay chunk 
     await mgr._handleIncomingFileStart('peer-1', msg2, { isRelay: true });
     assert.deepEqual(deletedIdb, ['stale-id']);
     assert.equal(mgr.activeTransfers.has('stale-id'), false);
-    assert.equal(mgr.activeTransfers.has('f-200'), true);
+    assert.equal(mgr.activeTransfers.get('f-200').mode, 'relay');
     assert.ok(mgr.incomingTransfers.get('peer-1').receivedIndices instanceof Set);
 
     // P2P direct transfer does not add receivedIndices
     const msg3 = { ...msg, fileId: 'f-300' };
     mgr.authorizedIncoming.set('f-300', { peerId: 'peer-2', name: 'photo.png', size: 1024, mimeType: 'image/png', totalChunks: 1 });
     await mgr._handleIncomingFileStart('peer-2', msg3, { isRelay: false });
-    assert.equal(mgr.activeTransfers.has('f-300'), true);
+    assert.equal(mgr.activeTransfers.get('f-300').mode, 'p2p');
     assert.equal(mgr.incomingTransfers.get('peer-2').receivedIndices, undefined);
   } finally {
+    mgr.destroy();
     chunkStore.isAvailable = origIsAvailable;
     chunkStore.deleteFile = origDeleteFile;
   }
