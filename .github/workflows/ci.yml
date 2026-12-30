@@ -33,3 +33,6 @@ jobs:
 
       - name: Smoke test (wrangler dev + WebSocket join)
         run: node tests/smoke-ci.mjs
+
+      - name: Worker bundle dry-run
+        run: npm run build:check

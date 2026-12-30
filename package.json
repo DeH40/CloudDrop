@@ -5,6 +5,7 @@
   "main": "src/index.ts",
   "scripts": {
     "dev": "wrangler dev",
+    "build:check": "wrangler deploy --dry-run",
     "deploy": "wrangler deploy",
     "test": "node --test tests/*.test.mjs",
     "smoke": "node tests/smoke-ci.mjs"
