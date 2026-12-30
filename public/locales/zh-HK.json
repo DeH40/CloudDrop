@@ -294,7 +294,8 @@
     "room": "房間",
     "send": "發送",
     "share": "分享",
-    "settings": "設定"
+    "settings": "設定",
+    "mobileNavLabel": "主導航"
   },
   "quickActions": {
     "title": "發送到...",
@@ -340,5 +341,10 @@
     "warning": "確認一致後固定該裝置公鑰。若密鑰變更，將顯示紅色警告並自動取消信任。",
     "confirmTrust": "確認一致並信任",
     "trustedPinned": "已固定 {{name}} 的公鑰"
+  },
+  "accessibility": {
+    "skipToMain": "跳至主要內容",
+    "mainHeading": "CloudDrop - 安全 P2P 文件分享",
+    "peersHeading": "在線設備"
   }
 }

@@ -9,7 +9,13 @@ import assert from 'node:assert/strict';
 // src/index.ts 是 TS，用正则抽取纯逻辑不可靠；这里直接针对其行为规范做等价实现验证太弱。
 // 实际方案：通过 tsx/tsc 编译后测试。为保持零依赖，此处测试可直接消费的 ESM 模块。
 import { ERROR_CODES, ROOM, RELAY } from '../public/js/config.js';
-import { cryptoManager } from '../public/js/crypto.js';
+import {
+  CryptoManager,
+  ECDH_KEY_SIGNATURE_DOMAIN,
+  buildEcdhKeySignaturePayload,
+  cryptoManager,
+} from '../public/js/crypto.js';
+import { WebRTCManager } from '../public/js/webrtc.js';
 
 test('ERROR_CODES 常量完整', () => {
   const required = ['FILE_DECLINED', 'FILE_TIMEOUT', 'FILE_CANCELLED', 'MESSAGE_TOO_LARGE', 'TRANSFER_FAILED'];
@@ -284,5 +290,291 @@ test('encryptChunk / decryptChunk 正确处理空字符串、省略、null 与 B
   } finally {
     cm.clearRoomPassword();
     cm.removePeer('peer-aad-edge');
+  }
+});
+
+test('buildEcdhKeySignaturePayload 域分隔且对非法输入 fail-closed', () => {
+  assert.equal(
+    buildEcdhKeySignaturePayload('ROOM42', 'peer-A', 'PUBKEY_B64'),
+    `${ECDH_KEY_SIGNATURE_DOMAIN}:ROOM42:peer-A:PUBKEY_B64`
+  );
+  assert.equal(buildEcdhKeySignaturePayload('', 'peer-A', 'PUBKEY_B64'), null);
+  assert.equal(buildEcdhKeySignaturePayload('ROOM42', '', 'PUBKEY_B64'), null);
+  assert.equal(buildEcdhKeySignaturePayload('ROOM42', 'peer-A', ''), null);
+  assert.equal(buildEcdhKeySignaturePayload('ROOM:42', 'peer-A', 'PUBKEY_B64'), null);
+  assert.equal(buildEcdhKeySignaturePayload('ROOM42', 'peer:A', 'PUBKEY_B64'), null);
+  assert.equal(buildEcdhKeySignaturePayload('ROOM42', 'peer-A', 'PUB:KEY'), null);
+  assert.equal(buildEcdhKeySignaturePayload(null, 'peer-A', 'PUBKEY_B64'), null);
+});
+
+test('CryptoManager 临时 ECDH 公钥签名验证与防静默覆盖', async () => {
+  const peerA = new CryptoManager();
+  const peerB = new CryptoManager();
+  const peerB2 = new CryptoManager();
+
+  const roomCode = 'SIGN01';
+  const peerBId = 'peer-B';
+  const deviceKeyB = await peerB.getDevicePublicKey();
+  const otherDeviceKey = await peerB2.getDevicePublicKey();
+  const pubB1 = await peerB.exportPublicKey();
+  const pubB2 = await peerB2.exportPublicKey();
+
+  const sigB1 = await peerB.signEphemeralPublicKey(roomCode, peerBId, pubB1);
+
+  // 有效签名通过
+  assert.equal(
+    await peerA.verifyEphemeralPublicKey(deviceKeyB, roomCode, peerBId, pubB1, sigB1),
+    true
+  );
+
+  // 错房间、错 peerId、错公钥、错 deviceKey、缺失或损坏签名全部拒绝
+  assert.equal(
+    await peerA.verifyEphemeralPublicKey(deviceKeyB, 'OTHER1', peerBId, pubB1, sigB1),
+    false
+  );
+  assert.equal(
+    await peerA.verifyEphemeralPublicKey(deviceKeyB, roomCode, 'peer-OTHER', pubB1, sigB1),
+    false
+  );
+  assert.equal(
+    await peerA.verifyEphemeralPublicKey(deviceKeyB, roomCode, peerBId, pubB2, sigB1),
+    false
+  );
+  assert.equal(
+    await peerA.verifyEphemeralPublicKey(otherDeviceKey, roomCode, peerBId, pubB1, sigB1),
+    false
+  );
+  assert.equal(
+    await peerA.verifyEphemeralPublicKey(deviceKeyB, roomCode, peerBId, pubB1, ''),
+    false
+  );
+  assert.equal(
+    await peerA.verifyEphemeralPublicKey(deviceKeyB, roomCode, peerBId, pubB1, 'not-valid-base64!!!'),
+    false
+  );
+
+  // 初次导入成功，重复导入相同公钥幂等
+  const secret1 = await peerA.importPeerPublicKey(peerBId, pubB1);
+  const secret1Again = await peerA.importPeerPublicKey(peerBId, pubB1);
+  assert.equal(secret1Again, secret1);
+  assert.equal(peerA.getPeerPublicKey(peerBId), pubB1);
+
+  // 未显式 reset 时拒绝用不同公钥覆盖
+  await assert.rejects(
+    () => peerA.importPeerPublicKey(peerBId, pubB2),
+    /Refusing to overwrite existing ECDH public key/
+  );
+  assert.equal(peerA.getPeerPublicKey(peerBId), pubB1);
+  assert.equal(peerA.sharedSecrets.get(peerBId), secret1);
+
+  // 显式 reset: true 后允许替换
+  const secret2 = await peerA.importPeerPublicKey(peerBId, pubB2, { reset: true });
+  assert.notEqual(secret2, secret1);
+  assert.equal(peerA.getPeerPublicKey(peerBId), pubB2);
+});
+
+test('WebRTCManager handleKeyExchange 校验设备签名并阻断会话中密钥覆盖', async () => {
+  const roomCode = 'KEX001';
+  const peerAId = 'peer-A';
+  const peerBId = 'peer-B';
+
+  const cryptoA = new CryptoManager();
+  const cryptoB = new CryptoManager();
+  const cryptoAttacker = new CryptoManager();
+
+  const deviceKeyA = await cryptoA.getDevicePublicKey();
+  const deviceKeyB = await cryptoB.getDevicePublicKey();
+  const pubB1 = await cryptoB.exportPublicKey();
+  const pubAttacker = await cryptoAttacker.exportPublicKey();
+
+  const sentByA = [];
+  const webrtcA = new WebRTCManager(
+    { send: (msg) => sentByA.push(msg) },
+    {
+      cryptoManager: cryptoA,
+      roomCode,
+      getPeerDeviceKey: (id) => (id === peerBId ? deviceKeyB : null),
+    }
+  );
+  webrtcA.setMyPeerId(peerAId);
+
+  const sentByB = [];
+  const webrtcB = new WebRTCManager(
+    { send: (msg) => sentByB.push(msg) },
+    {
+      cryptoManager: cryptoB,
+      roomCode,
+      getPeerDeviceKey: (id) => (id === peerAId ? deviceKeyA : null),
+    }
+  );
+  webrtcB.setMyPeerId(peerBId);
+
+  try {
+    // 1. 缺少签名的 key-exchange 必须被拒绝
+    await webrtcA.handleKeyExchange(peerBId, { publicKey: pubB1 });
+    assert.equal(cryptoA.getPeerPublicKey(peerBId), null);
+    assert.equal(sentByA.length, 0);
+
+    // 2. 绑定到其他房间或 peerId 的签名必须被拒绝
+    const wrongRoomSig = await cryptoB.signEphemeralPublicKey('WRONG1', peerBId, pubB1);
+    await webrtcA.handleKeyExchange(peerBId, { publicKey: pubB1, publicKeySignature: wrongRoomSig });
+    assert.equal(cryptoA.getPeerPublicKey(peerBId), null);
+
+    const wrongPeerSig = await cryptoB.signEphemeralPublicKey(roomCode, 'peer-SPOOF', pubB1);
+    await webrtcA.handleKeyExchange(peerBId, { publicKey: pubB1, publicKeySignature: wrongPeerSig });
+    assert.equal(cryptoA.getPeerPublicKey(peerBId), null);
+
+    // 3. 合法签名导入成功，并回发已签名的 key-exchange
+    const validSigB1 = await cryptoB.signEphemeralPublicKey(roomCode, peerBId, pubB1);
+    await webrtcA.handleKeyExchange(peerBId, { publicKey: pubB1, publicKeySignature: validSigB1 });
+    assert.equal(cryptoA.getPeerPublicKey(peerBId), pubB1);
+    assert.equal(sentByA.length, 1);
+    assert.equal(sentByA[0].type, 'key-exchange');
+    assert.ok(sentByA[0].data.publicKeySignature);
+
+    // B 校验 A 回发的签名后成功建立相同会话密钥
+    await webrtcB.handleKeyExchange(peerAId, sentByA[0].data);
+    assert.equal(cryptoB.getPeerPublicKey(peerAId), await cryptoA.exportPublicKey());
+    const ct = await cryptoA.encryptText(peerBId, 'signed-ecdh-ok');
+    assert.equal(await cryptoB.decryptText(peerAId, ct), 'signed-ecdh-ok');
+
+    // 4. 会话中尝试覆盖（无论无签名还是新有效签名）都必须被拒绝，原密钥不变
+    await webrtcA.handleKeyExchange(peerBId, { publicKey: pubAttacker });
+    assert.equal(cryptoA.getPeerPublicKey(peerBId), pubB1);
+
+    const signedNewKeyByB = await cryptoB.signEphemeralPublicKey(roomCode, peerBId, pubAttacker);
+    await webrtcA.handleKeyExchange(peerBId, {
+      publicKey: pubAttacker,
+      publicKeySignature: signedNewKeyByB,
+    });
+    assert.equal(cryptoA.getPeerPublicKey(peerBId), pubB1);
+  } finally {
+    webrtcA.destroy();
+    webrtcB.destroy();
+  }
+});
+
+test('WebRTCManager handleOffer / handleAnswer 拒绝无效签名与静默覆盖', async () => {
+  const roomCode = 'P2P001';
+  const peerAId = 'peer-A';
+  const peerBId = 'peer-B';
+
+  const cryptoA = new CryptoManager();
+  const cryptoB = new CryptoManager();
+  const cryptoEvil = new CryptoManager();
+
+  const deviceKeyB = await cryptoB.getDevicePublicKey();
+  const pubB = await cryptoB.exportPublicKey();
+  const pubEvil = await cryptoEvil.exportPublicKey();
+
+  const prevRTCSessionDescription = globalThis.RTCSessionDescription;
+  globalThis.RTCSessionDescription = class MockRTCSessionDescription {
+    constructor(init) {
+      Object.assign(this, init);
+    }
+  };
+
+  const sentByA = [];
+  const webrtcA = new WebRTCManager(
+    { send: (msg) => sentByA.push(msg) },
+    {
+      cryptoManager: cryptoA,
+      roomCode,
+      getPeerDeviceKey: (id) => (id === peerBId ? deviceKeyB : null),
+    }
+  );
+  webrtcA.setMyPeerId(peerAId);
+
+  let remoteDescSetCount = 0;
+  const mockPc = {
+    signalingState: 'stable',
+    connectionState: 'new',
+    remoteDescription: null,
+    async setLocalDescription() {},
+    async setRemoteDescription(desc) {
+      remoteDescSetCount += 1;
+      this.remoteDescription = desc;
+    },
+    async createAnswer() {
+      return { type: 'answer', sdp: 'v=0-answer' };
+    },
+    close() {},
+  };
+  webrtcA.connections.set(peerBId, mockPc);
+
+  try {
+    // 1. handleOffer 拒绝无签名公钥（不设置 remoteDescription，不回发 answer）
+    await webrtcA.handleOffer(peerBId, {
+      sdp: { type: 'offer', sdp: 'v=0-offer' },
+      publicKey: pubB,
+    });
+    assert.equal(cryptoA.getPeerPublicKey(peerBId), null);
+    assert.equal(remoteDescSetCount, 0);
+    assert.equal(sentByA.length, 0);
+
+    // 2. handleOffer 接受合法签名并回发带签名的 answer
+    const validSigB = await cryptoB.signEphemeralPublicKey(roomCode, peerBId, pubB);
+    await webrtcA.handleOffer(peerBId, {
+      sdp: { type: 'offer', sdp: 'v=0-offer' },
+      publicKey: pubB,
+      publicKeySignature: validSigB,
+    });
+    assert.equal(cryptoA.getPeerPublicKey(peerBId), pubB);
+    assert.equal(remoteDescSetCount, 1);
+    assert.equal(sentByA.length, 1);
+    assert.equal(sentByA[0].type, 'answer');
+    assert.ok(sentByA[0].data.publicKeySignature);
+
+    // 3. handleAnswer 拒绝会话中用不同公钥覆盖
+    mockPc.signalingState = 'have-local-offer';
+    const evilSig = await cryptoB.signEphemeralPublicKey(roomCode, peerBId, pubEvil);
+    await webrtcA.handleAnswer(peerBId, {
+      sdp: { type: 'answer', sdp: 'v=0-evil-answer' },
+      publicKey: pubEvil,
+      publicKeySignature: evilSig,
+    });
+    assert.equal(cryptoA.getPeerPublicKey(peerBId), pubB);
+    assert.equal(remoteDescSetCount, 1);
+  } finally {
+    webrtcA.destroy();
+    globalThis.RTCSessionDescription = prevRTCSessionDescription;
+  }
+});
+
+test('无 deviceKey 的旧版对端：首次导入后仍拒绝无签名重协商，断线清理后可重新导入', async () => {
+  const peerLegacyId = 'peer-legacy';
+  const cryptoLocal = new CryptoManager();
+  const cryptoLegacy1 = new CryptoManager();
+  const cryptoLegacy2 = new CryptoManager();
+
+  const key1 = await cryptoLegacy1.exportPublicKey();
+  const key2 = await cryptoLegacy2.exportPublicKey();
+
+  const webrtc = new WebRTCManager(
+    { send: () => {} },
+    {
+      cryptoManager: cryptoLocal,
+      roomCode: 'LEG001',
+      getPeerDeviceKey: () => null,
+    }
+  );
+  webrtc.setMyPeerId('peer-local');
+
+  try {
+    // 首次允许导入
+    await webrtc.handleKeyExchange(peerLegacyId, { publicKey: key1 });
+    assert.equal(cryptoLocal.getPeerPublicKey(peerLegacyId), key1);
+
+    // 建立后拒绝静默覆盖
+    await webrtc.handleKeyExchange(peerLegacyId, { publicKey: key2 });
+    assert.equal(cryptoLocal.getPeerPublicKey(peerLegacyId), key1);
+
+    // 断线清理后允许新会话重新导入
+    webrtc.closeConnection(peerLegacyId);
+    assert.equal(cryptoLocal.getPeerPublicKey(peerLegacyId), null);
+    await webrtc.handleKeyExchange(peerLegacyId, { publicKey: key2 });
+    assert.equal(cryptoLocal.getPeerPublicKey(peerLegacyId), key2);
+  } finally {
+    webrtc.destroy();
   }
 });
