@@ -1,7 +1,15 @@
 /**
- * CloudDrop - Unit tests for /api/ice-servers hardening
+ * CloudDrop - ICE gathering, non-blocking STUN startup, and /api/ice-servers hardening tests
  *
  * Covers:
+ * - Cold-tab fetchIceServers performs zero throwaway RTCPeerConnection STUN probes
+ * - Regression guard against reintroducing blocking Promise.all STUN health checks
+ * - Before-and-after benchmark simulating an unreachable STUN server (2,000ms timeout)
+ * - createConnection starts RTCPeerConnection immediately and emits srflx from reachable STUN servers
+ * - TURN-before-STUN ordering on both client and server (including Cloudflare TURN API)
+ * - Regional STUN ordering in handleIceServers while preserving all 5 China + Global servers
+ * - In-memory and sessionStorage caching (no localStorage) and FALLBACK_ICE_SERVERS fallback
+ * - Manual window.debugStunServers diagnostics still invoke rankIceServers on demand
  * - HTTP method restriction: non-GET requests return 405 with Allow: GET
  * - Same-origin validation: cross-site, same-site, none, foreign/malformed Origin or Referer,
  *   and headerless requests return 403; Sec-Fetch-Site: same-origin or matching Origin/Referer
@@ -17,6 +25,37 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
+// Install minimal browser globals BEFORE importing public/js/webrtc.js so
+// window.debugStunServers is registered during module initialization.
+function createMemoryStorage() {
+  const store = new Map();
+  return {
+    getItem(key) { return store.has(key) ? store.get(key) : null; },
+    setItem(key, val) { store.set(key, String(val)); },
+    removeItem(key) { store.delete(key); },
+    clear() { store.clear(); },
+    get size() { return store.size; },
+    keys() { return Array.from(store.keys()); },
+  };
+}
+
+const mockSessionStorage = createMemoryStorage();
+const mockLocalStorage = createMemoryStorage();
+
+globalThis.window = globalThis.window || {};
+globalThis.sessionStorage = mockSessionStorage;
+globalThis.localStorage = mockLocalStorage;
+
+const { WEBRTC } = await import('../public/js/config.js');
+const {
+  WebRTCManager,
+  fetchIceServers,
+  normalizeAndOrderIceServers,
+  rankIceServers,
+  resetIceServersCache,
+} = await import('../public/js/webrtc.js');
+
+// ---- Transpile and load src/index.ts for direct server handleIceServers tests ----
 function transpileToDataUrl(source) {
   const outputText = ts.transpileModule(source, {
     compilerOptions: {
@@ -29,8 +68,12 @@ function transpileToDataUrl(source) {
 
 const roomSource = readFileSync(fileURLToPath(new URL('../src/room.ts', import.meta.url)), 'utf8');
 const roomDataUrl = transpileToDataUrl(roomSource);
-const indexSource = readFileSync(fileURLToPath(new URL('../src/index.ts', import.meta.url)), 'utf8');
-const indexSourceRewritten = indexSource.replace(/from ['"]\.\/room['"]/g, `from '${roomDataUrl}'`);
+const indexTsPath = fileURLToPath(new URL('../src/index.ts', import.meta.url));
+const indexSource = readFileSync(indexTsPath, 'utf8');
+const indexSourceRewritten = indexSource.replace(
+  /from ['"]\.\/room['"]/g,
+  `from '${roomDataUrl}'`
+);
 
 let instanceCounter = 0;
 async function loadFreshWorker() {
@@ -38,9 +81,491 @@ async function loadFreshWorker() {
   const mod = await import(transpileToDataUrl(`${indexSourceRewritten}\n// test-instance-${instanceCounter}`));
   return {
     worker: mod.default,
+    handleIceServers: mod.handleIceServers,
+    getDefaultIceServers: mod.getDefaultIceServers,
+    orderIceServersTurnFirst: mod.orderIceServersTurnFirst,
     isAllowedIceServersRequest: mod.isAllowedIceServersRequest,
   };
 }
+
+const { handleIceServers, getDefaultIceServers, orderIceServersTurnFirst } = await loadFreshWorker();
+
+const DEFAULT_FIVE_STUN = [
+  { urls: 'stun:stun.miwifi.com:3478' },
+  { urls: 'stun:stun.yy.com:3478' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.syncthing.net:3478' },
+  { urls: 'stun:stun.nextcloud.com:3478' },
+];
+
+/**
+ * Create a mock RTCPeerConnection that simulates native Trickle ICE:
+ * - Unreachable STUN servers drop all UDP packets (never emit srflx)
+ * - Reachable STUN servers emit a srflx candidate after `reachableLatencyMs`
+ * - Tracks every instantiation so tests can assert zero throwaway probes
+ */
+function createMockRTCPeerConnectionClass({
+  unreachableUrls = new Set(),
+  reachableLatencyMs = 15,
+} = {}) {
+  const instances = [];
+
+  class MockRTCPeerConnection {
+    constructor(config = {}) {
+      this.config = config;
+      this.iceServers = config.iceServers || [];
+      this.connectionState = 'new';
+      this.iceConnectionState = 'new';
+      this.iceGatheringState = 'new';
+      this.signalingState = 'stable';
+      this.onicecandidate = null;
+      this.onicegatheringstatechange = null;
+      this.oniceconnectionstatechange = null;
+      this.onconnectionstatechange = null;
+      this.ondatachannel = null;
+      this.onnegotiationneeded = null;
+      this.closed = false;
+      this._timers = [];
+      instances.push(this);
+    }
+
+    createDataChannel(label) {
+      return { label, readyState: 'connecting', close() {} };
+    }
+
+    async createOffer() {
+      return { type: 'offer', sdp: 'v=0\r\n' };
+    }
+
+    async setLocalDescription(desc) {
+      this.localDescription = desc;
+      this.iceGatheringState = 'gathering';
+
+      const allUrls = this.iceServers.flatMap((s) =>
+        Array.isArray(s.urls) ? s.urls : [s.urls]
+      );
+      const reachableStun = allUrls.filter(
+        (u) => typeof u === 'string' && u.startsWith('stun:') && !unreachableUrls.has(u)
+      );
+
+      // Native Trickle ICE emits host + srflx from reachable servers concurrently
+      // without waiting for unreachable STUN servers to time out.
+      for (const url of reachableStun) {
+        const t = setTimeout(() => {
+          if (this.closed) return;
+          this.onicecandidate?.({
+            candidate: {
+              type: 'srflx',
+              candidate: `candidate:1 1 udp 1694498815 203.0.113.10 54321 typ srflx raddr 192.168.1.2 rport 54321`,
+              serverUrl: url,
+            },
+          });
+        }, reachableLatencyMs);
+        this._timers.push(t);
+      }
+    }
+
+    close() {
+      this.closed = true;
+      this.connectionState = 'closed';
+      for (const t of this._timers) clearTimeout(t);
+      this._timers = [];
+    }
+  }
+
+  return { MockRTCPeerConnection, instances };
+}
+
+function withMockedGlobals({ fetchImpl, RTCPeerConnectionImpl }, fn) {
+  const origFetch = globalThis.fetch;
+  const origRTC = globalThis.RTCPeerConnection;
+  if (fetchImpl !== undefined) globalThis.fetch = fetchImpl;
+  if (RTCPeerConnectionImpl !== undefined) globalThis.RTCPeerConnection = RTCPeerConnectionImpl;
+
+  return Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      globalThis.fetch = origFetch;
+      globalThis.RTCPeerConnection = origRTC;
+    });
+}
+
+function resetClientCaches() {
+  resetIceServersCache();
+  mockSessionStorage.clear();
+  mockLocalStorage.clear();
+}
+
+test('cold-tab fetchIceServers resolves immediately without instantiating throwaway RTCPeerConnection probes', async () => {
+  resetClientCaches();
+  const { MockRTCPeerConnection, instances } = createMockRTCPeerConnectionClass();
+  let fetchCalls = 0;
+
+  await withMockedGlobals(
+    {
+      RTCPeerConnectionImpl: MockRTCPeerConnection,
+      fetchImpl: async (url) => {
+        fetchCalls++;
+        assert.equal(url, '/api/ice-servers');
+        return new Response(JSON.stringify({ iceServers: DEFAULT_FIVE_STUN }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    },
+    async () => {
+      const servers = await fetchIceServers();
+      assert.equal(fetchCalls, 1);
+      assert.equal(instances.length, 0, 'fetchIceServers must not create throwaway RTCPeerConnection probes');
+      assert.equal(servers.length, 5);
+      assert.deepEqual(servers, DEFAULT_FIVE_STUN);
+      assert.equal(mockLocalStorage.size, 0, 'ICE servers must never be written to localStorage');
+      assert.ok(mockSessionStorage.getItem('clouddrop_ice_servers'), 'sessionStorage cache should be populated');
+    }
+  );
+});
+
+test('regression guard: fetchIceServers startup path does not call rankIceServers or checkStunServerHealth', () => {
+  const webrtcPath = fileURLToPath(new URL('../public/js/webrtc.js', import.meta.url));
+  const src = readFileSync(webrtcPath, 'utf8');
+  const match = src.match(/export async function fetchIceServers\([\s\S]*?\n\}/);
+  assert.ok(match, 'fetchIceServers definition should exist');
+  const body = match[0];
+  assert.equal(body.includes('rankIceServers'), false, 'fetchIceServers must not call rankIceServers');
+  assert.equal(body.includes('checkStunServerHealth'), false, 'fetchIceServers must not call checkStunServerHealth');
+  assert.equal(body.includes('Promise.all'), false, 'fetchIceServers must not block on Promise.all STUN probes');
+});
+
+test('before-and-after benchmark: unreachable STUN server (2,000ms timeout) does not stall cold-start fetchIceServers', async () => {
+  resetClientCaches();
+  const unreachable = new Set(['stun:stun.miwifi.com:3478']);
+  const { MockRTCPeerConnection, instances } = createMockRTCPeerConnectionClass({
+    unreachableUrls: unreachable,
+    reachableLatencyMs: 15,
+  });
+
+  const simulatedHttpLatencyMs = 20;
+
+  await withMockedGlobals(
+    {
+      RTCPeerConnectionImpl: MockRTCPeerConnection,
+      fetchImpl: async () => {
+        await new Promise((r) => setTimeout(r, simulatedHttpLatencyMs));
+        return new Response(JSON.stringify({ iceServers: DEFAULT_FIVE_STUN }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    },
+    async () => {
+      // "Before" path: HTTP fetch + blocking rankIceServers (Promise.all with 2,000ms timeout on unreachable STUN)
+      const beforeStart = performance.now();
+      const res = await fetch('/api/ice-servers');
+      const data = await res.json();
+      await rankIceServers(data.iceServers);
+      const beforeMs = performance.now() - beforeStart;
+      const beforeProbes = instances.length;
+
+      // "After" path: cold-tab fetchIceServers (HTTP fetch + validation/ordering only)
+      resetClientCaches();
+      instances.length = 0;
+      const afterStart = performance.now();
+      const afterServers = await fetchIceServers();
+      const afterMs = performance.now() - afterStart;
+      const afterProbes = instances.length;
+
+      assert.ok(beforeMs >= 1950, `Expected legacy blocking probe path >= 1950ms, got ${beforeMs.toFixed(1)}ms`);
+      assert.equal(beforeProbes, 5, 'Legacy path spawned 5 throwaway RTCPeerConnections');
+
+      assert.ok(afterMs < 200, `Expected non-blocking fetchIceServers < 200ms, got ${afterMs.toFixed(1)}ms`);
+      assert.equal(afterProbes, 0, 'New path spawns 0 throwaway RTCPeerConnections');
+      assert.equal(afterServers.length, 5, 'All 5 STUN servers are preserved for native Trickle ICE');
+      assert.ok(beforeMs - afterMs >= 1800, `Expected >= 1,800ms speedup, got ${(beforeMs - afterMs).toFixed(1)}ms`);
+    }
+  );
+});
+
+test('createConnection starts RTCPeerConnection immediately and emits srflx candidates when some STUN servers drop UDP packets', async () => {
+  resetClientCaches();
+  // Two China STUN servers drop all UDP packets; Global STUN servers respond quickly
+  const unreachable = new Set([
+    'stun:stun.miwifi.com:3478',
+    'stun:stun.yy.com:3478',
+  ]);
+  const { MockRTCPeerConnection, instances } = createMockRTCPeerConnectionClass({
+    unreachableUrls: unreachable,
+    reachableLatencyMs: 15,
+  });
+
+  const sentMessages = [];
+  const signaling = { send: (msg) => sentMessages.push(msg) };
+
+  await withMockedGlobals(
+    {
+      RTCPeerConnectionImpl: MockRTCPeerConnection,
+      fetchImpl: async () => new Response(JSON.stringify({ iceServers: DEFAULT_FIVE_STUN }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    },
+    async () => {
+      const start = performance.now();
+      const mgr = new WebRTCManager(signaling);
+      const pc = await mgr.createConnection('peer-1');
+      const createElapsed = performance.now() - start;
+
+      assert.ok(createElapsed < 200, `createConnection should start immediately (<200ms), took ${createElapsed.toFixed(1)}ms`);
+      assert.equal(instances.length, 1, 'Only the real RTCPeerConnection should be instantiated');
+      assert.equal(pc.iceServers.length, 5, 'All 5 ICE servers passed directly to RTCPeerConnection');
+
+      // Trigger ICE gathering as real offer creation does
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+
+      // Wait briefly for Trickle ICE srflx candidates from reachable STUN servers
+      await new Promise((r) => setTimeout(r, 60));
+
+      assert.ok(mgr.candidateTypes.get('peer-1')?.has('srflx'), 'srflx candidate should be recorded from reachable STUN servers');
+      const srflxSent = sentMessages.filter((m) => m.type === 'ice-candidate' && m.data?.type === 'srflx');
+      assert.equal(srflxSent.length, 3, 'All 3 reachable STUN servers should emit srflx candidates without waiting for blocked servers');
+
+      pc.close();
+    }
+  );
+});
+
+test('client normalizeAndOrderIceServers and fetchIceServers keep TURN before STUN and validate entries', async () => {
+  resetClientCaches();
+  const mixed = [
+    null,
+    { urls: 'http://invalid.example.com' },
+    { urls: 'stun:stun.miwifi.com:3478' },
+    { urls: ['stun:stun.cloudflare.com:3478'] },
+    { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turns:turn.cloudflare.com:5349?transport=tcp'], username: 'u', credential: 'c' },
+    { urls: 'stun:stun.syncthing.net:3478' },
+    { urls: 'turns:turn2.example.com:5349', username: 'u2', credential: 'c2' },
+  ];
+
+  const ordered = normalizeAndOrderIceServers(mixed);
+  assert.equal(ordered.length, 5);
+  assert.equal(ordered[0].username, 'u');
+  assert.equal(ordered[1].username, 'u2');
+  assert.equal(ordered[2].urls, 'stun:stun.miwifi.com:3478');
+  assert.deepEqual(ordered[3].urls, ['stun:stun.cloudflare.com:3478']);
+  assert.equal(ordered[4].urls, 'stun:stun.syncthing.net:3478');
+
+  await withMockedGlobals(
+    {
+      fetchImpl: async () => new Response(JSON.stringify({ iceServers: mixed }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    },
+    async () => {
+      const fetched = await fetchIceServers();
+      assert.deepEqual(fetched, ordered);
+    }
+  );
+});
+
+test('caching and fallback: reuses in-memory & sessionStorage within TTL and falls back to FALLBACK_ICE_SERVERS on error', async () => {
+  resetClientCaches();
+  let fetchCount = 0;
+
+  await withMockedGlobals(
+    {
+      fetchImpl: async () => {
+        fetchCount++;
+        return new Response(JSON.stringify({ iceServers: DEFAULT_FIVE_STUN }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    },
+    async () => {
+      // 1. Cold fetch populates memory + sessionStorage
+      const first = await fetchIceServers();
+      assert.equal(fetchCount, 1);
+      assert.equal(first.length, 5);
+
+      // 2. Second call hits in-memory cache
+      const second = await fetchIceServers();
+      assert.equal(fetchCount, 1);
+      assert.deepEqual(second, first);
+
+      // 3. Clearing in-memory cache (simulating reload in same tab) hits sessionStorage
+      resetIceServersCache();
+      const fromSession = await fetchIceServers();
+      assert.equal(fetchCount, 1, 'Should reuse sessionStorage without refetching');
+      assert.deepEqual(fromSession, first);
+      assert.equal(mockLocalStorage.size, 0, 'Must never persist to localStorage');
+    }
+  );
+
+  // 4. Network error falls back to FALLBACK_ICE_SERVERS
+  resetClientCaches();
+  await withMockedGlobals(
+    {
+      fetchImpl: async () => { throw new Error('network down'); },
+    },
+    async () => {
+      const fallback = await fetchIceServers();
+      assert.deepEqual(fallback, WEBRTC.FALLBACK_ICE_SERVERS);
+    }
+  );
+});
+
+test('window.debugStunServers runs rankIceServers on demand without affecting normal fetchIceServers', async () => {
+  resetClientCaches();
+  const unreachable = new Set(['stun:stun.yy.com:3478']);
+  const { MockRTCPeerConnection, instances } = createMockRTCPeerConnectionClass({
+    unreachableUrls: unreachable,
+    reachableLatencyMs: 10,
+  });
+
+  const origTable = console.table;
+  console.table = () => {};
+
+  try {
+    await withMockedGlobals(
+      {
+        RTCPeerConnectionImpl: MockRTCPeerConnection,
+        fetchImpl: async () => new Response(JSON.stringify({ iceServers: DEFAULT_FIVE_STUN }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      },
+      async () => {
+        // Normal startup does 0 probes
+        const startupServers = await fetchIceServers();
+        assert.equal(instances.length, 0);
+        assert.equal(startupServers.length, 5);
+
+        // Manual debugStunServers invokes rankIceServers on demand
+        const ranked = await globalThis.window.debugStunServers();
+        assert.equal(instances.length, 5, 'debugStunServers should probe all 5 STUN servers on demand');
+        assert.equal(ranked.length, 4, 'Unreachable STUN server filtered in debugStunServers output');
+
+        // Normal cached server list still preserves all 5 servers
+        const cachedAfter = await fetchIceServers();
+        assert.equal(cachedAfter.length, 5, 'Normal cache should remain unaffected by debugStunServers pruning');
+      }
+    );
+  } finally {
+    console.table = origTable;
+  }
+});
+
+test('server handleIceServers preserves all 5 China + Global STUN servers and prioritizes by geography', async () => {
+  const env = {};
+
+  // 1. China request (request.cf.country = 'CN')
+  const cnReq = new Request('https://example.com/api/ice-servers', {
+    headers: { 'Sec-Fetch-Site': 'same-origin' },
+  });
+  Object.defineProperty(cnReq, 'cf', { value: { country: 'CN' } });
+  const cnRes = await handleIceServers(cnReq, env);
+  assert.equal(cnRes.status, 200);
+  const cnData = await cnRes.json();
+  assert.equal(cnData.iceServers.length, 5);
+  assert.ok(cnData.iceServers.length <= 5);
+  assert.equal(cnData.iceServers[0].urls, 'stun:stun.miwifi.com:3478');
+  assert.equal(cnData.iceServers[1].urls, 'stun:stun.yy.com:3478');
+
+  // 2. Global request (request.cf.country = 'US') -> Global STUN first, China STUN preserved after
+  const usReq = new Request('https://example.com/api/ice-servers', {
+    headers: { 'Sec-Fetch-Site': 'same-origin' },
+  });
+  Object.defineProperty(usReq, 'cf', { value: { country: 'US' } });
+  const usRes = await handleIceServers(usReq, env);
+  assert.equal(usRes.status, 200);
+  const usData = await usRes.json();
+  assert.equal(usData.iceServers.length, 5);
+  assert.equal(usData.iceServers[0].urls, 'stun:stun.cloudflare.com:3478');
+  assert.equal(usData.iceServers[1].urls, 'stun:stun.syncthing.net:3478');
+  assert.equal(usData.iceServers[2].urls, 'stun:stun.nextcloud.com:3478');
+  assert.equal(usData.iceServers[3].urls, 'stun:stun.miwifi.com:3478');
+  assert.equal(usData.iceServers[4].urls, 'stun:stun.yy.com:3478');
+
+  // 3. CF-IPCountry header fallback
+  const deReq = new Request('https://example.com/api/ice-servers', {
+    headers: { 'CF-IPCountry': 'DE' },
+  });
+  const deServers = getDefaultIceServers(deReq);
+  assert.equal(deServers.length, 5);
+  assert.equal(deServers[0].urls, 'stun:stun.cloudflare.com:3478');
+
+  // 4. Missing geography -> default order (China first, all 5 preserved)
+  const noGeoReq = new Request('https://example.com/api/ice-servers');
+  const noGeoServers = getDefaultIceServers(noGeoReq);
+  assert.equal(noGeoServers.length, 5);
+  assert.equal(noGeoServers[0].urls, 'stun:stun.miwifi.com:3478');
+});
+
+test('server handleIceServers orders TURN before STUN and filters port 53 for dynamic Cloudflare TURN credentials', async () => {
+  const cfResponse = {
+    iceServers: [
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      {
+        urls: [
+          'stun:stun.cloudflare.com:53',
+          'turn:turn.cloudflare.com:3478?transport=udp',
+          'turn:turn.cloudflare.com:53?transport=tcp',
+          'turns:turn.cloudflare.com:5349?transport=tcp',
+        ],
+        username: 'cf-user',
+        credential: 'cf-pass',
+      },
+    ],
+  };
+
+  await withMockedGlobals(
+    {
+      fetchImpl: async (url) => {
+        assert.ok(String(url).includes('rtc.live.cloudflare.com'));
+        return new Response(JSON.stringify(cfResponse), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    },
+    async () => {
+      const req = new Request('https://example.com/api/ice-servers', {
+        headers: { 'Sec-Fetch-Site': 'same-origin', 'CF-Connecting-IP': '198.51.100.1' },
+      });
+      const res = await handleIceServers(req, {
+        TURN_KEY_ID: 'key-123',
+        TURN_KEY_API_TOKEN: 'token-456',
+      });
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.iceServers.length, 2);
+      // TURN entry must come before STUN-only entry
+      assert.equal(data.iceServers[0].username, 'cf-user');
+      assert.deepEqual(data.iceServers[0].urls, [
+        'turn:turn.cloudflare.com:3478?transport=udp',
+        'turns:turn.cloudflare.com:5349?transport=tcp',
+      ]);
+      assert.equal(data.iceServers[1].urls, 'stun:stun.cloudflare.com:3478');
+    }
+  );
+
+  // Direct unit check on orderIceServersTurnFirst
+  const ordered = orderIceServersTurnFirst([
+    { urls: 'stun:a.example:3478' },
+    { urls: 'turn:b.example:3478', username: 'u', credential: 'p' },
+    { urls: 'stun:c.example:3478' },
+  ]);
+  assert.equal(ordered[0].urls, 'turn:b.example:3478');
+  assert.equal(ordered[1].urls, 'stun:a.example:3478');
+  assert.equal(ordered[2].urls, 'stun:c.example:3478');
+});
+
+test('guardrails: FAST_FALLBACK_TIMEOUT remains 5000ms and FALLBACK_ICE_SERVERS preserved', () => {
+  assert.equal(WEBRTC.FAST_FALLBACK_TIMEOUT, 5000);
+  assert.ok(Array.isArray(WEBRTC.FALLBACK_ICE_SERVERS));
+  assert.ok(WEBRTC.FALLBACK_ICE_SERVERS.length >= 4 && WEBRTC.FALLBACK_ICE_SERVERS.length <= 5);
+});
 
 const BASE_URL = 'https://clouddrop.example/api/ice-servers';
 

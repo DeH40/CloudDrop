@@ -41,18 +41,77 @@ const {
 // (encrypted payload is base64-encoded again before hitting the wire)
 const MAX_TEXT_PAYLOAD = 200 * 1024;
 
-// Cache for ICE servers with health check results
+// Cache for ICE servers
 let cachedIceServers = null;
 let cachedIceServersTimestamp = 0;
 let iceServersFetchPromise = null;
 
 /**
+ * Reset in-memory ICE server cache (used by tests)
+ */
+export function resetIceServersCache() {
+  cachedIceServers = null;
+  cachedIceServersTimestamp = 0;
+  iceServersFetchPromise = null;
+}
+
+/**
+ * Validate and order ICE servers so TURN servers come before STUN servers
+ * without performing any blocking network probes.
+ * @param {Array} iceServers - Raw ICE server entries from /api/ice-servers
+ * @returns {Array} - Validated and ordered ICE servers (empty if none valid)
+ */
+export function normalizeAndOrderIceServers(iceServers) {
+  if (!Array.isArray(iceServers)) return [];
+
+  const turnServers = [];
+  const stunServers = [];
+
+  for (const server of iceServers) {
+    if (!server || typeof server !== 'object') continue;
+
+    let normalizedServer;
+    let urls;
+
+    if (typeof server.urls === 'string') {
+      const trimmed = server.urls.trim();
+      if (!/^(stuns?|turns?):/i.test(trimmed)) continue;
+      urls = [trimmed];
+      normalizedServer = trimmed === server.urls ? server : { ...server, urls: trimmed };
+    } else if (Array.isArray(server.urls)) {
+      urls = server.urls
+        .filter(u => typeof u === 'string')
+        .map(u => u.trim())
+        .filter(u => /^(stuns?|turns?):/i.test(u));
+      if (urls.length === 0) continue;
+      normalizedServer = urls.length === server.urls.length && urls.every((u, i) => u === server.urls[i])
+        ? server
+        : { ...server, urls };
+    } else {
+      continue;
+    }
+
+    const isTurn = urls.some(url => /^turns?:/i.test(url));
+    const isStun = urls.some(url => /^stuns?:/i.test(url));
+
+    if (isTurn) {
+      turnServers.push(normalizedServer);
+    } else if (isStun) {
+      stunServers.push(normalizedServer);
+    }
+  }
+
+  return [...turnServers, ...stunServers];
+}
+
+/**
  * Check a single STUN server's health by attempting to gather ICE candidates
+ * Used only for on-demand diagnostics (window.debugStunServers).
  * @param {string} stunUrl - STUN server URL
  * @param {number} timeoutMs - Timeout in milliseconds
  * @returns {Promise<{url: string, latency: number} | null>}
  */
-async function checkStunServerHealth(stunUrl, timeoutMs = 2000) {
+export async function checkStunServerHealth(stunUrl, timeoutMs = 2000) {
   return new Promise((resolve) => {
     const startTime = Date.now();
     let resolved = false;
@@ -108,12 +167,14 @@ async function checkStunServerHealth(stunUrl, timeoutMs = 2000) {
 }
 
 /**
- * Rank ICE servers by performing health checks on STUN servers
- * TURN servers are preserved as-is (they require authentication)
+ * Rank ICE servers by performing health checks on STUN servers.
+ * TURN servers are preserved as-is (they require authentication).
+ * Invoked only on demand by manual diagnostics (window.debugStunServers),
+ * never on the normal connection startup path.
  * @param {Array} iceServers - ICE servers from server
  * @returns {Promise<Array>} - Sorted ICE servers
  */
-async function rankIceServers(iceServers) {
+export async function rankIceServers(iceServers) {
   const stunServers = [];
   const turnServers = [];
 
@@ -163,14 +224,13 @@ async function rankIceServers(iceServers) {
 }
 
 /**
- * Fetch ICE servers configuration from the server with health check
+ * Fetch ICE servers configuration from the server without blocking STUN probes.
+ * Native Trickle ICE in RTCPeerConnection probes all servers concurrently.
  * Results are cached in memory for 5 minutes and in sessionStorage for
- * 15 minutes (avoids the cold-start cost of probing 5 STUN servers with
- * parallel RTCPeerConnections on every page load while staying well within
- * the shortened 1-hour TURN credential TTL).
+ * 15 minutes (staying well within the shortened 1-hour TURN credential TTL).
  * @param {boolean} forceRefresh - Force refresh cache
  */
-async function fetchIceServers(forceRefresh = false) {
+export async function fetchIceServers(forceRefresh = false) {
   const now = Date.now();
 
   // Return cached if valid
@@ -185,10 +245,13 @@ async function fetchIceServers(forceRefresh = false) {
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed && Array.isArray(parsed.servers) && (now - parsed.timestamp) < ICE_SERVERS_CACHE_TTL * 3) {
-          cachedIceServers = parsed.servers;
-          cachedIceServersTimestamp = parsed.timestamp;
-          debugLog(`[WebRTC] Reusing ICE servers from sessionStorage (${parsed.servers.length} servers)`);
-          return cachedIceServers;
+          const ordered = normalizeAndOrderIceServers(parsed.servers);
+          if (ordered.length > 0) {
+            cachedIceServers = ordered;
+            cachedIceServersTimestamp = parsed.timestamp;
+            debugLog(`[WebRTC] Reusing ICE servers from sessionStorage (${ordered.length} servers)`);
+            return cachedIceServers;
+          }
         }
       }
     } catch (e) {
@@ -209,26 +272,26 @@ async function fetchIceServers(forceRefresh = false) {
 
       if (response.ok) {
         const data = await response.json();
-        debugLog(`[WebRTC] Fetched ${data.iceServers.length} ICE servers from server`);
+        const orderedServers = normalizeAndOrderIceServers(data?.iceServers);
+        if (orderedServers.length > 0) {
+          debugLog(`[WebRTC] Fetched ${orderedServers.length} ICE servers from server`);
 
-        // Rank servers by health check
-        const rankedServers = await rankIceServers(data.iceServers);
+          // Update cache
+          cachedIceServers = orderedServers;
+          cachedIceServersTimestamp = Date.now();
 
-        // Update cache
-        cachedIceServers = rankedServers;
-        cachedIceServersTimestamp = Date.now();
+          // Persist to sessionStorage (never localStorage) for same-tab reloads
+          try {
+            sessionStorage.setItem('clouddrop_ice_servers', JSON.stringify({
+              servers: orderedServers,
+              timestamp: cachedIceServersTimestamp
+            }));
+          } catch (e) {
+            // Storage full/unavailable - non-fatal
+          }
 
-        // Persist to sessionStorage so the next page load skips the probing
-        try {
-          sessionStorage.setItem('clouddrop_ice_servers', JSON.stringify({
-            servers: rankedServers,
-            timestamp: cachedIceServersTimestamp
-          }));
-        } catch (e) {
-          // Storage full/unavailable - non-fatal
+          return cachedIceServers;
         }
-
-        return cachedIceServers;
       }
     } catch (error) {
       console.warn('[WebRTC] Failed to fetch ICE servers:', error.message);
@@ -244,15 +307,16 @@ async function fetchIceServers(forceRefresh = false) {
   return iceServersFetchPromise;
 }
 
-// Debug helper - expose for console access
+// Debug helper - expose for console access (runs STUN probes on demand only)
 if (typeof window !== 'undefined') {
   window.debugStunServers = async () => {
     const servers = await fetchIceServers(true);
-    console.table(servers.map(s => ({
+    const ranked = await rankIceServers(servers);
+    console.table(ranked.map(s => ({
       urls: Array.isArray(s.urls) ? s.urls.join(', ') : s.urls,
       hasCredentials: !!s.credential
     })));
-    return servers;
+    return ranked;
   };
 }
 
