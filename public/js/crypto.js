@@ -54,10 +54,14 @@ async function idbPut(key, value) {
 export class CryptoManager {
   constructor() {
     this.keyPair = null;
+    this._keyPairPromise = null;
     this.sharedSecrets = new Map(); // peerId -> CryptoKey
     this.roomKey = null; // Room-level encryption key (derived from password)
     this.roomPasswordSet = false; // Flag to track if room password is set
     this.identityKeyPair = null; // 持久设备身份密钥（ECDSA，防伪造信任）
+    this._identityKeyPairPromise = null;
+    this._devicePublicKeyCache = null;
+    this._devicePublicKeyPromise = null;
     this.identityPersistent = false; // 身份密钥是否成功持久化到 IndexedDB
     this.peerPublicKeys = new Map(); // peerId -> base64 SPKI（安全码计算）
   }
@@ -66,15 +70,24 @@ export class CryptoManager {
    * Generate ECDH key pair for this session
    */
   async generateKeyPair() {
-    this.keyPair = await crypto.subtle.generateKey(
+    if (this.keyPair) return this.keyPair;
+    if (this._keyPairPromise) return this._keyPairPromise;
+
+    this._keyPairPromise = crypto.subtle.generateKey(
       {
         name: 'ECDH',
         namedCurve: 'P-256'
       },
       true, // extractable
       ['deriveKey', 'deriveBits']
-    );
-    return this.keyPair;
+    ).then((keyPair) => {
+      this.keyPair = keyPair;
+      return keyPair;
+    }).finally(() => {
+      this._keyPairPromise = null;
+    });
+
+    return this._keyPairPromise;
   }
 
   /**
@@ -82,10 +95,8 @@ export class CryptoManager {
    * @returns {Promise<string>} Base64-encoded public key
    */
   async exportPublicKey() {
-    if (!this.keyPair) {
-      await this.generateKeyPair();
-    }
-    const exported = await crypto.subtle.exportKey('spki', this.keyPair.publicKey);
+    const keyPair = this.keyPair || await this.generateKeyPair();
+    const exported = await crypto.subtle.exportKey('spki', keyPair.publicKey);
     return this.arrayBufferToBase64(exported);
   }
 
@@ -95,6 +106,7 @@ export class CryptoManager {
    * @param {string} publicKeyBase64 - Base64-encoded public key
    */
   async importPeerPublicKey(peerId, publicKeyBase64) {
+    const keyPair = this.keyPair || await this.generateKeyPair();
     const publicKeyBuffer = this.base64ToArrayBuffer(publicKeyBase64);
 
     this.peerPublicKeys.set(peerId, publicKeyBase64);
@@ -116,7 +128,7 @@ export class CryptoManager {
         name: 'ECDH',
         public: peerPublicKey
       },
-      this.keyPair.privateKey,
+      keyPair.privateKey,
       {
         name: 'AES-GCM',
         length: 256
@@ -416,43 +428,68 @@ export class CryptoManager {
    */
   async getOrCreateIdentityKeyPair() {
     if (this.identityKeyPair) return this.identityKeyPair;
+    if (this._identityKeyPairPromise) return this._identityKeyPairPromise;
 
-    // 尝试从 IndexedDB 恢复持久身份
-    try {
-      const stored = await idbGet('device-identity');
-      if (stored) {
-        this.identityKeyPair = stored;
-        this.identityPersistent = true;
-        return this.identityKeyPair;
+    this._identityKeyPairPromise = (async () => {
+      // 尝试从 IndexedDB 恢复持久身份
+      try {
+        const stored = await idbGet('device-identity');
+        if (stored) {
+          this.identityKeyPair = stored;
+          this.identityPersistent = true;
+          return this.identityKeyPair;
+        }
+      } catch (e) {
+        // IndexedDB 不可用：使用会话级身份
       }
-    } catch (e) {
-      // IndexedDB 不可用：使用会话级身份
-    }
 
-    this.identityKeyPair = await crypto.subtle.generateKey(
-      { name: 'ECDSA', namedCurve: 'P-256' },
-      false, // 不可导出
-      ['sign', 'verify']
-    );
+      const generated = await crypto.subtle.generateKey(
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        false, // 不可导出
+        ['sign', 'verify']
+      );
+      this.identityKeyPair = generated;
 
-    try {
-      await idbPut('device-identity', this.identityKeyPair);
-      this.identityPersistent = true;
-    } catch (e) {
-      // 持久化失败：身份随会话变化，信任回退到旧指纹
-      console.warn('[Crypto] 设备身份无法持久化，信任验证回退到旧逻辑');
-    }
+      try {
+        await idbPut('device-identity', generated);
+        this.identityPersistent = true;
+      } catch (e) {
+        // 持久化失败：身份随会话变化，信任回退到旧指纹
+        console.warn('[Crypto] 设备身份无法持久化，信任验证回退到旧逻辑');
+      }
 
-    return this.identityKeyPair;
+      return this.identityKeyPair;
+    })().finally(() => {
+      this._identityKeyPairPromise = null;
+    });
+
+    return this._identityKeyPairPromise;
+  }
+
+  /**
+   * 同步获取已预热缓存的设备公钥（若尚未完成预热返回 null）
+   */
+  getCachedDevicePublicKey() {
+    return this._devicePublicKeyCache;
   }
 
   /**
    * 设备公钥（SPKI base64），随 join 消息广播给房间内其他设备
    */
   async getDevicePublicKey() {
-    const keyPair = await this.getOrCreateIdentityKeyPair();
-    const exported = await crypto.subtle.exportKey('spki', keyPair.publicKey);
-    return this.arrayBufferToBase64(exported);
+    if (this._devicePublicKeyCache) return this._devicePublicKeyCache;
+    if (this._devicePublicKeyPromise) return this._devicePublicKeyPromise;
+
+    this._devicePublicKeyPromise = (async () => {
+      const keyPair = await this.getOrCreateIdentityKeyPair();
+      const exported = await crypto.subtle.exportKey('spki', keyPair.publicKey);
+      this._devicePublicKeyCache = this.arrayBufferToBase64(exported);
+      return this._devicePublicKeyCache;
+    })().finally(() => {
+      this._devicePublicKeyPromise = null;
+    });
+
+    return this._devicePublicKeyPromise;
   }
 
   /**
