@@ -383,6 +383,48 @@ body::after {
   animation: none;
 }
 
+.btn-reconnect {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-xs) var(--space-md);
+  background: rgba(248, 113, 113, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: var(--radius-full);
+  color: var(--status-error);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all var(--transition-fast);
+}
+
+.btn-reconnect[hidden] {
+  display: none;
+}
+
+.btn-reconnect:hover:not(:disabled) {
+  background: rgba(248, 113, 113, 0.24);
+  border-color: rgba(248, 113, 113, 0.55);
+  box-shadow: 0 0 14px rgba(248, 113, 113, 0.2);
+}
+
+.btn-reconnect:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-reconnect:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-reconnect svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
 @keyframes pulse {
 
   0%,
@@ -413,6 +455,186 @@ body::after {
   justify-content: center;
   width: 100%;
   padding: var(--space-xl);
+}
+
+/* ============================================
+   Staged Share Target Banner
+   ============================================ */
+.staged-files-banner {
+  width: 100%;
+  max-width: 560px;
+  margin-bottom: var(--space-lg);
+  background: var(--bg-glass);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-shadow), var(--glass-inner);
+  overflow: hidden;
+  animation: fadeIn 0.25s ease;
+}
+
+.staged-files-banner[hidden] {
+  display: none;
+}
+
+.staged-banner-accent {
+  position: relative;
+  padding: var(--space-md);
+  padding-left: calc(var(--space-md) + 3px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.staged-banner-accent::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
+}
+
+.staged-banner-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.staged-banner-lead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  min-width: 0;
+  flex: 1;
+}
+
+.staged-banner-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgba(96, 165, 250, 0.2), rgba(167, 139, 250, 0.2));
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  color: var(--accent-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.staged-banner-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.staged-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.staged-banner-title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.staged-banner-subtitle {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.staged-clear-btn {
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background: var(--alpha-6);
+  border: 1px solid var(--glass-border);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
+}
+
+.staged-clear-btn:hover {
+  background: var(--alpha-10);
+  color: var(--text-primary);
+}
+
+.staged-clear-btn:active {
+  transform: scale(0.96);
+}
+
+.staged-file-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-left: 48px;
+}
+
+.staged-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: var(--alpha-6);
+  border: 1px solid var(--glass-border);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: 1.3;
+}
+
+.staged-file-chip-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--accent-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.staged-file-chip-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.staged-file-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+
+.peers-grid.has-staged-files .peer-card {
+  border-color: rgba(167, 139, 250, 0.42);
+  box-shadow: 0 0 24px -6px rgba(96, 165, 250, 0.28), var(--glass-shadow), var(--glass-inner);
+}
+
+.peers-grid.has-staged-files .peer-card:hover {
+  border-color: rgba(96, 165, 250, 0.65);
+}
+
+@media (max-width: 480px) {
+  .staged-file-chips {
+    padding-left: 0;
+  }
+
+  .staged-file-chip-name {
+    max-width: 140px;
+  }
 }
 
 /* ============================================
@@ -1290,11 +1512,71 @@ body::after {
   display: none;
 }
 
-/* Transfer Cancel Button */
+/* Transfer Error Banner & Actions */
+.progress-container.is-error .progress-bar {
+  background: var(--status-error);
+  animation: none;
+}
+
+.transfer-error {
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.32);
+  border-radius: var(--radius-md);
+  color: var(--status-error);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.transfer-error[hidden] {
+  display: none;
+}
+
+.transfer-error-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.transfer-error-text {
+  word-break: break-word;
+}
+
+/* Transfer Cancel / Error Actions */
 .transfer-actions {
   margin-top: var(--space-lg);
   display: flex;
   justify-content: center;
+  gap: var(--space-sm);
+}
+
+.transfer-actions button[hidden] {
+  display: none;
+}
+
+.btn-retry-transfer,
+.btn-close-transfer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-xl);
+  min-width: 120px;
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-retry-transfer svg {
+  width: 16px;
+  height: 16px;
 }
 
 .btn-cancel-transfer {
@@ -1336,7 +1618,13 @@ body::after {
 
 /* Mobile optimization for cancel button */
 @media (max-width: 640px) {
-  .btn-cancel-transfer {
+  .transfer-actions {
+    flex-direction: column;
+  }
+
+  .btn-cancel-transfer,
+  .btn-retry-transfer,
+  .btn-close-transfer {
     width: 100%;
     padding: var(--space-md) var(--space-lg);
     min-height: 48px;
@@ -1720,25 +2008,33 @@ body::after {
 
 .download-actions {
   display: flex;
-  gap: var(--space-md);
+  flex-wrap: wrap;
+  gap: var(--space-sm);
 }
 
 .download-actions .btn {
-  flex: 1;
-  padding: var(--space-md) var(--space-lg);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.75rem 0.75rem;
+  white-space: nowrap;
+}
+
+.download-actions .btn[hidden] {
+  display: none;
 }
 
 .download-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-sm);
+  gap: 6px;
   text-decoration: none;
 }
 
 .download-btn svg {
   width: 18px;
   height: 18px;
+  flex-shrink: 0;
 }
 
 /* Trust Device Option */
@@ -2520,6 +2816,17 @@ body::after {
 
   .status-text {
     display: none;
+  }
+
+  .btn-reconnect {
+    padding: 4px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .btn-reconnect svg {
+    width: 12px;
+    height: 12px;
   }
 
   /* 主内容区 - 需要补偿fixed header的高度 */
