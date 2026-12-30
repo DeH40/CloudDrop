@@ -64,8 +64,8 @@ export class CloudDrop {
     // Theme handling
     this.themeMediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     this.handleSystemThemeChange = (e) => {
-      if (this.settings.theme === 'system') {
-        this.applyTheme(e.matches ? 'dark' : 'light');
+      if (this.normalizeThemePreference(this.settings.theme) === 'system') {
+        this.applyTheme(e.matches ? 'obsidian' : 'daylight');
       }
     };
     if (this.themeMediaQuery) {

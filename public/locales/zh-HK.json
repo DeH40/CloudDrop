@@ -274,7 +274,12 @@
       "description": "選擇介面主題",
       "system": "跟隨系統",
       "light": "亮色",
-      "dark": "深色"
+      "dark": "深色",
+      "obsidian": "黑曜石",
+      "daylight": "日光",
+      "warmPaper": "暖紙",
+      "nordicSlate": "北歐石板",
+      "forest": "森林"
     },
     "trustedDevices": "信任的設備",
     "trustedDevicesHint": "信任的設備發送文件時將自動接收",

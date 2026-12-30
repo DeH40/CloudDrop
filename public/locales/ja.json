@@ -274,7 +274,12 @@
       "description": "外観テーマを選択",
       "system": "システム",
       "light": "ライト",
-      "dark": "ダーク"
+      "dark": "ダーク",
+      "obsidian": "オブシディアン",
+      "daylight": "デイライト",
+      "warmPaper": "ウォームペーパー",
+      "nordicSlate": "ノルディック",
+      "forest": "フォレスト"
     },
     "trustedDevices": "信頼されたデバイス",
     "trustedDevicesHint": "信頼されたデバイスからのファイルは自動的に受け入れられます",

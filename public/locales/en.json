@@ -275,7 +275,12 @@
       "description": "Choose interface theme",
       "system": "System",
       "light": "Light",
-      "dark": "Dark"
+      "dark": "Dark",
+      "obsidian": "Obsidian",
+      "daylight": "Daylight",
+      "warmPaper": "Warm Paper",
+      "nordicSlate": "Nordic Slate",
+      "forest": "Forest"
     },
     "trustedDevices": "Trusted Devices",
     "trustedDevicesHint": "Files from trusted devices will be automatically accepted",

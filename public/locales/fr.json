@@ -275,7 +275,12 @@
       "description": "Choisissez le thème de l’interface",
       "system": "Système",
       "light": "Clair",
-      "dark": "Sombre"
+      "dark": "Sombre",
+      "obsidian": "Obsidienne",
+      "daylight": "Lumière du jour",
+      "warmPaper": "Papier chaud",
+      "nordicSlate": "Ardoise nordique",
+      "forest": "Forêt"
     },
     "trustedDevices": "Appareils approuvés",
     "trustedDevicesHint": "Les fichiers des appareils approuvés seront automatiquement acceptés",
