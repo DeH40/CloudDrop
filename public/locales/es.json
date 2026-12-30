@@ -239,7 +239,8 @@
   "download": {
     "title": "Archivo recibido",
     "saveFile": "Guardar archivo",
-    "saved": "Guardado: {{name}}"
+    "saved": "Guardado: {{name}}",
+    "autoDownloaded": "Descargado automáticamente en escritorio"
   },
   "toast": {
     "peerJoined": "{{name}} se unió",
@@ -297,6 +298,10 @@
     "notifications": {
       "title": "Notificaciones del navegador",
       "description": "Mostrar notificaciones del navegador al recibir archivos o mensajes"
+    },
+    "autoDownload": {
+      "title": "Descarga automática",
+      "description": "Guardar automáticamente los archivos recibidos en escritorio"
     }
   },
   "navigation": {

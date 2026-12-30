@@ -243,7 +243,8 @@
   "download": {
     "title": "تم استلام الملف",
     "saveFile": "حفظ الملف",
-    "saved": "تم الحفظ: {{name}}"
+    "saved": "تم الحفظ: {{name}}",
+    "autoDownloaded": "تم التنزيل تلقائياً على سطح المكتب"
   },
   "toast": {
     "peerJoined": "انضم {{name}}",
@@ -301,6 +302,10 @@
     "notifications": {
       "title": "إشعارات المتصفح",
       "description": "عرض إشعارات المتصفح عند استلام الملفات أو الرسائل"
+    },
+    "autoDownload": {
+      "title": "التنزيل التلقائي",
+      "description": "حفظ الملفات المستلمة تلقائياً على سطح المكتب"
     }
   },
   "navigation": {

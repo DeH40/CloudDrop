@@ -1424,6 +1424,42 @@ body::after {
 }
 
 /* File Download Modal */
+.download-media-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-sm);
+  margin-bottom: var(--space-lg);
+  background: var(--bg-glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-inner);
+  overflow: hidden;
+  backdrop-filter: blur(calc(var(--glass-blur) - 6px)) saturate(var(--glass-saturation));
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) - 6px)) saturate(var(--glass-saturation));
+}
+
+.download-media-preview[hidden] {
+  display: none;
+}
+
+.download-media-preview img,
+.download-media-preview video {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  width: auto;
+  height: auto;
+  border-radius: var(--radius-md);
+  object-fit: contain;
+}
+
+.download-media-preview audio {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+}
+
 .download-file-info {
   display: flex;
   align-items: center;
@@ -1436,6 +1472,18 @@ body::after {
   box-shadow: var(--glass-inner);
   backdrop-filter: blur(calc(var(--glass-blur) - 6px)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(calc(var(--glass-blur) - 6px)) saturate(var(--glass-saturation));
+}
+
+.download-auto-status {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: var(--status-success);
+  white-space: nowrap;
+}
+
+.download-auto-status[hidden] {
+  display: none;
 }
 
 .download-file-icon {
