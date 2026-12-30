@@ -8,7 +8,7 @@ import { Room } from './room';
 export { Room };
 
 export interface Env {
-  ROOM: DurableObjectNamespace;
+  ROOM: DurableObjectNamespace<Room>;
   // Cloudflare TURN credentials (set in wrangler.toml or dashboard)
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;

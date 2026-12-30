@@ -148,6 +148,11 @@ globalThis.WebSocketRequestResponsePair = class WebSocketRequestResponsePair {
   }
 };
 
+const cloudflareWorkersStub = `data:text/javascript;base64,${Buffer.from(
+  'export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }\n',
+  'utf8',
+).toString('base64')}`;
+
 const roomTsPath = fileURLToPath(new URL('../src/room.ts', import.meta.url));
 const roomSource = readFileSync(roomTsPath, 'utf8');
 const transpiled = ts.transpileModule(roomSource, {
@@ -155,7 +160,10 @@ const transpiled = ts.transpileModule(roomSource, {
     module: ts.ModuleKind.ESNext,
     target: ts.ScriptTarget.ES2022,
   },
-}).outputText;
+}).outputText.replace(
+  /(from\s+['"])cloudflare:workers(['"])/g,
+  `$1${cloudflareWorkersStub}$2`,
+);
 
 const roomModule = await import(
   `data:text/javascript;base64,${Buffer.from(transpiled, 'utf8').toString('base64')}`

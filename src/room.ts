@@ -4,16 +4,10 @@
  * Supports optional password protection for secure rooms
  */
 
-// WebSocket readyState constants (may not be available in Workers environment)
-const WS_READY_STATE = {
-  CONNECTING: 0,
-  OPEN: 1,
-  CLOSING: 2,
-  CLOSED: 3,
-};
+import { DurableObject } from 'cloudflare:workers';
 
 export interface Env {
-  ROOM: DurableObjectNamespace;
+  ROOM: DurableObjectNamespace<Room>;
 }
 
 interface SignalingMessage {
@@ -59,8 +53,7 @@ interface PeerAttachment {
  * Peer data is stored in WebSocket attachments to survive hibernation
  * Supports optional password protection for secure rooms
  */
-export class Room {
-  private state: DurableObjectState;
+export class Room extends DurableObject<Env> {
   private passwordHash: string | null; // Password hash for secure rooms (null = no password)
   private messageRateLimits: Map<WebSocket, { count: number; lastReset: number }> = new Map();
   private relayByteBudget: Map<WebSocket, { tokens: number; lastRefill: number }> = new Map();
@@ -84,13 +77,13 @@ export class Room {
   private static readonly ROOM_CLAIM_MIN_PRESENCE = 3000; // 设密前需在房间内最短 3 秒
   private static readonly SECURE_ROOM_TTL = 600000; // 10 minutes
 
-  constructor(state: DurableObjectState, _env: Env) {
-    this.state = state;
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
     this.passwordHash = null;
 
     // Load password hash from storage on initialization
-    this.state.blockConcurrencyWhile(async () => {
-      this.passwordHash = await this.state.storage.get<string>('passwordHash') || null;
+    this.ctx.blockConcurrencyWhile(async () => {
+      this.passwordHash = await this.ctx.storage.get<string>('passwordHash') || null;
       // If there's a password, set an alarm to check for inactivity
       if (this.passwordHash) {
          await this.scheduleInactivityCheck();
@@ -102,9 +95,9 @@ export class Room {
    * Schedule inactivity check alarm
    */
   private async scheduleInactivityCheck() {
-     const currentAlarm = await this.state.storage.getAlarm();
+     const currentAlarm = await this.ctx.storage.getAlarm();
      if (currentAlarm === null) {
-        await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
+        await this.ctx.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
      }
   }
 
@@ -127,11 +120,11 @@ export class Room {
     if (!hasAuthenticatedUsers && this.passwordHash) {
        // Room is empty (or only has unauthenticated ghosts) -> destroy it
        this.passwordHash = null;
-       await this.state.storage.delete('passwordHash');
+       await this.ctx.storage.delete('passwordHash');
 
        // Close ALL connections (authenticated or not) - the room is gone.
        // getActivePeers() only returns joined peers, so iterate sockets directly.
-       for (const ws of this.state.getWebSockets()) {
+       for (const ws of this.ctx.getWebSockets()) {
          try { ws.close(4000, 'Room destroyed due to inactivity'); } catch (e) { /* ignore */ }
        }
 
@@ -197,8 +190,8 @@ export class Room {
     }
 
     this.passwordHash = body.passwordHash;
-    await this.state.storage.put('passwordHash', body.passwordHash);
-    await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
+    await this.ctx.storage.put('passwordHash', body.passwordHash);
+    await this.ctx.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
 
     ws.send(JSON.stringify({ type: 'set-password-result', success: true }));
 
@@ -207,7 +200,7 @@ export class Room {
 
     // 强制撤销旧成员：关闭除设密者外的所有连接（4001 = 需要密码）。
     // 仅广播不足以撤销权限——被忽略时旧连接仍可继续转发信令
-    for (const otherWs of this.state.getWebSockets()) {
+    for (const otherWs of this.ctx.getWebSockets()) {
       if (otherWs === ws) continue;
       try {
         otherWs.close(4001, 'room locked');
@@ -233,7 +226,7 @@ export class Room {
 
     // Accept the WebSocket with hibernation API
     // Use tag to store room code (survives hibernation)
-    this.state.acceptWebSocket(server, [roomCode]);
+    this.ctx.acceptWebSocket(server, [roomCode]);
 
     // Generate challenge nonce
     const nonce = crypto.randomUUID();
@@ -272,15 +265,14 @@ export class Room {
    */
   private getActivePeers(): Map<string, { ws: WebSocket; attachment: PeerAttachment }> {
     const peers = new Map<string, { ws: WebSocket; attachment: PeerAttachment }>();
-    const webSockets = this.state.getWebSockets();
+    const webSockets = this.ctx.getWebSockets();
 
     for (const ws of webSockets) {
       const attachment = ws.deserializeAttachment() as PeerAttachment | null;
       const readyState = ws.readyState;
 
-      // Only include WebSockets that are OPEN (readyState === 1) and have valid attachment
-      // Use explicit constant as WebSocket.OPEN may not be available in Workers
-      if (attachment && attachment.id && readyState === WS_READY_STATE.OPEN) {
+      // Only include WebSockets that are OPEN and have valid attachment
+      if (attachment && attachment.id && readyState === WebSocket.OPEN) {
         peers.set(attachment.id, { ws, attachment });
       }
     }
@@ -397,7 +389,7 @@ export class Room {
    * 读取某网段桶的认证失败计数（过期自动视为清零）
    */
   private async getBucketAuthFailures(bucket: string): Promise<{ count: number; windowStart: number }> {
-    const all = await this.state.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket') || {};
+    const all = await this.ctx.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket') || {};
     const now = Date.now();
     const entry = all[bucket];
     if (entry && (now - entry.windowStart) < Room.AUTH_FAILURE_WINDOW) {
@@ -410,8 +402,8 @@ export class Room {
    * 递增某网段桶的认证失败计数（清理过期条目，防存储无限增长）
    */
   private async incrementBucketAuthFailures(bucket: string): Promise<void> {
-    await this.state.blockConcurrencyWhile(async () => {
-      const all = await this.state.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket') || {};
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const all = await this.ctx.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket') || {};
       const now = Date.now();
 
       for (const k of Object.keys(all)) {
@@ -425,7 +417,7 @@ export class Room {
       entry.count += 1;
       all[bucket] = entry;
 
-      await this.state.storage.put('authFailuresByBucket', all);
+      await this.ctx.storage.put('authFailuresByBucket', all);
     });
   }
 
@@ -433,10 +425,10 @@ export class Room {
    * 认证成功后清除该网段桶的失败计数
    */
   private async clearBucketAuthFailures(bucket: string): Promise<void> {
-    const all = await this.state.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket');
+    const all = await this.ctx.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket');
     if (!all || !all[bucket]) return;
     delete all[bucket];
-    await this.state.storage.put('authFailuresByBucket', all);
+    await this.ctx.storage.put('authFailuresByBucket', all);
   }
 
   /**
@@ -519,7 +511,7 @@ export class Room {
     // Global room-level brute-force protection (survives reconnects - the
     // per-connection counter alone is trivially bypassed by reconnecting)
     const now = Date.now();
-    const storedFailures = await this.state.storage.get<{ count: number; windowStart: number }>('authFailures');
+    const storedFailures = await this.ctx.storage.get<{ count: number; windowStart: number }>('authFailures');
     const failures = storedFailures && (now - storedFailures.windowStart) < Room.AUTH_FAILURE_WINDOW
       ? storedFailures
       : { count: 0, windowStart: now };
@@ -561,7 +553,7 @@ export class Room {
       // Authentication successful
       
       // Reset global failure counter
-      await this.state.storage.delete('authFailures');
+      await this.ctx.storage.delete('authFailures');
 
       // Reset per-bucket failure counter
       if (currentAttachment?.clientBucket) {
@@ -577,7 +569,7 @@ export class Room {
       });
       
       // Now that we have a verified user, we can clear the inactivity alarm
-      await this.state.storage.deleteAlarm();
+      await this.ctx.storage.deleteAlarm();
 
       ws.send(JSON.stringify({
         type: 'auth-success'
@@ -590,7 +582,7 @@ export class Room {
       // 失败窗口：只在窗口过期时重置起点；失败只累加计数。
       // （若每次失败都重置 windowStart，攻击者每 9 分钟失败一次即可永久锁房）
       failures.count += 1;
-      await this.state.storage.put('authFailures', failures);
+      await this.ctx.storage.put('authFailures', failures);
 
       // Increment per-bucket failure counter
       if (currentAttachment?.clientBucket) {
@@ -679,7 +671,7 @@ export class Room {
     const normalizedDeviceType = normalizeDeviceType(joinData.deviceType);
 
     // Get room code from WebSocket tag
-    const tags = this.state.getTags(ws);
+    const tags = this.ctx.getTags(ws);
     const roomCode = tags.length > 0 ? tags[0] : '';
 
     // Create peer attachment data
@@ -709,7 +701,7 @@ export class Room {
     }
 
     // Setup auto-response for ping/pong
-    this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
 
     // Get all other active peers from their WebSocket attachments
     const activePeers = this.getActivePeers();
@@ -760,7 +752,7 @@ export class Room {
     
     if (activePeers.size === 0 && this.passwordHash) {
        // Room became empty, schedule destruction
-       await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
+       await this.ctx.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
     } else {
        // Room is not empty, check if we have any authenticated users
        // If only unauthenticated users remain, we might want to schedule alarm anyway?
@@ -780,7 +772,7 @@ export class Room {
        
        if (!hasAuthenticated && this.passwordHash) {
           // No authenticated users left, start countdown
-          await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
+          await this.ctx.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
        }
     }
   }
@@ -790,7 +782,7 @@ export class Room {
    */
   private rebuildPeerCache(): void {
     this.peerWsCache = new Map();
-    for (const ws of this.state.getWebSockets()) {
+    for (const ws of this.ctx.getWebSockets()) {
       const attachment = ws.deserializeAttachment() as PeerAttachment | null;
       if (attachment?.id) {
         this.peerWsCache.set(attachment.id, ws);
