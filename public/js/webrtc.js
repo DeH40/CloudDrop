@@ -1965,7 +1965,14 @@ export class WebRTCManager {
   async handleMessage(peerId, data) {
     if (this._destroyed) return;
     if (typeof data === 'string') {
-      const msg = JSON.parse(data);
+      let msg;
+      try {
+        msg = JSON.parse(data);
+      } catch (e) {
+        console.warn('[WebRTC] Failed to parse incoming message JSON:', e);
+        return;
+      }
+      if (!msg || typeof msg !== 'object') return;
 
       if (msg.type === 'file-start') {
         // 授权校验：只接受用户确认过的传输（防未确认推送/DoS），
@@ -2059,16 +2066,7 @@ export class WebRTCManager {
       } else if (msg.type === 'file-end-ack') {
         this._resolveFileEndAck(msg.fileId, msg.ok);
       } else if (msg.type === 'text') {
-        let content = msg.content;
-        if (msg.isEncrypted) {
-          try {
-            content = await cryptoManager.decryptText(peerId, msg.content);
-          } catch (e) {
-            console.error('[WebRTC] Failed to decrypt text message:', e);
-            content = i18n.t('chat.undecryptable');
-          }
-        }
-        if (this.onTextReceived) this.onTextReceived(peerId, content);
+        await this._handleEncryptedText(peerId, msg, 'chat.undecryptable');
       }
     } else {
       const transfer = this.incomingTransfers.get(peerId);
@@ -2110,6 +2108,7 @@ export class WebRTCManager {
   // Handle incoming relay data
   async handleRelayData(peerId, data) {
     if (this._destroyed) return;
+    if (!data || typeof data !== 'object') return;
     if (!this.relayMode.get(peerId)) {
       debugLog(`[WebRTC] Received relay data from ${peerId}, switching to relay mode`);
       this.relayMode.set(peerId, true);
@@ -2291,17 +2290,32 @@ export class WebRTCManager {
       // Handle ACK from receiver
       this.handleRelayAck(peerId, data);
     } else if (data.type === 'text') {
-      let content = data.content;
-      if (data.isEncrypted) {
-        try {
-          content = await cryptoManager.decryptText(peerId, data.content);
-        } catch (e) {
-          console.error('[WebRTC] Failed to decrypt relay text message:', e);
-          content = i18n.t('chat.undecryptableRelay');
-        }
-      }
-      if (this.onTextReceived) this.onTextReceived(peerId, content);
+      await this._handleEncryptedText(peerId, data, 'chat.undecryptableRelay');
     }
+  }
+
+  /**
+   * Validate and decrypt an incoming E2EE text message (shared by P2P and relay paths)
+   * @param {string} peerId - Source peer ID
+   * @param {object} payload - Incoming text frame
+   * @param {string} undecryptableKey - i18n key for decryption failures
+   */
+  async _handleEncryptedText(peerId, payload, undecryptableKey) {
+    if (!payload || payload.isEncrypted !== true || typeof payload.content !== 'string') {
+      console.warn(`[WebRTC] Dropped unencrypted or malformed text message from ${peerId}`);
+      return;
+    }
+
+    let content;
+    try {
+      content = await cryptoManager.decryptText(peerId, payload.content);
+    } catch (e) {
+      const context = undecryptableKey === 'chat.undecryptableRelay' ? 'relay text' : 'text';
+      console.error(`[WebRTC] Failed to decrypt ${context} message:`, e);
+      content = i18n.t(undecryptableKey);
+    }
+    if (this._destroyed) return;
+    if (this.onTextReceived) this.onTextReceived(peerId, content);
   }
 
   // Send text - automatically uses best available method
