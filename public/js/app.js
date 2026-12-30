@@ -2513,6 +2513,7 @@ class CloudDrop {
         ui.generateQRCode(canvas, url.toString(), { size: 160 });
       }
 
+      ui.positionPopover(shareBtn, popover);
       popover.classList.add('active');
       overlay.classList.add('active');
     };
@@ -2521,6 +2522,15 @@ class CloudDrop {
       popover.classList.remove('active');
       overlay.classList.remove('active');
     };
+
+    const repositionPopover = () => {
+      if (popover.classList.contains('active') && !ui.isMobile()) {
+        ui.positionPopover(shareBtn, popover);
+      }
+    };
+
+    window.addEventListener('resize', repositionPopover);
+    window.addEventListener('localeChanged', repositionPopover);
 
     // Toggle popover on share button click
     shareBtn.addEventListener('click', (e) => {

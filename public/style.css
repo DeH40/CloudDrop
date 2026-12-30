@@ -1705,7 +1705,7 @@ body::after {
   .receive-mode-badge {
     order: 3;
     margin-top: var(--space-sm);
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   .file-icon-large {
@@ -2062,7 +2062,7 @@ body::after {
 .toast-container {
   position: fixed;
   top: 80px;
-  right: var(--space-xl);
+  inset-inline-end: var(--space-xl);
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
@@ -2507,8 +2507,8 @@ body::after {
   .toast-container {
     top: auto;
     bottom: calc(80px + var(--safe-area-bottom));
-    left: var(--space-md);
-    right: var(--space-md);
+    inset-inline-start: var(--space-md);
+    inset-inline-end: var(--space-md);
   }
 
   .toast {
@@ -3027,11 +3027,11 @@ body::after {
 .chat-panel {
   position: fixed;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: 400px;
   height: 100vh;
   background: var(--glass-panel-overlay), var(--bg-secondary);
-  border-left: 1px solid var(--glass-border);
+  border-inline-start: 1px solid var(--glass-border);
   display: flex;
   flex-direction: column;
   /* 关闭态用 transform 移出视口而非负 right：
@@ -3046,7 +3046,13 @@ body::after {
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
 
-.chat-panel.active {
+[dir="rtl"] .chat-panel {
+  transform: translateX(-100%);
+  box-shadow: 12px 0 30px rgba(0, 0, 0, 0.45), var(--glass-inner);
+}
+
+.chat-panel.active,
+[dir="rtl"] .chat-panel.active {
   transform: translateX(0);
   visibility: visible;
 }
@@ -3508,7 +3514,7 @@ body::after {
 .settings-popover {
   position: fixed;
   top: 70px;
-  right: calc(var(--space-xl) + 36px);
+  inset-inline-end: calc(var(--space-xl) + 36px);
   width: 360px;
   background: var(--glass-panel-overlay), var(--bg-secondary);
   border: 1px solid var(--glass-border);
@@ -3518,7 +3524,7 @@ body::after {
   opacity: 0;
   visibility: hidden;
   transform: translateY(-10px) scale(0.95);
-  transition: all var(--transition-normal);
+  transition: opacity var(--transition-normal), visibility var(--transition-normal), transform var(--transition-normal);
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
@@ -3532,7 +3538,7 @@ body::after {
 .settings-popover-arrow {
   position: absolute;
   top: -8px;
-  right: 20px;
+  inset-inline-end: 20px;
   width: 16px;
   height: 16px;
   background: var(--bg-glass);
@@ -3839,7 +3845,7 @@ body::after {
   content: "";
   height: 18px;
   width: 18px;
-  left: 3px;
+  inset-inline-start: 3px;
   bottom: 3px;
   background: white;
   border-radius: 50%;
@@ -3852,6 +3858,10 @@ body::after {
 
 .toggle-switch input:checked+.toggle-slider::before {
   transform: translateX(20px);
+}
+
+[dir="rtl"] .toggle-switch input:checked+.toggle-slider::before {
+  transform: translateX(-20px);
 }
 
 .toggle-switch input:focus+.toggle-slider {
@@ -3998,7 +4008,7 @@ body::after {
 .share-popover {
   position: fixed;
   top: 70px;
-  right: var(--space-xl);
+  inset-inline-end: var(--space-xl);
   width: 320px;
   background: var(--glass-panel-overlay), var(--bg-secondary);
   border: 1px solid var(--glass-border);
@@ -4008,7 +4018,7 @@ body::after {
   opacity: 0;
   visibility: hidden;
   transform: translateY(-10px) scale(0.95);
-  transition: all var(--transition-normal);
+  transition: opacity var(--transition-normal), visibility var(--transition-normal), transform var(--transition-normal);
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
@@ -4022,7 +4032,7 @@ body::after {
 .share-popover-arrow {
   position: absolute;
   top: -8px;
-  right: 80px;
+  inset-inline-end: 80px;
   width: 16px;
   height: 16px;
   background: var(--bg-glass);
@@ -5207,7 +5217,7 @@ html {
   justify-content: center;
   width: 24px;
   height: 24px;
-  margin-right: var(--space-xs);
+  margin-inline-end: var(--space-xs);
   padding: 4px;
   color: var(--text-muted);
   cursor: pointer;
@@ -5301,13 +5311,13 @@ html {
 }
 
 .password-input-wrapper .room-input {
-  padding-right: 48px;
+  padding-inline-end: 48px;
   margin-bottom: 0;
 }
 
 .password-toggle {
   position: absolute;
-  right: 8px;
+  inset-inline-end: 8px;
   width: 32px;
   height: 32px;
   background: var(--bg-glass);
@@ -5476,7 +5486,7 @@ html {
   position: relative;
   display: inline-flex;
   align-items: center;
-  margin-left: var(--space-lg);
+  margin-inline-start: var(--space-lg);
   /* Push right to group with GitHub icon */
 }
 
@@ -5533,7 +5543,7 @@ html {
 .language-menu {
   position: absolute;
   top: calc(100% + 10px);
-  right: 0;
+  inset-inline-end: 0;
   min-width: 165px;
   background: var(--glass-panel-overlay), var(--bg-secondary);
   border: 1px solid var(--glass-border);
@@ -5554,7 +5564,7 @@ html {
   content: '';
   position: absolute;
   top: -6px;
-  right: 16px;
+  inset-inline-end: 16px;
   width: 12px;
   height: 12px;
   background: var(--bg-glass);
@@ -5582,7 +5592,7 @@ html {
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
   font-weight: 500;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: all 0.2s ease;
   position: relative;
@@ -5643,17 +5653,17 @@ html {
   }
 
   .language-menu {
-    right: 0;
-    left: auto;
+    inset-inline-end: 0;
+    inset-inline-start: auto;
     transform: translateY(-10px) scale(0.95);
     min-width: 150px;
     max-width: calc(100vw - 20px);
   }
 
   .language-menu::before {
-    right: 16px;
-    left: auto;
-    margin-left: 0;
+    inset-inline-end: 16px;
+    inset-inline-start: auto;
+    margin-inline-start: 0;
   }
 
   .language-switcher:hover .language-menu,

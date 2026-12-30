@@ -311,11 +311,24 @@ export const SettingsMixin = {
     // 打开设置 Popover
     settingsBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      // 先同步设置值到桌面端 Popover 控件
-      this.syncSettingsToUI('popover');
-      this.syncTrustedDevicesToUI('popover');
+      const isOpening = !settingsPopover.classList.contains('active');
+      if (isOpening) {
+        // 先同步设置值到桌面端 Popover 控件
+        this.syncSettingsToUI('popover');
+        this.syncTrustedDevicesToUI('popover');
+        ui.positionPopover(settingsBtn, settingsPopover);
+      }
       settingsPopover.classList.toggle('active');
     });
+
+    const repositionSettingsPopover = () => {
+      if (settingsPopover.classList.contains('active') && !ui.isMobile()) {
+        ui.positionPopover(settingsBtn, settingsPopover);
+      }
+    };
+
+    window.addEventListener('resize', repositionSettingsPopover);
+    window.addEventListener('localeChanged', repositionSettingsPopover);
 
     // 关闭按钮
     settingsPopoverClose?.addEventListener('click', () => {
