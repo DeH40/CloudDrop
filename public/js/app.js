@@ -1262,6 +1262,9 @@ export class CloudDrop {
 
     this.webrtc = new WebRTCManager({
       send: (msg) => this.ws.readyState === WebSocket.OPEN && this.ws.send(JSON.stringify(msg))
+    }, {
+      getPeerDeviceKey: (peerId) => this.peers.get(peerId)?.deviceKey || null,
+      getRoomCode: () => this.roomCode || null,
     });
 
     // 应用用户设置到 WebRTC
@@ -1533,6 +1536,7 @@ export class CloudDrop {
           this.updateRoomDisplay();
           debugLog('[Signaling] Room code:', this.roomCode);
         }
+        this.webrtc.setRoomCode(this.roomCode);
         msg.peers?.forEach(p => this.addPeer(p));
 
         // Show room info hint if no peers (help users understand they need to share room code)
