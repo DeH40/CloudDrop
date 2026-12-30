@@ -168,6 +168,131 @@ test('AAD 绑定：分块元数据不符时解密失败（防换序/替换）', 
   cm.removePeer('peer-aad');
 });
 
+test('密码房间双层分块加解密往返与双层 AAD 校验', async () => {
+  const cm = cryptoManager;
+  await cm.generateKeyPair();
+  const kpB = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
+  await cm.importPeerPublicKey('peer-dual', cm.arrayBufferToBase64(pubB));
+  await cm.setRoomPassword('room-secret', 'ROOM02');
+
+  try {
+    const payload = new Uint8Array(64 * 1024);
+    for (let i = 0; i < payload.length; i++) payload[i] = (i * 17 + 3) & 0xff;
+    const aad = 'file-dual:3:10';
+
+    const framed = await cm.encryptChunk('peer-dual', payload, aad);
+    const decrypted = await cm.decryptChunk('peer-dual', framed, aad);
+    assert.deepEqual(new Uint8Array(decrypted), payload);
+
+    // 外层（peer ECDH 层）AAD 不符时必须拒绝
+    await assert.rejects(() => cm.decryptChunk('peer-dual', framed, 'file-dual:4:10'));
+
+    // 内层（room 层）AAD 不符时也必须拒绝：用不同 AAD 加密 room 层，再用期望 AAD 封装外层
+    const { encrypted: roomEnc, iv: roomIv } = await cm.encryptWithRoomKey(payload, 'file-dual:0:10');
+    const { encrypted: peerEnc, iv: peerIv } = await cm.encrypt('peer-dual', roomEnc, aad);
+    const forged = new Uint8Array(1 + roomIv.length + peerIv.length + peerEnc.byteLength);
+    forged[0] = roomIv.length;
+    forged.set(roomIv, 1);
+    forged.set(peerIv, 1 + roomIv.length);
+    forged.set(new Uint8Array(peerEnc), 1 + roomIv.length + peerIv.length);
+
+    await assert.rejects(() => cm.decryptChunk('peer-dual', forged.buffer, aad));
+  } finally {
+    cm.clearRoomPassword();
+    cm.removePeer('peer-dual');
+  }
+});
+
+test('decryptChunk 支持非零 byteOffset 的 Uint8Array 视图且零拷贝传递', async () => {
+  const cm = cryptoManager;
+  await cm.generateKeyPair();
+  const kpB = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
+  await cm.importPeerPublicKey('peer-offset', cm.arrayBufferToBase64(pubB));
+
+  const checkWithOffset = async (aad) => {
+    const plaintext = new TextEncoder().encode('offset-view-payload');
+    const framed = new Uint8Array(await cm.encryptChunk('peer-offset', plaintext, aad));
+
+    // 在前后添加填充字节，构造非零 byteOffset 且短于 backing buffer 的视图
+    const prefixLen = 19;
+    const suffixLen = 23;
+    const backing = new Uint8Array(prefixLen + framed.byteLength + suffixLen);
+    backing.fill(0xaa);
+    backing.set(framed, prefixLen);
+    const slicedView = backing.subarray(prefixLen, prefixLen + framed.byteLength);
+    assert.equal(slicedView.byteOffset, prefixLen);
+    assert.equal(slicedView.byteLength, framed.byteLength);
+
+    // 验证 decryptChunk 传入底层 decrypt 的是共享同一 backing buffer 的零拷贝视图
+    const origDecrypt = cm.decrypt.bind(cm);
+    let capturedCiphertext = null;
+    let capturedPeerIv = null;
+    cm.decrypt = async (peerId, encryptedData, iv, additionalData) => {
+      capturedCiphertext = encryptedData;
+      capturedPeerIv = iv;
+      return origDecrypt(peerId, encryptedData, iv, additionalData);
+    };
+
+    try {
+      const dec = await cm.decryptChunk('peer-offset', slicedView, aad);
+      assert.equal(new TextDecoder().decode(dec), 'offset-view-payload');
+      assert.ok(ArrayBuffer.isView(capturedCiphertext));
+      assert.equal(capturedCiphertext.buffer, backing.buffer);
+      assert.equal(capturedPeerIv.buffer, backing.buffer);
+    } finally {
+      cm.decrypt = origDecrypt;
+    }
+  };
+
+  try {
+    // 单层（无房间密码）
+    await checkWithOffset('fid-offset:0:1');
+    // 双层（有房间密码）
+    await cm.setRoomPassword('offset-pass', 'ROOM03');
+    await checkWithOffset('fid-offset:1:2');
+  } finally {
+    cm.clearRoomPassword();
+    cm.removePeer('peer-offset');
+  }
+});
+
+test('encryptChunk / decryptChunk 正确处理空字符串、省略、null 与 BufferSource AAD', async () => {
+  const cm = cryptoManager;
+  await cm.generateKeyPair();
+  const kpB = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
+  await cm.importPeerPublicKey('peer-aad-edge', cm.arrayBufferToBase64(pubB));
+  await cm.setRoomPassword('edge-pass', 'ROOM04');
+
+  try {
+    const plaintext = new TextEncoder().encode('aad-edge-cases');
+
+    // 省略 AAD（undefined）与 null AAD 互通，且不传 additionalData（Safari 兼容）
+    const encUndefined = await cm.encryptChunk('peer-aad-edge', plaintext);
+    const decUndefined = await cm.decryptChunk('peer-aad-edge', encUndefined);
+    assert.equal(new TextDecoder().decode(decUndefined), 'aad-edge-cases');
+    const decNull = await cm.decryptChunk('peer-aad-edge', encUndefined, null);
+    assert.equal(new TextDecoder().decode(decNull), 'aad-edge-cases');
+
+    // 空字符串 AAD（''）
+    const encEmpty = await cm.encryptChunk('peer-aad-edge', plaintext, '');
+    const decEmpty = await cm.decryptChunk('peer-aad-edge', encEmpty, '');
+    assert.equal(new TextDecoder().decode(decEmpty), 'aad-edge-cases');
+
+    // BufferSource（Uint8Array）AAD 与等价字符串 AAD 互通
+    const aadStr = 'fid-bytes:0:1';
+    const aadBytes = new TextEncoder().encode(aadStr);
+    const encStr = await cm.encryptChunk('peer-aad-edge', plaintext, aadStr);
+    const decBytes = await cm.decryptChunk('peer-aad-edge', encStr, aadBytes);
+    assert.equal(new TextDecoder().decode(decBytes), 'aad-edge-cases');
+  } finally {
+    cm.clearRoomPassword();
+    cm.removePeer('peer-aad-edge');
+  }
+});
+
 test('buildEcdhKeySignaturePayload 域分隔且对非法输入 fail-closed', () => {
   assert.equal(
     buildEcdhKeySignaturePayload('ROOM42', 'peer-A', 'PUBKEY_B64'),
