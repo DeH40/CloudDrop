@@ -13,10 +13,8 @@
     "accept": "قبول",
     "decline": "رفض",
     "send": "إرسال",
-    "save": "حفظ",
     "copy": "نسخ",
     "copied": "تم النسخ",
-    "loading": "جاري التحميل...",
     "connecting": "جاري الاتصال...",
     "connected": "متصل",
     "disconnected": "غير متصل",
@@ -105,7 +103,6 @@
       "p2pTooltip": "اتصال P2P مباشر بين الأجهزة، لا حاجة لترحيل الخادم، أسرع وتأخير أقل",
       "relay": "نقل بالترحيل",
       "relayTooltip": "يتم النقل عبر ترحيل الخادم، البيانات لا تزال مشفرة من طرف إلى طرف للنقل الآمن",
-      "connecting": "جاري الاتصال",
       "waiting": "في انتظار التأكيد"
     },
     "connection": {
@@ -122,7 +119,6 @@
     "cancelTransfer": "إلغاء النقل",
     "transferCancelled": "تم إلغاء النقل",
     "senderCancelled": "ألغى {{name}} الإرسال",
-    "transferComplete": "اكتمل النقل",
     "releaseToDrop": "أفلت لإرسال الملف",
     "fileCount": {
       "one": "ملف واحد",
@@ -130,14 +126,7 @@
       "few": "{{count}} ملفات",
       "other": "{{count}} ملف"
     },
-    "deviceCount": {
-      "one": "جهاز واحد",
-      "two": "جهازان",
-      "few": "{{count}} أجهزة",
-      "other": "{{count}} جهاز"
-    },
     "transferIncomplete": "فشل النقل: الملف غير مكتمل، يرجى إعادة المحاولة",
-    "safetyCodeTitle": "رمز الأمان: إذا عرض الجهازان نفس الرمز، فإن الاتصال لم يتم التلاعب به",
     "safetyCodeClickHint": "انقر للتحقق الكامل (كلمات + رمز QR + بصمة كاملة)",
     "safetyCodeUnavailable": "مفتاح النظير غير جاهز بعد",
     "keyChanged": "تم تغيير مفتاح الجهاز",
@@ -335,10 +324,6 @@
   },
   "errors": {
     "connectionFailed": "فشل الاتصال",
-    "transferFailed": "فشل النقل",
-    "fileTooBig": "الملف كبير جداً",
-    "unsupportedBrowser": "المتصفح غير مدعوم",
-    "networkError": "خطأ في الشبكة",
     "fileReadFailed": "فشل قراءة الملف",
     "imageLoadFailed": "فشل تحميل الصورة",
     "messageTooLarge": "تجاوزت الرسالة حد الحجم (256 كيلوبايت)، فشل الإرسال",
