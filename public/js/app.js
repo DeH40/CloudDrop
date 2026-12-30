@@ -573,6 +573,12 @@ class CloudDrop {
   async bootstrapUI() {
     ui.setupModalCloseHandlers();
     this.registerModalPolicies();
+    ui.registerDisclosure('chatPanel', {
+      initialFocus: '#chatInput',
+      onClose: () => {
+        this.currentChatPeer = null;
+      }
+    });
     ui.updateEmptyState();
     this.updateDeviceNameDisplay();
     this.setupKeyboardDetection();
@@ -765,23 +771,65 @@ class CloudDrop {
       // Update active state in menu
       languageMenu.querySelectorAll('.language-menu-item').forEach(item => {
         const lang = item.getAttribute('data-lang');
-        item.classList.toggle('active', lang === currentLocale);
+        const isCurrent = lang === currentLocale;
+        item.classList.toggle('active', isCurrent);
+        item.setAttribute('aria-checked', isCurrent ? 'true' : 'false');
       });
     };
 
     // Initialize display
     updateLanguageDisplay();
 
-    // Toggle menu on button click (for mobile touch devices)
-    languageBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      languageMenu.classList.toggle('show');
+    const getMenuItems = () => Array.from(languageMenu.querySelectorAll('.language-menu-item'));
+
+    ui.registerDisclosure('languageMenu', {
+      trigger: languageBtn,
+      activeClass: 'show',
+      initialFocus: (menu) =>
+        menu.querySelector('.language-menu-item[aria-checked="true"]') ||
+        menu.querySelector('.language-menu-item')
     });
 
-    // Close menu when clicking outside
-    document.addEventListener('click', (e) => {
-      if (!languageBtn.contains(e.target) && !languageMenu.contains(e.target)) {
-        languageMenu.classList.remove('show');
+    // Toggle menu on button click (works for pointer, Enter, and Space)
+    languageBtn.addEventListener('click', () => {
+      ui.toggleDisclosure('languageMenu', { trigger: languageBtn });
+    });
+
+    // Open menu via ArrowDown / ArrowUp from trigger button
+    languageBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const items = getMenuItems();
+        const target = e.key === 'ArrowUp' ? items[items.length - 1] : items[0];
+        ui.openDisclosure('languageMenu', {
+          trigger: languageBtn,
+          initialFocus: target
+        });
+      }
+    });
+
+    // Keyboard navigation within menu (ArrowDown, ArrowUp, Home, End, Tab)
+    languageMenu.addEventListener('keydown', (e) => {
+      const items = getMenuItems();
+      if (items.length === 0) return;
+      const currentIndex = items.indexOf(document.activeElement);
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % items.length;
+        items[nextIndex].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const prevIndex = currentIndex <= 0 ? items.length - 1 : currentIndex - 1;
+        items[prevIndex].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1].focus();
+      } else if (e.key === 'Tab') {
+        ui.closeDisclosure('languageMenu', { restoreFocus: false });
       }
     });
 
@@ -793,8 +841,8 @@ class CloudDrop {
           await i18n.changeLocale(lang);
           updateLanguageDisplay();
         }
-        // Close menu after selection
-        languageMenu.classList.remove('show');
+        // Close menu after selection and restore focus to trigger
+        ui.closeDisclosure('languageMenu', { restoreFocus: true });
       });
     });
 
@@ -1735,9 +1783,10 @@ class CloudDrop {
 
   onPeerClick(peer, e) {
     // If message button was clicked, open chat panel
-    if (e && e.target.closest('[data-action="message"]')) {
+    const msgBtn = e && e.target.closest('[data-action="message"]');
+    if (msgBtn) {
       if (e.stopPropagation) e.stopPropagation();
-      this.openChatPanel(peer);
+      this.openChatPanel(peer, msgBtn);
       return;
     }
 
@@ -2501,42 +2550,36 @@ class CloudDrop {
       document.body.appendChild(overlay);
     }
 
-    const showPopover = () => {
-      // Update room code display
-      document.getElementById('sharePopoverRoomCode').textContent = this.roomCode || '-';
+    ui.registerDisclosure('sharePopover', {
+      trigger: shareBtn,
+      onOpen: () => {
+        // Update room code display
+        document.getElementById('sharePopoverRoomCode').textContent = this.roomCode || '-';
 
-      // Generate QR code
-      const canvas = document.getElementById('shareQRCode');
-      if (canvas && this.roomCode) {
-        const url = new URL(location.href);
-        url.searchParams.set('room', this.roomCode);
-        ui.generateQRCode(canvas, url.toString(), { size: 160 });
+        // Generate QR code
+        const canvas = document.getElementById('shareQRCode');
+        if (canvas && this.roomCode) {
+          const url = new URL(location.href);
+          url.searchParams.set('room', this.roomCode);
+          ui.generateQRCode(canvas, url.toString(), { size: 160 });
+        }
+
+        overlay.classList.add('active');
+      },
+      onClose: () => {
+        overlay.classList.remove('active');
       }
-
-      popover.classList.add('active');
-      overlay.classList.add('active');
-    };
-
-    const hidePopover = () => {
-      popover.classList.remove('active');
-      overlay.classList.remove('active');
-    };
+    });
 
     // Toggle popover on share button click
-    shareBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-
+    shareBtn.addEventListener('click', () => {
       // On mobile, show mobile share modal instead of popover
       if (ui.isMobile()) {
         this.showMobileShareModal();
         return;
       }
 
-      if (popover.classList.contains('active')) {
-        hidePopover();
-      } else {
-        showPopover();
-      }
+      ui.toggleDisclosure('sharePopover', { trigger: shareBtn });
     });
 
     // Click room code to copy
@@ -2550,10 +2593,14 @@ class CloudDrop {
     });
 
     // Close button
-    closeBtn?.addEventListener('click', hidePopover);
+    closeBtn?.addEventListener('click', () => {
+      ui.closeDisclosure('sharePopover', { restoreFocus: true });
+    });
 
     // Click outside to close
-    overlay.addEventListener('click', hidePopover);
+    overlay.addEventListener('click', () => {
+      ui.closeDisclosure('sharePopover', { restoreFocus: false });
+    });
 
     // Copy room code
     copyCodeBtn?.addEventListener('click', () => {
@@ -2576,17 +2623,15 @@ class CloudDrop {
       copyLinkBtn.classList.add('copied');
       setTimeout(() => copyLinkBtn.classList.remove('copied'), 1000);
     });
-
-    // Close on Escape key
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && popover.classList.contains('active')) {
-        hidePopover();
-      }
-    });
   }
 
   // Mobile navigation setup
   setupMobileNavigation() {
+    const navSendBtn = document.getElementById('navSend');
+    ui.registerDisclosure('mobileQuickActions', {
+      trigger: navSendBtn
+    });
+
     // Bottom nav buttons
     document.getElementById('navDevices')?.addEventListener('click', () => {
       this.triggerHaptic('light');
@@ -2599,9 +2644,13 @@ class CloudDrop {
       ui.showModal('joinRoomModal');
     });
 
-    document.getElementById('navSend')?.addEventListener('click', () => {
+    navSendBtn?.addEventListener('click', () => {
       this.triggerHaptic('medium');
-      this.showQuickActions();
+      if (ui.isDisclosureOpen('mobileQuickActions')) {
+        this.hideQuickActions({ restoreFocus: true });
+      } else {
+        this.showQuickActions();
+      }
     });
 
     document.getElementById('navShare')?.addEventListener('click', () => {
@@ -2616,18 +2665,18 @@ class CloudDrop {
 
     // Quick actions panel
     document.getElementById('quickActionClose')?.addEventListener('click', () => {
-      this.hideQuickActions();
+      this.hideQuickActions({ restoreFocus: true });
     });
 
     document.getElementById('quickSendFile')?.addEventListener('click', () => {
       this.triggerHaptic('light');
-      this.hideQuickActions();
+      this.hideQuickActions({ restoreFocus: false });
       this.selectFileToSend();
     });
 
     document.getElementById('quickSendText')?.addEventListener('click', () => {
       this.triggerHaptic('light');
-      this.hideQuickActions();
+      this.hideQuickActions({ restoreFocus: false });
       this.showTextInputForSend();
     });
 
@@ -2845,18 +2894,14 @@ class CloudDrop {
       return;
     }
 
-    const panel = document.getElementById('mobileQuickActions');
-    if (panel) {
-      panel.classList.add('active');
-    }
+    ui.openDisclosure('mobileQuickActions', {
+      trigger: document.getElementById('navSend')
+    });
   }
 
   // Hide quick actions panel
-  hideQuickActions() {
-    const panel = document.getElementById('mobileQuickActions');
-    if (panel) {
-      panel.classList.remove('active');
-    }
+  hideQuickActions(options = {}) {
+    ui.closeDisclosure('mobileQuickActions', options);
   }
 
   // Show mobile settings

@@ -152,24 +152,27 @@ export const ChatMixin = {
     modal.classList.add('active');
   },
 
-  openChatPanel(peer) {
+  openChatPanel(peer, triggerEl = null) {
     this.currentChatPeer = peer;
     document.getElementById('chatTitle').textContent = i18n.t('chat.titleWithPeer', { name: peer.name });
     this.renderChatHistory(peer.id);
-    document.getElementById('chatPanel').classList.add('active');
 
-    // Focus input after a short delay to ensure panel is visible
-    setTimeout(() => {
-      document.getElementById('chatInput')?.focus();
-    }, 100);
+    const trigger = triggerEl ||
+      document.querySelector(`.peer-card[data-peer-id="${peer.id}"] [data-action="message"]`) ||
+      (document.activeElement && document.activeElement !== document.body ? document.activeElement : null);
+
+    ui.openDisclosure('chatPanel', {
+      trigger,
+      initialFocus: '#chatInput'
+    });
 
     // Clear unread messages
     this.unreadMessages.set(peer.id, 0);
     this.updateUnreadBadge(peer.id);
   },
 
-  closeChatPanel() {
-    document.getElementById('chatPanel').classList.remove('active');
+  closeChatPanel(options = { restoreFocus: true }) {
+    ui.closeDisclosure('chatPanel', options);
     this.currentChatPeer = null;
   },
 

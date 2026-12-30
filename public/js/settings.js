@@ -183,16 +183,18 @@ export const SettingsMixin = {
     const existingBadge = card.querySelector('.peer-trusted-badge');
 
     if (trusted && !existingBadge) {
-      const badge = document.createElement('div');
+      const badge = document.createElement('button');
+      badge.type = 'button';
       badge.className = 'peer-trusted-badge';
-      badge.title = i18n.t('settings.clickToUntrust');
-      // CSS 悬浮提示原先把「取消信任」硬编码在 content 里，无法翻译
-      badge.dataset.tooltip = i18n.t('settings.untrust');
-      badge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>`;
+      badge.setAttribute('aria-label', i18n.t('settings.clickToUntrust'));
+      badge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>`;
+
+      ui.attachTooltip(badge, () => i18n.t('settings.untrust'));
 
       // Click to untrust
       badge.addEventListener('click', async (e) => {
         e.stopPropagation();
+        ui.dismissActiveTooltip();
         const peer = this.peers.get(peerId);
         if (!peer) return;
 
@@ -212,6 +214,7 @@ export const SettingsMixin = {
 
       card.appendChild(badge);
     } else if (!trusted && existingBadge) {
+      ui.detachTooltip(existingBadge);
       existingBadge.remove();
     }
   },
@@ -308,25 +311,23 @@ export const SettingsMixin = {
 
     if (!settingsBtn || !settingsPopover) return;
 
-    // 打开设置 Popover
-    settingsBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      // 先同步设置值到桌面端 Popover 控件
-      this.syncSettingsToUI('popover');
-      this.syncTrustedDevicesToUI('popover');
-      settingsPopover.classList.toggle('active');
+    ui.registerDisclosure('settingsPopover', {
+      trigger: settingsBtn,
+      onOpen: () => {
+        // 先同步设置值到桌面端 Popover 控件
+        this.syncSettingsToUI('popover');
+        this.syncTrustedDevicesToUI('popover');
+      }
+    });
+
+    // 打开/关闭设置 Popover
+    settingsBtn.addEventListener('click', () => {
+      ui.toggleDisclosure('settingsPopover', { trigger: settingsBtn });
     });
 
     // 关闭按钮
     settingsPopoverClose?.addEventListener('click', () => {
-      settingsPopover.classList.remove('active');
-    });
-
-    // 点击外部关闭
-    document.addEventListener('click', (e) => {
-      if (!settingsPopover.contains(e.target) && !settingsBtn.contains(e.target)) {
-        settingsPopover.classList.remove('active');
-      }
+      ui.closeDisclosure('settingsPopover', { restoreFocus: true });
     });
   },
 

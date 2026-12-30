@@ -236,6 +236,12 @@ export class I18n {
       element.title = this.t(key);
     });
 
+    // Translate aria-label attributes
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(element => {
+      const key = element.getAttribute('data-i18n-aria-label');
+      element.setAttribute('aria-label', this.t(key));
+    });
+
     // Translate data-tooltip attributes (for custom tooltip implementations)
     document.querySelectorAll('[data-i18n-tooltip]').forEach(element => {
       const key = element.getAttribute('data-i18n-tooltip');
