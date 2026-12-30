@@ -1081,7 +1081,7 @@ export class WebRTCManager {
         await pc.setLocalDescription({ type: 'rollback' });
       }
 
-      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      await pc.setRemoteDescription(data.sdp);
 
       // Flush pending candidates after setting remote description
       await this._flushPendingCandidates(peerId, pc);
@@ -1131,7 +1131,7 @@ export class WebRTCManager {
         debugLog(`[WebRTC] Imported public key from ${peerId}`);
       }
 
-      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      await pc.setRemoteDescription(data.sdp);
 
       // Flush pending candidates after setting remote description
       await this._flushPendingCandidates(peerId, pc);
