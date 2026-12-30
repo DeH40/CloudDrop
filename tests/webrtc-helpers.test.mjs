@@ -333,28 +333,27 @@ test('_handleIncomingFileStart enforces authorization and preserves relay chunk 
   }
 });
 
-test('_handleIncomingText preserves P2P vs relay decryption fallback strings', async () => {
+test('_handleEncryptedText drops unencrypted messages and preserves P2P vs relay decryption fallback strings', async () => {
   const mgr = createManager();
   const origDecrypt = cryptoManager.decryptText;
   const received = [];
   mgr.onTextReceived = (peerId, content) => received.push([peerId, content]);
 
   try {
-    // Plaintext
-    await mgr._handleIncomingText('peer-1', { content: 'hello', isEncrypted: false });
-    assert.deepEqual(received, [['peer-1', 'hello']]);
+    // Unencrypted message is dropped
+    await mgr._handleEncryptedText('peer-1', { content: 'hello', isEncrypted: false }, 'chat.undecryptable');
+    assert.deepEqual(received, []);
 
     // Decryption success
-    received.length = 0;
     cryptoManager.decryptText = async () => 'secret';
-    await mgr._handleIncomingText('peer-1', { content: 'ciphertext', isEncrypted: true });
+    await mgr._handleEncryptedText('peer-1', { content: 'ciphertext', isEncrypted: true }, 'chat.undecryptable');
     assert.deepEqual(received, [['peer-1', 'secret']]);
 
     // Decryption failure: distinct fallback strings for P2P vs relay
     received.length = 0;
     cryptoManager.decryptText = async () => { throw new Error('bad key'); };
-    await mgr._handleIncomingText('peer-1', { content: 'bad', isEncrypted: true }, { isRelay: false });
-    await mgr._handleIncomingText('peer-1', { content: 'bad', isEncrypted: true }, { isRelay: true });
+    await mgr._handleEncryptedText('peer-1', { content: 'bad', isEncrypted: true }, 'chat.undecryptable');
+    await mgr._handleEncryptedText('peer-1', { content: 'bad', isEncrypted: true }, 'chat.undecryptableRelay');
     assert.deepEqual(received, [
       ['peer-1', i18n.t('chat.undecryptable')],
       ['peer-1', i18n.t('chat.undecryptableRelay')]
