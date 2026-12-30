@@ -354,5 +354,16 @@
     "warning": "Bestätigen Sie die Übereinstimmung und fixieren Sie den öffentlichen Schlüssel. Bei Änderungen erscheint eine rote Warnung.",
     "confirmTrust": "Bestätigen & vertrauen",
     "trustedPinned": "Öffentlicher Schlüssel von {{name}} fixiert"
+  },
+  "recipientPicker": {
+    "title": "Empfänger auswählen",
+    "filesReady": {
+      "one": "{{count}} Datei zum Senden bereit · {{size}}",
+      "other": "{{count}} Dateien zum Senden bereit · {{size}}"
+    },
+    "chooseForFile": "Gerät zum Senden von Dateien auswählen",
+    "chooseForText": "Gerät zum Senden von Text auswählen",
+    "dropTip": "Tipp: Ziehe Dateien direkt auf eine Gerätekarte, um sofort zu senden.",
+    "cancel": "Abbrechen"
   }
 }

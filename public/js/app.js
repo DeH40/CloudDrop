@@ -47,6 +47,9 @@ class CloudDrop {
     this.currentTransfer = null; // Current active transfer { peerId, fileId, fileName, direction }
     this.pendingSend = null; // 本端已发出、正在等对方确认的发送 { peerId }
     this.pendingImage = null; // Pending image to send { dataUrl, file }
+    this.pendingDroppedFiles = null; // Multi-peer canvas drop files waiting for recipient selection
+    this.recipientPickerMode = null; // 'drop' | 'file' | 'text' | null
+    this._dragCounter = 0;
 
     // Trusted devices - auto-accept files from these devices
     this.trustedDevices = this.loadTrustedDevices();
@@ -607,6 +610,11 @@ class CloudDrop {
     // 以为操作被取消，而后台仍在把房间设为加密
     ui.registerModal('createSecureRoomModal', {
       dismissible: () => !this._setPasswordPending
+    });
+
+    // 关闭收件人选择弹窗时释放待发送文件引用
+    ui.registerModal('recipientPickerModal', {
+      onDismiss: () => this.closeRecipientPicker()
     });
   }
 
@@ -1626,7 +1634,13 @@ class CloudDrop {
 
   addPeer(peer) {
     this.peers.set(peer.id, peer);
-    ui.addPeerToGrid(peer, document.getElementById('peersGrid'), (p, e) => this.onPeerClick(p, e));
+    ui.addPeerToGrid(
+      peer,
+      document.getElementById('peersGrid'),
+      (p, e) => this.onPeerClick(p, e),
+      (p, files) => this.onPeerDrop(p, files)
+    );
+    this.refreshRecipientPickerIfOpen();
 
     // Check if this device is trusted and show badge
     this.isDeviceTrusted(peer).then(async (trusted) => {
@@ -1694,6 +1708,7 @@ class CloudDrop {
     ui.removePeerFromGrid(peerId, document.getElementById('peersGrid'));
     this.peerMsgQueues.delete(peerId);
     this.webrtc.closeConnection(peerId);
+    this.refreshRecipientPickerIfOpen();
   }
 
   updateDeviceNameDisplay() {
@@ -1729,6 +1744,7 @@ class CloudDrop {
         if (nameEl) nameEl.textContent = newName;
       }
 
+      this.refreshRecipientPickerIfOpen();
       ui.showToast(i18n.t('toast.peerRenamed', { oldName, newName }), 'info');
     }
   }
@@ -1747,12 +1763,103 @@ class CloudDrop {
     }
 
     // Default: select file
+    this.openFilePickerForPeer(peer);
+  }
+
+  openFilePickerForPeer(peer) {
     this.selectedPeer = peer;
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = true;
     input.onchange = () => this.sendFiles(peer.id, Array.from(input.files));
     input.click();
+  }
+
+  onPeerDrop(peer, files) {
+    this._dragCounter = 0;
+    ui.hideDropZone();
+    if (!files || files.length === 0) return;
+    if (!this.peers.has(peer.id)) return;
+    this.sendFiles(peer.id, files);
+  }
+
+  openRecipientPicker({ mode, files = null }) {
+    if (this.peers.size === 0) {
+      ui.showToast(i18n.t('toast.noDevices'), 'warning');
+      return;
+    }
+
+    this.recipientPickerMode = mode;
+    this.pendingDroppedFiles = mode === 'drop' && Array.isArray(files) ? [...files] : null;
+
+    const summaryEl = document.getElementById('recipientPickerSummary');
+    if (summaryEl) {
+      if (mode === 'drop' && this.pendingDroppedFiles?.length) {
+        const totalSize = this.pendingDroppedFiles.reduce((sum, file) => sum + (file?.size || 0), 0);
+        summaryEl.textContent = i18n.t('recipientPicker.filesReady', {
+          count: this.pendingDroppedFiles.length,
+          size: ui.formatFileSize(totalSize)
+        });
+      } else if (mode === 'file') {
+        summaryEl.textContent = i18n.t('recipientPicker.chooseForFile');
+      } else if (mode === 'text') {
+        summaryEl.textContent = i18n.t('recipientPicker.chooseForText');
+      } else {
+        summaryEl.textContent = '';
+      }
+    }
+
+    const tipEl = document.getElementById('recipientPickerTip');
+    if (tipEl) {
+      tipEl.classList.toggle('hidden', mode !== 'drop');
+    }
+
+    ui.renderRecipientPickerList(this.peers.values(), (peer) => this.selectRecipientFromPicker(peer));
+    ui.showModal('recipientPickerModal');
+  }
+
+  refreshRecipientPickerIfOpen() {
+    const modal = document.getElementById('recipientPickerModal');
+    if (!modal || !modal.classList.contains('active')) return;
+
+    if (this.peers.size === 0) {
+      this.closeRecipientPicker();
+      ui.showToast(i18n.t('toast.noDevices'), 'warning');
+      return;
+    }
+
+    ui.renderRecipientPickerList(this.peers.values(), (peer) => this.selectRecipientFromPicker(peer));
+  }
+
+  selectRecipientFromPicker(peer) {
+    if (!peer || !this.peers.has(peer.id)) {
+      this.refreshRecipientPickerIfOpen();
+      return;
+    }
+
+    const mode = this.recipientPickerMode;
+    const files = this.pendingDroppedFiles ? [...this.pendingDroppedFiles] : null;
+    this.closeRecipientPicker();
+
+    if (mode === 'drop') {
+      if (files && files.length > 0) {
+        this.sendFiles(peer.id, files);
+      }
+    } else if (mode === 'file') {
+      this.openFilePickerForPeer(peer);
+    } else if (mode === 'text') {
+      this.selectedPeer = peer;
+      const textInput = document.getElementById('textInput');
+      if (textInput) textInput.value = '';
+      ui.showModal('textModal');
+      textInput?.focus();
+    }
+  }
+
+  closeRecipientPicker() {
+    this.pendingDroppedFiles = null;
+    this.recipientPickerMode = null;
+    ui.hideModal('recipientPickerModal');
   }
 
   async sendFiles(peerId, files) {
@@ -2010,7 +2117,10 @@ class CloudDrop {
 
   setupEventListeners() {
     const app = document.getElementById('app');
-    let dragCounter = 0;
+
+    // Recipient picker modal buttons
+    document.getElementById('recipientPickerClose')?.addEventListener('click', () => this.closeRecipientPicker());
+    document.getElementById('recipientPickerCancel')?.addEventListener('click', () => this.closeRecipientPicker());
 
     // 页面恢复可见时重连（配合 scheduleReconnect 的退避暂停）
     document.addEventListener('visibilitychange', () => this.handleVisibilityChange());
@@ -2045,28 +2155,32 @@ class CloudDrop {
 
     app.addEventListener('dragenter', (e) => {
       e.preventDefault();
-      dragCounter++;
-      if (this.peers.size > 0) ui.showDropZone();
+      this._dragCounter++;
+      if (this.peers.size > 0 && !e.target?.closest?.('.peer-card')) {
+        ui.showDropZone();
+      } else {
+        ui.hideDropZone();
+      }
     });
 
     app.addEventListener('dragleave', (e) => {
       e.preventDefault();
-      dragCounter--;
-      if (dragCounter === 0) ui.hideDropZone();
+      this._dragCounter = Math.max(0, this._dragCounter - 1);
+      if (this._dragCounter === 0) ui.hideDropZone();
     });
 
     app.addEventListener('dragover', (e) => e.preventDefault());
 
     app.addEventListener('drop', (e) => {
       e.preventDefault();
-      dragCounter = 0;
+      this._dragCounter = 0;
       ui.hideDropZone();
-      const files = Array.from(e.dataTransfer.files);
+      const files = Array.from(e.dataTransfer?.files || []);
       if (files.length && this.peers.size === 1) {
         const [peerId] = this.peers.keys();
         this.sendFiles(peerId, files);
       } else if (files.length && this.peers.size > 1) {
-        ui.showToast(i18n.t('toast.selectDevice'), 'warning');
+        this.openRecipientPicker({ mode: 'drop', files });
       }
     });
 
@@ -2920,15 +3034,11 @@ class CloudDrop {
 
     if (this.peers.size === 1) {
       // Single peer, directly select file
-      const [peerId] = this.peers.keys();
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.multiple = true;
-      input.onchange = () => this.sendFiles(peerId, Array.from(input.files));
-      input.click();
+      const [, peer] = [...this.peers.entries()][0];
+      this.openFilePickerForPeer(peer);
     } else {
-      // Multiple peers, show selection first
-      ui.showToast(i18n.t('toast.selectDevice'), 'info');
+      // Multiple peers, open recipient picker modal
+      this.openRecipientPicker({ mode: 'file' });
     }
   }
 

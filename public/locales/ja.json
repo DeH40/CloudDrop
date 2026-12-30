@@ -352,5 +352,15 @@
     "warning": "一致を確認してこの端末の公開鍵を固定します。鍵が変わると赤い警告が表示され、信頼は取り消されます。",
     "confirmTrust": "一致を確認して信頼",
     "trustedPinned": "{{name}} の公開鍵を固定しました"
+  },
+  "recipientPicker": {
+    "title": "送信先を選択",
+    "filesReady": {
+      "other": "{{count}} 件のファイルを送信準備中 · {{size}}"
+    },
+    "chooseForFile": "ファイルを送信するデバイスを選択",
+    "chooseForText": "テキストを送信するデバイスを選択",
+    "dropTip": "ヒント：デバイスカードに直接ドロップするとすぐに送信できます。",
+    "cancel": "キャンセル"
   }
 }

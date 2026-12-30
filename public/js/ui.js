@@ -540,13 +540,49 @@ export function updatePeerConnectionMode(peerId, mode) {
 }
 
 // Add peer to grid
-// Add peer to grid
-export function addPeerToGrid(peer, grid, onClick) {
+export function addPeerToGrid(peer, grid, onClick, onDrop) {
   // Check if peer already exists
   const existingCard = grid.querySelector(`[data-peer-id="${peer.id}"]`);
   
   const card = createPeerCard(peer);
   card.addEventListener('click', (e) => onClick(peer, e));
+
+  let cardDragCounter = 0;
+
+  card.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    cardDragCounter++;
+    card.classList.add('drop-target');
+    hideDropZone();
+  });
+
+  card.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  });
+
+  card.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    cardDragCounter = Math.max(0, cardDragCounter - 1);
+    if (cardDragCounter === 0) {
+      card.classList.remove('drop-target');
+    }
+  });
+
+  card.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (e.stopPropagation) e.stopPropagation();
+    cardDragCounter = 0;
+    card.classList.remove('drop-target');
+    hideDropZone();
+
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (typeof onDrop === 'function') {
+      onDrop(peer, files, e);
+    }
+  });
 
   if (existingCard) {
     grid.replaceChild(card, existingCard);
@@ -555,6 +591,75 @@ export function addPeerToGrid(peer, grid, onClick) {
   }
   
   updateEmptyState();
+}
+
+/**
+ * Create a single clickable recipient row for #recipientPickerModal
+ * @param {Object} peer
+ * @param {(peer: Object, e: Event) => void} onSelect
+ * @returns {HTMLButtonElement}
+ */
+export function createRecipientPickerRow(peer, onSelect) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'recipient-picker-item';
+  row.dataset.peerId = peer.id ?? '';
+  row.setAttribute('role', 'listitem');
+
+  const deviceType = normalizeDeviceType(peer.deviceType);
+  const icon = Object.hasOwn(deviceIcons, deviceType) ? deviceIcons[deviceType] : deviceIcons.desktop;
+  const deviceLabel = getDeviceLabel(deviceType);
+
+  const main = document.createElement('div');
+  main.className = 'recipient-picker-item-main';
+
+  const avatar = document.createElement('div');
+  avatar.classList.add('recipient-picker-avatar', deviceType);
+  avatar.innerHTML = icon;
+
+  const info = document.createElement('div');
+  info.className = 'recipient-picker-info';
+
+  const nameEl = document.createElement('span');
+  nameEl.className = 'recipient-picker-name';
+  nameEl.textContent = peer.name ?? '';
+
+  const metaEl = document.createElement('span');
+  metaEl.className = 'recipient-picker-meta';
+  metaEl.textContent = peer.browserInfo ? `${deviceLabel} · ${peer.browserInfo}` : deviceLabel;
+
+  info.appendChild(nameEl);
+  info.appendChild(metaEl);
+  main.appendChild(avatar);
+  main.appendChild(info);
+
+  const arrow = document.createElement('span');
+  arrow.className = 'recipient-picker-arrow';
+  arrow.setAttribute('aria-hidden', 'true');
+  arrow.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  row.appendChild(main);
+  row.appendChild(arrow);
+
+  if (typeof onSelect === 'function') {
+    row.addEventListener('click', (e) => onSelect(peer, e));
+  }
+
+  return row;
+}
+
+/**
+ * Render all connected peers inside #recipientPickerList
+ * @param {Iterable<Object>} peers
+ * @param {(peer: Object, e: Event) => void} onSelect
+ * @param {HTMLElement|null} [listEl]
+ */
+export function renderRecipientPickerList(peers, onSelect, listEl = document.getElementById('recipientPickerList')) {
+  if (!listEl) return;
+  listEl.innerHTML = '';
+  for (const peer of peers) {
+    listEl.appendChild(createRecipientPickerRow(peer, onSelect));
+  }
 }
 
 // Remove peer from grid

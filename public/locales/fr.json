@@ -354,5 +354,16 @@
     "warning": "Confirmez la correspondance puis épinglez la clé publique. En cas de changement, un avertissement rouge s'affichera.",
     "confirmTrust": "Confirmer et faire confiance",
     "trustedPinned": "Clé publique de {{name}} épinglée"
+  },
+  "recipientPicker": {
+    "title": "Choisir le destinataire",
+    "filesReady": {
+      "one": "{{count}} fichier prêt à envoyer · {{size}}",
+      "other": "{{count}} fichiers prêts à envoyer · {{size}}"
+    },
+    "chooseForFile": "Choisissez un appareil pour envoyer des fichiers",
+    "chooseForText": "Choisissez un appareil pour envoyer du texte",
+    "dropTip": "Astuce : Déposez des fichiers directement sur la carte d’un appareil pour envoyer immédiatement.",
+    "cancel": "Annuler"
   }
 }

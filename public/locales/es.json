@@ -354,5 +354,16 @@
     "warning": "Confirma que coinciden y fija la clave pública. Si cambia, se mostrará una advertencia roja y se revocará la confianza.",
     "confirmTrust": "Confirmar y confiar",
     "trustedPinned": "Clave pública de {{name}} fijada"
+  },
+  "recipientPicker": {
+    "title": "Seleccionar destinatario",
+    "filesReady": {
+      "one": "{{count}} archivo listo para enviar · {{size}}",
+      "other": "{{count}} archivos listos para enviar · {{size}}"
+    },
+    "chooseForFile": "Elige un dispositivo para enviar archivos",
+    "chooseForText": "Elige un dispositivo para enviar texto",
+    "dropTip": "Consejo: Arrastra archivos directamente sobre cualquier tarjeta de dispositivo para enviar al instante.",
+    "cancel": "Cancelar"
   }
 }
