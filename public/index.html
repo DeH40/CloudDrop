@@ -44,6 +44,7 @@
 </head>
 
 <body>
+  <a class="skip-link" href="#main-content" data-i18n="accessibility.skipToMain">跳至主要内容</a>
   <div class="app" id="app">
     <!-- Header -->
     <header class="header">
@@ -121,7 +122,7 @@
             <span class="language-code" id="currentLanguageCode">ZH</span>
           </button>
           <div class="language-menu" id="languageMenu">
-            <button class="language-menu-item active" data-lang="zh">
+            <button class="language-menu-item active" data-lang="zh" lang="zh-CN">
               <svg class="language-flag" viewBox="0 0 36 24">
                 <rect width="36" height="24" fill="#DE2910" />
                 <polygon points="6,4 7.2,7.7 4,5.5 8,5.5 4.8,7.7" fill="#FFDE00" />
@@ -135,7 +136,7 @@
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </button>
-            <button class="language-menu-item" data-lang="zh-HK">
+            <button class="language-menu-item" data-lang="zh-HK" lang="zh-HK">
               <svg class="language-flag" viewBox="0 0 36 24">
                 <rect width="36" height="24" fill="#DE2110" />
                 <g transform="translate(18,12) scale(0.75)">
@@ -165,7 +166,7 @@
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </button>
-            <button class="language-menu-item" data-lang="en">
+            <button class="language-menu-item" data-lang="en" lang="en">
               <svg class="language-flag" viewBox="0 0 36 24">
                 <rect width="36" height="24" fill="#B22234" />
                 <rect y="1.85" width="36" height="1.85" fill="white" />
@@ -181,7 +182,7 @@
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </button>
-            <button class="language-menu-item" data-lang="ja">
+            <button class="language-menu-item" data-lang="ja" lang="ja">
               <svg class="language-flag" viewBox="0 0 36 24">
                 <rect width="36" height="24" fill="white" />
                 <circle cx="18" cy="12" r="7" fill="#BC002D" />
@@ -191,7 +192,7 @@
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </button>
-            <button class="language-menu-item" data-lang="ko">
+            <button class="language-menu-item" data-lang="ko" lang="ko">
               <svg class="language-flag" viewBox="0 0 36 24">
                 <rect width="36" height="24" fill="white" />
                 <g transform="translate(18,12)">
@@ -234,7 +235,7 @@
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </button>
-            <button class="language-menu-item" data-lang="es">
+            <button class="language-menu-item" data-lang="es" lang="es">
               <svg class="language-flag" viewBox="0 0 36 24">
                 <rect width="36" height="6" fill="#AA151B" />
                 <rect y="6" width="36" height="12" fill="#F1BF00" />
@@ -245,7 +246,7 @@
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </button>
-            <button class="language-menu-item" data-lang="fr">
+            <button class="language-menu-item" data-lang="fr" lang="fr">
               <svg class="language-flag" viewBox="0 0 36 24">
                 <rect width="12" height="24" fill="#002395" />
                 <rect x="12" width="12" height="24" fill="white" />
@@ -256,7 +257,7 @@
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </button>
-            <button class="language-menu-item" data-lang="de">
+            <button class="language-menu-item" data-lang="de" lang="de">
               <svg class="language-flag" viewBox="0 0 36 24">
                 <rect width="36" height="8" fill="#000" />
                 <rect y="8" width="36" height="8" fill="#DD0000" />
@@ -267,7 +268,7 @@
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </button>
-            <button class="language-menu-item" data-lang="ar">
+            <button class="language-menu-item" data-lang="ar" lang="ar" dir="rtl">
               <svg class="language-flag" viewBox="0 0 36 24">
                 <rect width="36" height="8" fill="#006C35" />
                 <rect y="8" width="36" height="8" fill="white" />
@@ -299,9 +300,11 @@
     </header>
 
     <!-- Main Content -->
-    <main class="main">
-      <!-- Empty State -->
-      <div class="empty-state" id="emptyState">
+    <main class="main" id="main-content" tabindex="-1">
+      <h1 class="sr-only" data-i18n="accessibility.mainHeading">CloudDrop - 安全 P2P 文件共享</h1>
+      <div class="main-stage">
+        <!-- Empty State -->
+        <div class="empty-state" id="emptyState">
         <div class="empty-icon">
           <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
             <circle cx="60" cy="60" r="50" stroke="url(#emptyGradient)" stroke-width="2" stroke-dasharray="8 4"
@@ -361,12 +364,15 @@
         </div>
       </div>
 
-      <!-- Peers Grid -->
-      <div class="peers-grid" id="peersGrid"></div>
-    </main>
+        <!-- Peers Grid -->
+        <section class="peers-section" aria-labelledby="peersHeading">
+          <h2 class="sr-only" id="peersHeading" data-i18n="accessibility.peersHeading">在线设备</h2>
+          <div class="peers-grid" id="peersGrid"></div>
+        </section>
+      </div>
 
-    <!-- Security Features Section -->
-    <section class="security-section" id="securitySection">
+      <!-- Security Features Section -->
+      <section class="security-section" id="securitySection" aria-labelledby="securityTitle">
       <div class="security-header">
         <div class="security-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="url(#securityGradient)" stroke-width="2">
@@ -380,7 +386,7 @@
             </defs>
           </svg>
         </div>
-        <h2 class="security-title" data-i18n="security.title">安全至上，隐私无忧</h2>
+        <h2 class="security-title" id="securityTitle" data-i18n="security.title">安全至上，隐私无忧</h2>
         <p class="security-subtitle" data-i18n="security.subtitle">我们采用业界领先的安全技术，确保您的文件传输安全可靠</p>
       </div>
 
@@ -462,6 +468,7 @@
         </span>
       </div>
     </section>
+    </main>
 
     <!-- Drop Zone Overlay -->
     <div class="drop-zone" id="dropZone">
@@ -713,29 +720,6 @@
       </div>
     </div>
 
-    <!-- Received Text Modal -->
-    <div class="modal" id="receivedTextModal">
-      <div class="modal-backdrop"></div>
-      <div class="modal-content">
-        <div class="modal-header">
-          <h3 class="modal-title" data-i18n="chat.title">收到文本消息</h3>
-          <button class="modal-close" id="receivedTextModalClose">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18 6L6 18M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-        <div class="modal-body">
-          <p class="received-from" id="receivedFrom"><span data-i18n="fileRequest.from">来自:</span> -</p>
-          <div class="received-text" id="receivedText"></div>
-          <div class="receive-actions">
-            <button class="btn btn-secondary" id="copyText" data-i18n="common.copy">复制</button>
-            <button class="btn btn-primary" id="closeReceivedText" data-i18n="common.close">关闭</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- File Download Modal (for mobile) -->
     <div class="modal" id="fileDownloadModal">
       <div class="modal-backdrop"></div>
@@ -937,7 +921,7 @@
     <!-- Message History Panel -->
     <div class="chat-panel" id="chatPanel">
       <div class="chat-header">
-        <h4 class="chat-title" id="chatTitle" data-i18n="chat.title">消息记录</h4>
+        <h2 class="chat-title" id="chatTitle" data-i18n="chat.title">消息记录</h2>
         <button class="btn-icon" id="closeChatPanel">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12" />
@@ -990,7 +974,7 @@
     </div>
 
     <!-- Mobile Bottom Navigation Bar -->
-    <nav class="mobile-bottom-bar" id="mobileBottomBar">
+    <nav class="mobile-bottom-bar" id="mobileBottomBar" data-i18n-aria-label="navigation.mobileNavLabel" aria-label="主导航">
       <div class="mobile-bottom-bar-inner">
         <button class="mobile-nav-btn" id="navDevices" data-nav="devices">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -1208,7 +1192,7 @@
     <div class="settings-popover" id="settingsPopover">
       <div class="settings-popover-arrow"></div>
       <div class="settings-popover-header">
-        <h4 class="settings-popover-title" data-i18n="settings.title">设置</h4>
+        <h2 class="settings-popover-title" data-i18n="settings.title">设置</h2>
         <button class="btn-icon settings-popover-close" id="settingsPopoverClose">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12" />
@@ -1319,7 +1303,7 @@
     <div class="share-popover" id="sharePopover">
       <div class="share-popover-arrow"></div>
       <div class="share-popover-header">
-        <h4 class="share-popover-title" data-i18n="share.title">分享房间</h4>
+        <h2 class="share-popover-title" data-i18n="share.title">分享房间</h2>
         <button class="btn-icon share-popover-close" id="sharePopoverClose">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12" />
