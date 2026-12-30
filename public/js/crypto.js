@@ -51,13 +51,63 @@ async function idbPut(key, value) {
   });
 }
 
+export const IDENTITY_CHALLENGE_DOMAIN = 'clouddrop-id-v2';
+
+/**
+ * 构建带域分隔的身份挑战签名原文：
+ * 绑定双方服务端分配的 peerId、双方持久设备公钥、挑战 nonce，以及（建立后）双方 ECDH 会话公钥。
+ * 任一必填字段缺失或包含分隔符 '|' 时 fail-closed 返回 null。
+ */
+export function buildIdentityChallengeTranscript({
+  responderPeerId,
+  challengerPeerId,
+  responderDeviceKey,
+  challengerDeviceKey,
+  nonce,
+  responderEcdhKey = '',
+  challengerEcdhKey = '',
+} = {}) {
+  const required = [
+    responderPeerId,
+    challengerPeerId,
+    responderDeviceKey,
+    challengerDeviceKey,
+    nonce,
+  ];
+  for (const field of required) {
+    if (typeof field !== 'string' || !field || field.includes('|')) {
+      return null;
+    }
+  }
+  const optional = [responderEcdhKey, challengerEcdhKey];
+  for (const field of optional) {
+    if (typeof field !== 'string' || field.includes('|')) {
+      return null;
+    }
+  }
+  return [
+    IDENTITY_CHALLENGE_DOMAIN,
+    responderPeerId,
+    challengerPeerId,
+    responderDeviceKey,
+    challengerDeviceKey,
+    nonce,
+    responderEcdhKey,
+    challengerEcdhKey,
+  ].join('|');
+}
+
 export class CryptoManager {
   constructor() {
     this.keyPair = null;
+    this._keyPairPromise = null;
     this.sharedSecrets = new Map(); // peerId -> CryptoKey
     this.roomKey = null; // Room-level encryption key (derived from password)
     this.roomPasswordSet = false; // Flag to track if room password is set
     this.identityKeyPair = null; // 持久设备身份密钥（ECDSA，防伪造信任）
+    this._identityKeyPairPromise = null;
+    this._devicePublicKeyCache = null;
+    this._devicePublicKeyPromise = null;
     this.identityPersistent = false; // 身份密钥是否成功持久化到 IndexedDB
     this.peerPublicKeys = new Map(); // peerId -> base64 SPKI（安全码计算）
   }
@@ -66,15 +116,24 @@ export class CryptoManager {
    * Generate ECDH key pair for this session
    */
   async generateKeyPair() {
-    this.keyPair = await crypto.subtle.generateKey(
+    if (this.keyPair) return this.keyPair;
+    if (this._keyPairPromise) return this._keyPairPromise;
+
+    this._keyPairPromise = crypto.subtle.generateKey(
       {
         name: 'ECDH',
         namedCurve: 'P-256'
       },
       true, // extractable
       ['deriveKey', 'deriveBits']
-    );
-    return this.keyPair;
+    ).then((keyPair) => {
+      this.keyPair = keyPair;
+      return keyPair;
+    }).finally(() => {
+      this._keyPairPromise = null;
+    });
+
+    return this._keyPairPromise;
   }
 
   /**
@@ -82,10 +141,8 @@ export class CryptoManager {
    * @returns {Promise<string>} Base64-encoded public key
    */
   async exportPublicKey() {
-    if (!this.keyPair) {
-      await this.generateKeyPair();
-    }
-    const exported = await crypto.subtle.exportKey('spki', this.keyPair.publicKey);
+    const keyPair = this.keyPair || await this.generateKeyPair();
+    const exported = await crypto.subtle.exportKey('spki', keyPair.publicKey);
     return this.arrayBufferToBase64(exported);
   }
 
@@ -95,6 +152,7 @@ export class CryptoManager {
    * @param {string} publicKeyBase64 - Base64-encoded public key
    */
   async importPeerPublicKey(peerId, publicKeyBase64) {
+    const keyPair = this.keyPair || await this.generateKeyPair();
     const publicKeyBuffer = this.base64ToArrayBuffer(publicKeyBase64);
 
     this.peerPublicKeys.set(peerId, publicKeyBase64);
@@ -116,7 +174,7 @@ export class CryptoManager {
         name: 'ECDH',
         public: peerPublicKey
       },
-      this.keyPair.privateKey,
+      keyPair.privateKey,
       {
         name: 'AES-GCM',
         length: 256
@@ -127,6 +185,13 @@ export class CryptoManager {
 
     this.sharedSecrets.set(peerId, sharedSecret);
     return sharedSecret;
+  }
+
+  /**
+   * 获取对端 ECDH 公钥（原始 base64，用于安全码计算）
+   */
+  getPeerPublicKey(peerId) {
+    return this.peerPublicKeys.get(peerId) || null;
   }
 
   /**
@@ -196,6 +261,27 @@ export class CryptoManager {
   }
 
   /**
+   * Build Safari-safe AES-GCM algorithm parameters
+   * @param {Uint8Array} iv - Initialization vector
+   * @param {string|BufferSource} [additionalData] - Optional AAD
+   * @returns {AesGcmParams}
+   */
+  _buildAesGcmParams(iv, additionalData) {
+    // AAD 必须是 BufferSource；字符串统一转 UTF-8 字节
+    const aad = (additionalData === undefined || additionalData === null)
+      ? undefined
+      : (typeof additionalData === 'string' ? new TextEncoder().encode(additionalData) : additionalData);
+
+    // Safari 兼容：additionalData 为 undefined 时不能出现在参数对象里，
+    // 否则抛 "AeadParams: additionalData: Not a BufferSource"
+    const params = { name: 'AES-GCM', iv };
+    if (aad !== undefined) {
+      params.additionalData = aad;
+    }
+    return params;
+  }
+
+  /**
    * Encrypt data for a specific peer
    * @param {string} peerId - Target peer ID
    * @param {ArrayBuffer} data - Data to encrypt
@@ -209,16 +295,7 @@ export class CryptoManager {
 
     // Generate random IV for each encryption
     const iv = crypto.getRandomValues(new Uint8Array(12));
-
-    // AAD 必须是 BufferSource；字符串统一转 UTF-8 字节
-    const aad = (additionalData === undefined || additionalData === null)
-      ? undefined
-      : (typeof additionalData === 'string' ? new TextEncoder().encode(additionalData) : additionalData);
-
-    // Safari 兼容：additionalData 为 undefined 时不能出现在参数对象里，
-    // 否则抛 "AeadParams: additionalData: Not a BufferSource"
-    const params = { name: 'AES-GCM', iv: iv };
-    if (aad !== undefined) params.additionalData = aad;
+    const params = this._buildAesGcmParams(iv, additionalData);
 
     const encrypted = await crypto.subtle.encrypt(params, sharedKey, data);
 
@@ -238,14 +315,7 @@ export class CryptoManager {
       throw new Error(`No shared key for peer: ${peerId}`);
     }
 
-    // AAD 必须是 BufferSource；字符串统一转 UTF-8 字节
-    const aad = (additionalData === undefined || additionalData === null)
-      ? undefined
-      : (typeof additionalData === 'string' ? new TextEncoder().encode(additionalData) : additionalData);
-
-    // Safari 兼容：undefined 时不传 additionalData
-    const params = { name: 'AES-GCM', iv: iv };
-    if (aad !== undefined) params.additionalData = aad;
+    const params = this._buildAesGcmParams(iv, additionalData);
 
     const decrypted = await crypto.subtle.decrypt(params, sharedKey, encryptedData);
 
@@ -409,43 +479,68 @@ export class CryptoManager {
    */
   async getOrCreateIdentityKeyPair() {
     if (this.identityKeyPair) return this.identityKeyPair;
+    if (this._identityKeyPairPromise) return this._identityKeyPairPromise;
 
-    // 尝试从 IndexedDB 恢复持久身份
-    try {
-      const stored = await idbGet('device-identity');
-      if (stored) {
-        this.identityKeyPair = stored;
-        this.identityPersistent = true;
-        return this.identityKeyPair;
+    this._identityKeyPairPromise = (async () => {
+      // 尝试从 IndexedDB 恢复持久身份
+      try {
+        const stored = await idbGet('device-identity');
+        if (stored) {
+          this.identityKeyPair = stored;
+          this.identityPersistent = true;
+          return this.identityKeyPair;
+        }
+      } catch (e) {
+        // IndexedDB 不可用：使用会话级身份
       }
-    } catch (e) {
-      // IndexedDB 不可用：使用会话级身份
-    }
 
-    this.identityKeyPair = await crypto.subtle.generateKey(
-      { name: 'ECDSA', namedCurve: 'P-256' },
-      false, // 不可导出
-      ['sign', 'verify']
-    );
+      const generated = await crypto.subtle.generateKey(
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        false, // 不可导出
+        ['sign', 'verify']
+      );
+      this.identityKeyPair = generated;
 
-    try {
-      await idbPut('device-identity', this.identityKeyPair);
-      this.identityPersistent = true;
-    } catch (e) {
-      // 持久化失败：身份随会话变化，信任回退到旧指纹
-      console.warn('[Crypto] 设备身份无法持久化，信任验证回退到旧逻辑');
-    }
+      try {
+        await idbPut('device-identity', generated);
+        this.identityPersistent = true;
+      } catch (e) {
+        // 持久化失败：身份随会话变化，信任回退到旧指纹
+        console.warn('[Crypto] 设备身份无法持久化，信任验证回退到旧逻辑');
+      }
 
-    return this.identityKeyPair;
+      return this.identityKeyPair;
+    })().finally(() => {
+      this._identityKeyPairPromise = null;
+    });
+
+    return this._identityKeyPairPromise;
+  }
+
+  /**
+   * 同步获取已预热缓存的设备公钥（若尚未完成预热返回 null）
+   */
+  getCachedDevicePublicKey() {
+    return this._devicePublicKeyCache;
   }
 
   /**
    * 设备公钥（SPKI base64），随 join 消息广播给房间内其他设备
    */
   async getDevicePublicKey() {
-    const keyPair = await this.getOrCreateIdentityKeyPair();
-    const exported = await crypto.subtle.exportKey('spki', keyPair.publicKey);
-    return this.arrayBufferToBase64(exported);
+    if (this._devicePublicKeyCache) return this._devicePublicKeyCache;
+    if (this._devicePublicKeyPromise) return this._devicePublicKeyPromise;
+
+    this._devicePublicKeyPromise = (async () => {
+      const keyPair = await this.getOrCreateIdentityKeyPair();
+      const exported = await crypto.subtle.exportKey('spki', keyPair.publicKey);
+      this._devicePublicKeyCache = this.arrayBufferToBase64(exported);
+      return this._devicePublicKeyCache;
+    })().finally(() => {
+      this._devicePublicKeyPromise = null;
+    });
+
+    return this._devicePublicKeyPromise;
   }
 
   /**
@@ -475,8 +570,8 @@ export class CryptoManager {
     return crypto.subtle.verify(
       { name: 'ECDSA', hash: 'SHA-256' },
       publicKey,
-      new TextEncoder().encode(payload),
-      this.base64ToArrayBuffer(signatureBase64)
+      this.base64ToArrayBuffer(signatureBase64),
+      new TextEncoder().encode(payload)
     );
   }
 
@@ -577,14 +672,7 @@ export class CryptoManager {
 
     // Generate random IV
     const iv = crypto.getRandomValues(new Uint8Array(12));
-
-    const aadBytes = (aad === undefined || aad === null)
-      ? undefined
-      : (typeof aad === 'string' ? new TextEncoder().encode(aad) : aad);
-
-    // Safari 兼容：undefined 时不传 additionalData
-    const params = { name: 'AES-GCM', iv: iv };
-    if (aadBytes !== undefined) params.additionalData = aadBytes;
+    const params = this._buildAesGcmParams(iv, aad);
 
     const encrypted = await crypto.subtle.encrypt(params, this.roomKey, data);
 
@@ -607,13 +695,7 @@ export class CryptoManager {
       throw new Error('IV is required for room key decryption');
     }
 
-    const aadBytes = (aad === undefined || aad === null)
-      ? undefined
-      : (typeof aad === 'string' ? new TextEncoder().encode(aad) : aad);
-
-    // Safari 兼容：undefined 时不传 additionalData
-    const params = { name: 'AES-GCM', iv: iv };
-    if (aadBytes !== undefined) params.additionalData = aadBytes;
+    const params = this._buildAesGcmParams(iv, aad);
 
     const decrypted = await crypto.subtle.decrypt(params, this.roomKey, encryptedData);
 
@@ -627,11 +709,8 @@ export class CryptoManager {
    * @returns {Promise<string>} Hex-encoded hash
    */
   async hashPasswordForServer(password, roomCode) {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(`${password}:${roomCode}:clouddrop`);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    const data = new TextEncoder().encode(`${password}:${roomCode}:clouddrop`);
+    return this.hash(data);
   }
 
   // ============================================
@@ -665,17 +744,25 @@ export class CryptoManager {
   }
 
   /**
-   * Calculate challenge response for replay protection
-   * Response = SHA-256(passwordHash + nonce)
-   * @param {string} passwordHash 
-   * @param {string} nonce 
+   * Calculate SHA-256 hash of data (for integrity verification)
+   * @param {BufferSource} data
+   * @returns {Promise<string>} Hex-encoded hash
    */
-  async calculateChallengeResponse(passwordHash, nonce) {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(passwordHash + nonce);
+  async hash(data) {
     const hashBuffer = await crypto.subtle.digest('SHA-256', data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  /**
+   * Calculate challenge response for replay protection
+   * Response = SHA-256(passwordHash + nonce)
+   * @param {string} passwordHash
+   * @param {string} nonce
+   */
+  async calculateChallengeResponse(passwordHash, nonce) {
+    const data = new TextEncoder().encode(passwordHash + nonce);
+    return this.hash(data);
   }
 }
 

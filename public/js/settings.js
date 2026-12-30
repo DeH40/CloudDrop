@@ -115,12 +115,7 @@ export const SettingsMixin = {
     // 仅认可持久设备公钥的 SHA-256 指纹（256 位）：无 deviceKey /
     // 身份未持久化时返回 null，不提供可伪造的名称指纹回退
     if (peer.deviceKey && cryptoManager.isIdentityPersistent()) {
-      const hashBuffer = await crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(`key:${peer.deviceKey}`)
-      );
-      return Array.from(new Uint8Array(hashBuffer))
-        .map(b => b.toString(16).padStart(2, '0')).join('');
+      return cryptoManager.hash(new TextEncoder().encode(`key:${peer.deviceKey}`));
     }
     return null;
   },
