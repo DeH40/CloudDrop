@@ -9,7 +9,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, pbkdf2Sync } from 'node:crypto';
 
 // Minimal DOM stub required before importing settings.js (which imports ui.js)
 if (!globalThis.document) {
@@ -140,7 +140,10 @@ test('hash, hashPasswordForServer, and calculateChallengeResponse produce lowerc
   assert.match(digest, /^[0-9a-f]{64}$/);
 
   const passwordHash = await cm.hashPasswordForServer('myPass!123', 'RM9988');
-  assert.equal(passwordHash, expectedSha256Hex('myPass!123:RM9988:clouddrop'));
+  assert.equal(
+    passwordHash,
+    pbkdf2Sync('myPass!123', 'clouddrop-auth-RM9988', 100000, 32, 'sha256').toString('hex')
+  );
   assert.match(passwordHash, /^[0-9a-f]{64}$/);
 
   const challengeResp = await cm.calculateChallengeResponse(passwordHash, 'nonce-xyz-42');

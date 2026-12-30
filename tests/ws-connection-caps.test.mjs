@@ -4,9 +4,23 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { timingSafeEqual as nodeTimingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+
+// Shim Cloudflare Workers crypto.subtle.timingSafeEqual when running in Node
+if (typeof crypto.subtle.timingSafeEqual !== 'function') {
+  Object.defineProperty(crypto.subtle, 'timingSafeEqual', {
+    configurable: true,
+    writable: true,
+    value(a, b) {
+      const viewA = ArrayBuffer.isView(a) ? new Uint8Array(a.buffer, a.byteOffset, a.byteLength) : new Uint8Array(a);
+      const viewB = ArrayBuffer.isView(b) ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : new Uint8Array(b);
+      return nodeTimingSafeEqual(viewA, viewB);
+    },
+  });
+}
 
 globalThis.WebSocketRequestResponsePair = class WebSocketRequestResponsePair {
   constructor(req, res) {
