@@ -3,15 +3,17 @@
  * Routes requests to static assets or WebSocket signaling
  */
 
-import { Room } from './room';
+import { Room, isAllowedWebSocketOrigin } from './room';
 
-export { Room };
+export { Room, isAllowedWebSocketOrigin };
 
 export interface Env {
   ROOM: DurableObjectNamespace<Room>;
   // Cloudflare TURN credentials (set in wrangler.toml or dashboard)
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  // Optional comma-separated list of allowed WebSocket origins (exact match, no wildcards)
+  ALLOWED_ORIGINS?: string;
 }
 
 // =============================================================================
@@ -96,6 +98,10 @@ export default {
  */
 async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+
+  if (!isAllowedWebSocketOrigin(request, url, env)) {
+    return withSecurityHeaders(new Response('Forbidden origin', { status: 403 }));
+  }
 
   // Check for explicit room parameter first
   const explicitRoom = url.searchParams.get('room');
