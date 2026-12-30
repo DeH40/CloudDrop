@@ -294,7 +294,8 @@
     "room": "房间",
     "send": "发送",
     "share": "分享",
-    "settings": "设置"
+    "settings": "设置",
+    "mobileNavLabel": "主导航"
   },
   "quickActions": {
     "title": "发送到...",
@@ -340,5 +341,10 @@
     "warning": "确认一致后点击下方按钮固定该设备公钥。若以后密钥发生变化，将显示红色警告并自动取消信任。",
     "confirmTrust": "确认一致并信任",
     "trustedPinned": "已固定 {{name}} 的公钥，密钥不变无需重复验证"
+  },
+  "accessibility": {
+    "skipToMain": "跳至主要内容",
+    "mainHeading": "CloudDrop - 安全 P2P 文件共享",
+    "peersHeading": "在线设备"
   }
 }

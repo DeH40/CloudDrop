@@ -295,7 +295,8 @@
     "room": "Raum",
     "send": "Senden",
     "share": "Teilen",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "mobileNavLabel": "Hauptnavigation"
   },
   "quickActions": {
     "title": "Senden an...",
@@ -341,5 +342,10 @@
     "warning": "Bestätigen Sie die Übereinstimmung und fixieren Sie den öffentlichen Schlüssel. Bei Änderungen erscheint eine rote Warnung.",
     "confirmTrust": "Bestätigen & vertrauen",
     "trustedPinned": "Öffentlicher Schlüssel von {{name}} fixiert"
+  },
+  "accessibility": {
+    "skipToMain": "Zum Hauptinhalt springen",
+    "mainHeading": "CloudDrop - Sichere P2P-Dateifreigabe",
+    "peersHeading": "Verbundene Geräte"
   }
 }
