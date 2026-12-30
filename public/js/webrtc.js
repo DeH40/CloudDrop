@@ -601,7 +601,7 @@ export class WebRTCManager {
           // Silent switch if already in background recovery mode or during silent prewarm race
           const racing = this.connectionRacing.get(peerId);
           const isSilentRace = !!(racing && racing.silent && !racing.resolved);
-          this._switchToRelay(peerId, 'P2P连接失败，已切换到中继传输', isBackgroundRecovery || isSilentRace, isSilentRace);
+          this._switchToRelay(peerId, i18n.t('transfer.connection.failedSwitchRelay'), isBackgroundRecovery || isSilentRace, isSilentRace);
         }
       }, DISCONNECTED_TIMEOUT);
       this.disconnectedTimers.set(peerId, timer);
@@ -620,7 +620,7 @@ export class WebRTCManager {
         // Silent switch if already in background recovery mode or during silent prewarm race
         const racing = this.connectionRacing.get(peerId);
         const isSilentRace = !!(racing && racing.silent && !racing.resolved);
-        this._switchToRelay(peerId, 'P2P连接失败，已切换到中继传输', isBackgroundRecovery || isSilentRace, isSilentRace);
+        this._switchToRelay(peerId, i18n.t('transfer.connection.failedSwitchRelay'), isBackgroundRecovery || isSilentRace, isSilentRace);
       }
     } else if (state === 'connected' || state === 'completed') {
       // Reset restart counter on successful connection
@@ -2620,7 +2620,7 @@ export class WebRTCManager {
     }
 
     debugLog(`[WebRTC] Starting connection with racing strategy to ${peerId}`);
-    this._notifyConnectionState(peerId, 'connecting', '正在建立连接...');
+    this._notifyConnectionState(peerId, 'connecting', i18n.t('transfer.connection.establishing'));
 
     // Start racing between P2P and fast-fallback timer
     const connectionPromise = this._raceP2PWithFallback(peerId);

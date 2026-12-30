@@ -148,7 +148,7 @@ export const SettingsMixin = {
     const fingerprint = await this.getDeviceFingerprint(peer);
     if (!fingerprint) {
       // 无法证明设备身份（旧客户端/身份未持久化）：不建立信任
-      ui.showToast(i18n.t('settings.trustRequiresDeviceKey') || '对方设备不支持身份验证，无法信任', 'warning');
+      ui.showToast(i18n.t('settings.trustRequiresDeviceKey'), 'warning');
       return;
     }
     this.trustedDevices.set(fingerprint, {

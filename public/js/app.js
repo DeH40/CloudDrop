@@ -38,7 +38,7 @@ export class CloudDrop {
 
     this.deviceType = ui.detectDeviceType();
     this.roomCode = null;
-    this.browserInfo = ui.getDetailedDeviceInfo();
+    this.browserInfo = '';
     this.messageHistory = new Map(); // peerId -> messages array
     this.renderedChatCounts = new Map(); // peerId -> 已渲染消息数（增量渲染）
     this.renderedChatPeer = null; // 当前已渲染的会话 peerId（切换检测）
@@ -138,6 +138,8 @@ export class CloudDrop {
         }));
       }
     }
+
+    this.browserInfo = ui.getDetailedDeviceInfo();
 
     this._updateLanguageDisplay?.();
     ui.updateConnectionStatus(ui.getCurrentConnectionStatus());
@@ -986,6 +988,21 @@ export class CloudDrop {
           ui.updateTransferModeIndicator(indicator.dataset.mode);
         }
       }
+      // 更新本地浏览器元数据文本
+      this.browserInfo = ui.getDetailedDeviceInfo();
+      // 更新所有已渲染 peer 卡片的设备类型标签与消息按钮提示
+      document.querySelectorAll('.peer-card[data-peer-id]').forEach(card => {
+        const peer = this.peers.get(card.dataset.peerId);
+        const deviceType = peer?.deviceType ?? card.dataset.deviceType;
+        const deviceEl = card.querySelector('.peer-device');
+        if (deviceEl) {
+          deviceEl.textContent = ui.getDeviceLabel(deviceType);
+        }
+        const actionBtn = card.querySelector('.peer-action-btn[data-action="message"]');
+        if (actionBtn) {
+          actionBtn.title = i18n.t('chat.placeholder');
+        }
+      });
       // 更新所有 peer 卡片的连接模式徽章（包括 connecting 状态）
       document.querySelectorAll('.connection-mode-badge').forEach(badge => {
         const mode = badge.dataset.mode;

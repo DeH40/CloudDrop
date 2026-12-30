@@ -29,8 +29,12 @@ export class I18n {
     // Detect locale: URL param > localStorage > browser language > default
     this.locale = this.detectLocale(options.defaultLocale);
 
-    // Load translation for current locale
-    await this.loadLocale(this.locale);
+    // Load translation for current locale (and fallback locale if different)
+    const loaders = [this.loadLocale(this.locale)];
+    if (this.locale !== this.fallbackLocale && !this.translations[this.fallbackLocale]) {
+      loaders.push(this.loadLocale(this.fallbackLocale));
+    }
+    await Promise.all(loaders);
     this.isReady = true;
 
     // Apply translations to DOM
@@ -237,6 +241,12 @@ export class I18n {
     document.querySelectorAll('[data-i18n-title]').forEach(element => {
       const key = element.getAttribute('data-i18n-title');
       element.title = this.t(key);
+    });
+
+    // Translate alt attributes (for images)
+    document.querySelectorAll('[data-i18n-alt]').forEach(element => {
+      const key = element.getAttribute('data-i18n-alt');
+      element.alt = this.t(key);
     });
 
     // Translate data-tooltip attributes (for custom tooltip implementations)

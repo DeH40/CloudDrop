@@ -112,9 +112,9 @@ export function detectDeviceType() {
  * Get detailed device and browser info from UserAgent
  */
 export function getDetailedDeviceInfo() {
-  const ua = navigator.userAgent;
-  let browser = '未知浏览器';
-  let os = '未知系统';
+  const ua = navigator.userAgent || '';
+  let browser = i18n.t('settings.unknownBrowser');
+  let os = i18n.t('settings.unknownOS');
 
   // Detect OS
   if (ua.indexOf('Win') !== -1) os = 'Windows';
@@ -130,8 +130,10 @@ export function getDetailedDeviceInfo() {
   else if (ua.indexOf('Edg') !== -1) browser = 'Edge';
   else if (ua.indexOf('OPR') !== -1 || ua.indexOf('Opera') !== -1) browser = 'Opera';
 
-  return `${browser} on ${os}`;
+  return i18n.t('settings.browserOnOS', { browser, os });
 }
+
+const NO_SPACE_LOCALES = new Set(['zh', 'zh-HK', 'ja']);
 
 // Generate display name using i18n
 export function generateDisplayName() {
@@ -148,9 +150,9 @@ export function generateDisplayName() {
   const randomAdj = adj[Math.floor(Math.random() * adj.length)];
   const randomNoun = noun[Math.floor(Math.random() * noun.length)];
 
-  // For English, add space between words
+  // Keep adjacent words for CJK locales without word spaces; insert a space for space-delimited locales
   const locale = i18n.getCurrentLocale();
-  return locale === 'en' ? `${randomAdj} ${randomNoun}` : `${randomAdj}${randomNoun}`;
+  return NO_SPACE_LOCALES.has(locale) ? `${randomAdj}${randomNoun}` : `${randomAdj} ${randomNoun}`;
 }
 
 // Connection mode icons
@@ -376,6 +378,7 @@ export function createPeerCard(peer) {
   card.dataset.peerId = peer.id ?? '';
 
   const deviceType = normalizeDeviceType(peer.deviceType);
+  card.dataset.deviceType = deviceType;
   const icon = Object.hasOwn(deviceIcons, deviceType) ? deviceIcons[deviceType] : deviceIcons.desktop;
   const deviceLabel = getDeviceLabel(deviceType);
 
@@ -672,10 +675,10 @@ export function getTopModal() {
  */
 export function showConfirmDialog(options = {}) {
   const {
-    title = '确认操作',
-    message = '您确定要执行此操作吗？',
-    confirmText = '确定',
-    cancelText = '取消',
+    title = i18n.t('common.confirmAction'),
+    message = i18n.t('common.confirmMessage'),
+    confirmText = i18n.t('common.ok'),
+    cancelText = i18n.t('common.cancel'),
     type = 'warning',
     icon = null
   } = options;
