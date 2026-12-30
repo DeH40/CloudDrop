@@ -2,6 +2,7 @@
   "name": "clouddrop",
   "version": "1.0.0",
   "description": "A modern, secure P2P file sharing tool built on Cloudflare",
+  "type": "module",
   "main": "src/index.ts",
   "scripts": {
     "dev": "wrangler dev",
