@@ -26,7 +26,7 @@
   <meta name="twitter:image" content="/og-image.png">
 
   <!-- PWA & Mobile -->
-  <meta name="theme-color" content="#0f0f23">
+  <meta name="theme-color" content="#0b0e14">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="CloudDrop">
@@ -94,7 +94,7 @@
               <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
             </svg>
           </button>
-          <div style="width: 1px; height: 16px; background: rgba(255,255,255,0.1); margin: 0 4px;"></div>
+          <div style="width: 1px; height: 16px; background: var(--glass-border); margin: 0 4px;"></div>
           <button class="btn-icon" id="joinRoomBtn" data-i18n-title="header.joinRoom" title="加入其他房间">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round">
@@ -334,21 +334,13 @@
         </section>
 
         <!-- Empty State -->
-        <div class="empty-state" id="emptyState">
+        <div class="empty-state workspace-card" id="emptyState">
         <div class="empty-icon">
-          <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="60" cy="60" r="50" stroke="url(#emptyGradient)" stroke-width="2" stroke-dasharray="8 4"
-              opacity="0.5" />
-            <circle cx="60" cy="60" r="30" fill="url(#emptyGradient)" opacity="0.1" />
-            <path d="M60 40V70M60 70L72 58M60 70L48 58" stroke="url(#emptyGradient)" stroke-width="3"
-              stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M42 76H78" stroke="url(#emptyGradient)" stroke-width="3" stroke-linecap="round" />
-            <defs>
-              <linearGradient id="emptyGradient" x1="10" y1="10" x2="110" y2="110" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#60a5fa" />
-                <stop offset="1" stop-color="#a78bfa" />
-              </linearGradient>
-            </defs>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
           </svg>
         </div>
         <h2 class="empty-title" data-i18n="emptyState.title">等待设备加入</h2>
@@ -405,15 +397,9 @@
       <section class="security-section" id="securitySection" aria-labelledby="securityTitle">
       <div class="security-header">
         <div class="security-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="url(#securityGradient)" stroke-width="2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round" />
-            <defs>
-              <linearGradient id="securityGradient" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#60a5fa" />
-                <stop offset="1" stop-color="#a78bfa" />
-              </linearGradient>
-            </defs>
           </svg>
         </div>
         <h2 class="security-title" id="securityTitle" data-i18n="security.title">安全至上，隐私无忧</h2>
@@ -874,15 +860,9 @@
         </div>
         <div class="modal-body">
           <div class="secure-room-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="url(#secureGradient)" stroke-width="2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               <path d="M9 12l2 2 4-4" />
-              <defs>
-                <linearGradient id="secureGradient" x1="4" y1="2" x2="20" y2="22">
-                  <stop stop-color="#60a5fa" />
-                  <stop offset="1" stop-color="#a78bfa" />
-                </linearGradient>
-              </defs>
             </svg>
           </div>
           <p class="modal-description" data-i18n="room.createSecureDesc">创建一个加密房间，只有拥有密码的用户才能加入</p>
@@ -1079,7 +1059,7 @@
         </div>
       </button>
       <button class="quick-action-btn" id="quickSendText">
-        <div class="quick-action-icon" style="background: linear-gradient(135deg, #a78bfa 0%, #f472b6 100%);">
+        <div class="quick-action-icon" style="background: var(--accent-strong-2);">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
           </svg>
