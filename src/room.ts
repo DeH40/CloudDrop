@@ -37,6 +37,17 @@ export function normalizeDeviceType(deviceType: unknown): DeviceType {
 }
 
 /**
+ * Decode an even-length hexadecimal string into a Uint8Array
+ */
+function hexToBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+/**
  * Peer attachment data stored with WebSocket (survives hibernation)
  */
 interface PeerAttachment {
@@ -542,7 +553,7 @@ export class Room {
       }
     }
 
-    const authData = msg.data as { response: string };
+    const authData = msg.data as { response?: unknown } | null | undefined;
     const expectedNonce = currentAttachment?.authChallenge;
 
     if (!expectedNonce || !this.passwordHash) {
@@ -550,14 +561,21 @@ export class Room {
        return;
     }
 
-    // Verify response = SHA256(passwordHash + nonce)
+    // Verify response = SHA256(passwordHash + nonce) using constant-time byte comparison
     const encoder = new TextEncoder();
     const data = encoder.encode(this.passwordHash + expectedNonce);
     const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const expectedResponse = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    
-    if (authData && authData.response === expectedResponse) {
+    const expectedBytes = new Uint8Array(hashBuffer);
+
+    let isValid = false;
+    if (typeof authData?.response === 'string' && /^[a-f0-9]{64}$/i.test(authData.response)) {
+      const receivedBytes = hexToBytes(authData.response);
+      if (receivedBytes.byteLength === expectedBytes.byteLength) {
+        isValid = crypto.subtle.timingSafeEqual(receivedBytes, expectedBytes);
+      }
+    }
+
+    if (isValid) {
       // Authentication successful
       
       // Reset global failure counter

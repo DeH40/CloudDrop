@@ -628,16 +628,37 @@ export class CryptoManager {
   }
 
   /**
-   * Generate password hash for server verification (SHA-256)
+   * Generate password hash for server verification (PBKDF2-SHA256, 100,000 iterations)
+   * Uses a domain-separated salt distinct from deriveRoomKeyFromPassword
    * @param {string} password - Room password
-   * @param {string} roomCode - Room code (used as salt)
-   * @returns {Promise<string>} Hex-encoded hash
+   * @param {string} roomCode - Room code (used in domain-separated salt)
+   * @returns {Promise<string>} 64-character hex-encoded derived hash
    */
   async hashPasswordForServer(password, roomCode) {
     const encoder = new TextEncoder();
-    const data = encoder.encode(`${password}:${roomCode}:clouddrop`);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    const passwordBuffer = encoder.encode(password);
+    const saltBuffer = encoder.encode(`clouddrop-auth-${roomCode}`);
+
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      passwordBuffer,
+      'PBKDF2',
+      false,
+      ['deriveBits']
+    );
+
+    const derivedBits = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: saltBuffer,
+        iterations: 100000,
+        hash: 'SHA-256'
+      },
+      keyMaterial,
+      256
+    );
+
+    const hashArray = Array.from(new Uint8Array(derivedBits));
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
