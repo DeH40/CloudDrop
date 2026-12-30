@@ -14,3 +14,9 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# 生产环境跨 Isolate 限流建议（/api/ice-servers）：
+# Worker 内置的 Map 限流仅在单 Isolate 内生效。为在多 Isolate / 全球边缘节点间统一限制
+# TURN 凭据获取频率，建议在 Cloudflare Dashboard -> Security -> WAF -> Rate limiting rules
+# 为路径 `/api/ice-servers` 配置按客户端 IP 的边缘限流规则（例如 10 requests / 1 minute）。
+

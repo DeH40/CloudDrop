@@ -217,6 +217,7 @@ function createTestManager() {
   mgr.activeTransfers = new Map();
   mgr.authorizedIncoming = new Map();
   mgr.pendingFileRequests = new Map();
+  mgr.fileEndAckWaiters = new Map();
   mgr.relayMode = new Map();
   mgr.dataChannels = new Map([
     ['peer-1', { readyState: 'open', send: (m) => sentDc.push(JSON.parse(m)) }],
