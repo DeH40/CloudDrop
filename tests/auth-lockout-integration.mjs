@@ -114,7 +114,7 @@ async function waitForServer(attempts = 40) {
 
 async function setupProtectedRoom(roomCode, passwordHash) {
   const ws = new WebSocket(`ws://localhost:${PORT}/ws?room=${roomCode}`, {
-    headers: { 'CF-Connecting-IP': '192.0.2.1' },
+    headers: { Origin: BASE, 'CF-Connecting-IP': '192.0.2.1' },
   });
   await waitWsOpen(ws);
 
@@ -142,7 +142,9 @@ async function sendFailedAuthBatch(roomCode, headers, totalFailures) {
   let remaining = totalFailures;
   while (remaining > 0) {
     const batch = Math.min(5, remaining);
-    const ws = new WebSocket(`ws://localhost:${PORT}/ws?room=${roomCode}`, { headers });
+    const ws = new WebSocket(`ws://localhost:${PORT}/ws?room=${roomCode}`, {
+      headers: { Origin: BASE, ...headers },
+    });
     const challengePromise = waitWsMessage(ws, (m) => m.type === 'challenge');
     await waitWsOpen(ws);
     await challengePromise;
@@ -170,7 +172,9 @@ async function sendFailedAuthBatch(roomCode, headers, totalFailures) {
 }
 
 async function attemptValidAuth(roomCode, passwordHash, headers = {}) {
-  const ws = new WebSocket(`ws://localhost:${PORT}/ws?room=${roomCode}`, { headers });
+  const ws = new WebSocket(`ws://localhost:${PORT}/ws?room=${roomCode}`, {
+    headers: { Origin: BASE, ...headers },
+  });
   const challengePromise = waitWsMessage(ws, (m) => m.type === 'challenge');
   await waitWsOpen(ws);
   const challenge = await challengePromise;

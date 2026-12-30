@@ -36,7 +36,10 @@ const roomUrl = `data:text/javascript;base64,${Buffer.from(roomCode, 'utf8').toS
 const { Room } = await import(roomUrl);
 
 const indexCode = transpileTs('../src/index.ts', [
-  ["import { Room } from './room';", `import { Room } from '${roomUrl}';`],
+  [
+    "import { Room, isAllowedWebSocketOrigin } from './room';",
+    `import { Room, isAllowedWebSocketOrigin } from '${roomUrl}';`,
+  ],
 ]);
 const indexUrl = `data:text/javascript;base64,${Buffer.from(indexCode, 'utf8').toString('base64')}`;
 const indexModule = await import(indexUrl);
@@ -155,9 +158,9 @@ test('50 failed attempts across 5 buckets do not lock out a 6th bucket with vali
     }
   }
 
-  // Verify global counter reached 50 and concurrency guard was used
+  // Verify global counter reached 50 without runtime blockConcurrencyWhile calls
   assert.equal(storage.get('authFailures').count, 50);
-  assert.ok(getBlockConcurrencyCalls() >= 50, 'authFailures updates must use blockConcurrencyWhile');
+  assert.equal(getBlockConcurrencyCalls(), 1, 'only constructor should call blockConcurrencyWhile');
 
   // Offending bucket must be rejected even with valid password
   const attackerWs = createUnauthSocket('bucket-1', 'nonce-attacker-retry');
@@ -271,6 +274,7 @@ test('worker handleWebSocket strips spoofed X-Client-Bucket when CF-Connecting-I
     new Request('https://example.com/ws?room=LOCK01', {
       headers: {
         Upgrade: 'websocket',
+        Origin: 'https://example.com',
         'X-Client-Bucket': 'spoofed-bucket',
       },
     }),
@@ -284,6 +288,7 @@ test('worker handleWebSocket strips spoofed X-Client-Bucket when CF-Connecting-I
     new Request('https://example.com/ws?room=LOCK01', {
       headers: {
         Upgrade: 'websocket',
+        Origin: 'https://example.com',
         'CF-Connecting-IP': '203.0.113.10',
         'X-Client-Bucket': 'spoofed-bucket',
       },
