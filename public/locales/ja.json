@@ -67,7 +67,8 @@
     "hint": "複数のデバイス間で使用する場合は、ルームコードを共有して、すべてのデバイスが同じルームに参加するようにしてください",
     "shareRoomBtn": "ルームコードを共有",
     "joinRoomBtn": "別のルームに参加",
-    "quickJoinLabel": "またはルームコードを直接入力"
+    "quickJoinLabel": "またはルームコードを直接入力",
+    "quickJoinDigit": "ルームコード {{index}} 文字目（全 {{total}} 文字）"
   },
   "security": {
     "title": "セキュリティ第一、プライバシー保証",
@@ -232,7 +233,8 @@
     "imageCopied": "画像をクリップボードにコピーしました",
     "undecryptable": "[復号できないメッセージ]",
     "undecryptableRelay": "[復号できないリレーメッセージ]",
-    "invalidImage": "[無効な画像データ]"
+    "invalidImage": "[無効な画像データ]",
+    "messageLabel": "メッセージ"
   },
   "download": {
     "title": "ファイルを受信しました",
@@ -286,7 +288,9 @@
     "relayFallback": {
       "title": "リレーフォールバック",
       "description": "P2P接続失敗時に自動的にリレー転送に切り替え",
-      "timeout": "フォールバックタイムアウト"
+      "timeout": "フォールバックタイムアウト",
+      "timeoutSliderLabel": "フォールバックタイムアウトスライダー（秒）",
+      "timeoutInputLabel": "フォールバックタイムアウト（秒）"
     },
     "prewarm": {
       "title": "接続プリウォーム",

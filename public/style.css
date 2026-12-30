@@ -3603,6 +3603,11 @@ body::after {
   color: var(--text-primary);
 }
 
+label.settings-popover-label[for],
+label.settings-label[for] {
+  cursor: pointer;
+}
+
 .settings-popover-hint {
   display: block;
   font-size: var(--font-size-xs);
@@ -3820,9 +3825,14 @@ body::after {
 }
 
 .toggle-switch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
   opacity: 0;
-  width: 0;
-  height: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  z-index: 1;
 }
 
 .toggle-slider {
@@ -4514,15 +4524,19 @@ body::after {
 
 /* Quick Join Section - Gradient Border Style */
 .quick-join-section {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-lg);
-  margin-top: var(--space-2xl);
+  display: block;
+  border: 0;
+  padding: 0;
+  margin: var(--space-2xl) 0 0;
+  min-inline-size: 0;
   width: 100%;
+  text-align: center;
 }
 
 .quick-join-label {
+  display: block;
+  margin: 0 auto var(--space-lg);
+  padding: 0;
   color: var(--text-muted);
   font-size: var(--font-size-sm);
 }
@@ -4530,6 +4544,7 @@ body::after {
 /* Gradient border container */
 .quick-join-code-container {
   position: relative;
+  display: inline-flex;
   padding: 2px;
   background: var(--accent-gradient);
   border-radius: 16px;
@@ -5342,6 +5357,18 @@ html {
 }
 
 /* Form Group */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .form-group {
   margin-bottom: var(--space-lg);
 }

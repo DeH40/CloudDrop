@@ -248,6 +248,22 @@ export class I18n {
       element.innerHTML = this.t(key);
     });
 
+    // Translate aria-label attributes (with optional interpolation params)
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(element => {
+      const key = element.getAttribute('data-i18n-aria-label');
+      if (!key) return;
+      const rawParams = element.getAttribute('data-i18n-aria-label-params') || element.getAttribute('data-i18n-params');
+      let params = {};
+      if (rawParams) {
+        try {
+          params = JSON.parse(rawParams);
+        } catch (error) {
+          console.warn(`[i18n] Invalid JSON params for data-i18n-aria-label="${key}":`, error);
+        }
+      }
+      element.setAttribute('aria-label', this.t(key, params));
+    });
+
     // Update HTML lang attribute
     document.documentElement.lang = this.getLanguageTag(this.locale);
 

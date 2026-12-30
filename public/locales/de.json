@@ -67,7 +67,8 @@
     "hint": "Bei der Nutzung über mehrere Geräte teilen Sie den Raumcode, um sicherzustellen, dass alle Geräte dem gleichen Raum beitreten",
     "shareRoomBtn": "Raumcode teilen",
     "joinRoomBtn": "Anderem Raum beitreten",
-    "quickJoinLabel": "Oder Raumcode direkt eingeben"
+    "quickJoinLabel": "Oder Raumcode direkt eingeben",
+    "quickJoinDigit": "Raumcode-Zeichen {{index}} von {{total}}"
   },
   "security": {
     "title": "Sicherheit zuerst, Datenschutz garantiert",
@@ -234,7 +235,8 @@
     "imageCopied": "Bild in die Zwischenablage kopiert",
     "undecryptable": "[Unentschlüsselbare Nachricht]",
     "undecryptableRelay": "[Unentschlüsselbare Relay-Nachricht]",
-    "invalidImage": "[Ungültige Bilddaten]"
+    "invalidImage": "[Ungültige Bilddaten]",
+    "messageLabel": "Nachricht"
   },
   "download": {
     "title": "Datei empfangen",
@@ -288,7 +290,9 @@
     "relayFallback": {
       "title": "Relay-Fallback",
       "description": "Automatischer Wechsel zu Relay bei P2P-Verbindungsfehler",
-      "timeout": "Fallback-Timeout"
+      "timeout": "Fallback-Timeout",
+      "timeoutSliderLabel": "Schieberegler für Fallback-Timeout (Sekunden)",
+      "timeoutInputLabel": "Fallback-Timeout (Sekunden)"
     },
     "prewarm": {
       "title": "Verbindungsvorwärmung",

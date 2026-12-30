@@ -67,7 +67,8 @@
     "hint": "Al usar entre dispositivos, comparte el código de sala para asegurar que todos los dispositivos se unan a la misma sala",
     "shareRoomBtn": "Compartir código de sala",
     "joinRoomBtn": "Unirse a otra sala",
-    "quickJoinLabel": "O ingresa el código de sala directamente"
+    "quickJoinLabel": "O ingresa el código de sala directamente",
+    "quickJoinDigit": "Carácter {{index}} de {{total}} del código de sala"
   },
   "security": {
     "title": "Seguridad primero, privacidad garantizada",
@@ -234,7 +235,8 @@
     "imageCopied": "Imagen copiada al portapapeles",
     "undecryptable": "[Mensaje cifrado no descifrable]",
     "undecryptableRelay": "[Mensaje de retransmisión no descifrable]",
-    "invalidImage": "[Datos de imagen inválidos]"
+    "invalidImage": "[Datos de imagen inválidos]",
+    "messageLabel": "Mensaje"
   },
   "download": {
     "title": "Archivo recibido",
@@ -288,7 +290,9 @@
     "relayFallback": {
       "title": "Respaldo por retransmisión",
       "description": "Cambio automático a retransmisión cuando falla la conexión P2P",
-      "timeout": "Tiempo de respaldo"
+      "timeout": "Tiempo de respaldo",
+      "timeoutSliderLabel": "Control deslizante de tiempo de respaldo (segundos)",
+      "timeoutInputLabel": "Tiempo de respaldo (segundos)"
     },
     "prewarm": {
       "title": "Precalentamiento de conexión",
