@@ -57,7 +57,9 @@
       "connected": "Mit Server verbunden",
       "disconnected": "Vom Server getrennt",
       "connecting": "Verbindung zum Server wird hergestellt..."
-    }
+    },
+    "reconnect": "Neu verbinden",
+    "reconnectTooltip": "Sofort wieder mit dem Server verbinden"
   },
   "emptyState": {
     "title": "Warten auf Geräte",
@@ -129,7 +131,15 @@
     "safetyCodeUnavailable": "Schlüssel des Peers noch nicht bereit",
     "keyChanged": "Geräteschlüssel geändert",
     "keyChangedTitle": "Der öffentliche Schlüssel stimmt nicht mit dem Vertrauensdatensatz überein. Bitte erneut prüfen",
-    "keyChangedToast": "Der Schlüssel von {{name}} hat sich geändert. Früheres Vertrauen widerrufen"
+    "keyChangedToast": "Der Schlüssel von {{name}} hat sich geändert. Früheres Vertrauen widerrufen",
+    "failedTitle": "Übertragung fehlgeschlagen",
+    "retry": "Erneut versuchen",
+    "errors": {
+      "peerDisconnected": "Das andere Gerät hat die Verbindung getrennt.",
+      "channelClosed": "Die direkte Verbindung wurde unerwartet geschlossen.",
+      "connectionLost": "Verbindung verloren. Bitte prüfe dein Netzwerk und versuche es erneut.",
+      "timeout": "Zeitüberschreitung bei der Übertragung: Es wurden keine Daten empfangen."
+    }
   },
   "fileRequest": {
     "title": "Datei empfangen",
@@ -230,7 +240,8 @@
   "download": {
     "title": "Datei empfangen",
     "saveFile": "Datei speichern",
-    "saved": "Gespeichert: {{name}}"
+    "saved": "Gespeichert: {{name}}",
+    "shareFile": "Teilen"
   },
   "toast": {
     "peerJoined": "{{name}} ist beigetreten",
@@ -253,6 +264,8 @@
     "shareFailed": "Teilen fehlgeschlagen",
     "invalidRoomCode": "Bitte geben Sie den vollständigen 6-stelligen Raumcode ein",
     "notificationPermissionDenied": "Browser-Benachrichtigungsberechtigung verweigert",
+    "notificationPermissionBlocked": "Benachrichtigungen sind blockiert. Bitte aktivieren Sie sie in den Website-Einstellungen Ihres Browsers.",
+    "notificationNotSupported": "Ihr Browser unterstützt keine Benachrichtigungen",
     "filesSent": "{{count}} Dateien gesendet"
   },
   "settings": {
@@ -295,7 +308,8 @@
     "room": "Raum",
     "send": "Senden",
     "share": "Teilen",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "mobileNavLabel": "Hauptnavigation"
   },
   "quickActions": {
     "title": "Senden an...",
@@ -341,6 +355,21 @@
     "warning": "Bestätigen Sie die Übereinstimmung und fixieren Sie den öffentlichen Schlüssel. Bei Änderungen erscheint eine rote Warnung.",
     "confirmTrust": "Bestätigen & vertrauen",
     "trustedPinned": "Öffentlicher Schlüssel von {{name}} fixiert"
+  },
+  "stagedShare": {
+    "ariaLabel": "Dateien zum Senden bereit",
+    "title": {
+      "one": "{{count}} Datei bereit zum Senden",
+      "other": "{{count}} Dateien bereit zum Senden"
+    },
+    "subtitle": "{{size}} · Unten auf ein Gerät tippen zum Senden",
+    "clear": "Leeren",
+    "moreFiles": "+{{count}} weitere"
+  },
+  "accessibility": {
+    "skipToMain": "Zum Hauptinhalt springen",
+    "mainHeading": "CloudDrop - Sichere P2P-Dateifreigabe",
+    "peersHeading": "Verbundene Geräte"
   },
   "aria": {
     "switchLanguage": "Sprache wechseln",

@@ -103,7 +103,29 @@ npm run dev
 
 The development server will start at `http://localhost:8787`.
 
+### Validate Worker Bundle Locally
+
+Validate `wrangler.toml` bindings, migrations, and production Worker bundling without Cloudflare credentials:
+
+```bash
+npm run build:check
+```
+
 ### Deploy to Production
+
+#### Automated Deployment (GitHub Actions — Recommended)
+
+Production deployments are automated via `.github/workflows/deploy.yml`:
+
+1. In your GitHub repository, go to **Settings → Environments** and create an environment named `production` (optionally add required reviewers).
+2. Add the following environment secrets to `production`:
+   - `CLOUDFLARE_API_TOKEN` — Cloudflare API token with Workers deploy permissions
+   - `CLOUDFLARE_ACCOUNT_ID` — Your Cloudflare Account ID
+3. Trigger a deployment by either:
+   - Pushing a release tag matching `v*` (e.g., `git tag v1.0.1 && git push origin v1.0.1`), or
+   - Manually running the **Deploy** workflow via **Actions → Deploy → Run workflow** (`workflow_dispatch`).
+
+#### Manual Deployment (Local)
 
 ```bash
 # Login to Cloudflare (first time only)
