@@ -77,7 +77,7 @@
             </svg>
           </span>
           <span class="room-label" data-i18n="header.roomLabel">房间号:</span>
-          <span class="room-code" id="roomCode" data-i18n-title="header.clickToCopy" title="点击复制">-</span>
+          <span class="room-code" id="roomCode" dir="ltr" data-i18n-title="header.clickToCopy" title="点击复制">-</span>
           <button class="btn-icon btn-icon-sm" id="refreshRoomBtn" data-i18n-title="header.refreshRoom" title="刷新房间号">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M23 4v6h-6" />
@@ -377,7 +377,7 @@
         <div class="quick-join-section">
           <div class="quick-join-label" data-i18n="emptyState.quickJoinLabel">或直接输入房间号加入</div>
           <div class="quick-join-code-container">
-            <div class="quick-join-code-inputs" id="quickJoinInputs">
+            <div class="quick-join-code-inputs" id="quickJoinInputs" dir="ltr">
               <input type="text" class="code-digit" maxlength="1" data-index="0" autocomplete="off" inputmode="text">
               <div class="code-separator"></div>
               <input type="text" class="code-digit" maxlength="1" data-index="1" autocomplete="off" inputmode="text">
@@ -1352,7 +1352,7 @@
         </div>
         <div class="share-room-code-display">
           <span class="share-room-code-label" data-i18n="share.roomCode">房间号</span>
-          <div class="share-room-code-value" id="sharePopoverRoomCode">-</div>
+          <div class="share-room-code-value" id="sharePopoverRoomCode" dir="ltr">-</div>
         </div>
         <div class="share-popover-actions">
           <button class="share-action-btn" id="sharePopoverCopyCode">

@@ -969,7 +969,8 @@ export function hideDropZone() { document.getElementById('dropZone')?.classList.
 
 // Check if mobile device
 export function isMobile() {
-  return window.innerWidth <= 640 || /mobile|android|iphone|ipad/i.test(navigator.userAgent.toLowerCase());
+  const userAgent = typeof navigator !== 'undefined' && navigator?.userAgent ? navigator.userAgent : '';
+  return window.innerWidth <= 640 || /mobile|android|iphone|ipad/i.test(userAgent.toLowerCase());
 }
 
 // Persistent Toast (can be updated/removed manually)
@@ -1130,4 +1131,62 @@ export function showJoinRoomPasswordSection() {
   if (passwordInput) {
     passwordInput.focus();
   }
+}
+
+/**
+ * Position a fixed desktop popover anchored directly beneath its trigger button,
+ * clamped horizontally within viewport padding, with its pointer arrow centered
+ * on the trigger.
+ * @param {HTMLElement} trigger - Trigger button element
+ * @param {HTMLElement} popover - Fixed-position popover element
+ * @param {Object} [options]
+ * @param {number} [options.gap=12] - Vertical gap below the trigger in px
+ * @param {number} [options.viewportPadding=12] - Minimum distance from viewport edges in px
+ * @param {number} [options.arrowPadding=16] - Minimum arrow inset from popover edges in px
+ * @param {string} [options.arrowSelector='.settings-popover-arrow, .share-popover-arrow'] - Selector for arrow element
+ * @returns {{ top: number, left: number, arrowLeft: number | null } | null}
+ */
+export function positionPopover(trigger, popover, options = {}) {
+  if (!trigger || !popover) return null;
+
+  const {
+    gap = 12,
+    viewportPadding = 12,
+    arrowPadding = 16,
+    arrowSelector = '.settings-popover-arrow, .share-popover-arrow'
+  } = options;
+
+  const triggerRect = trigger.getBoundingClientRect();
+  if (triggerRect.width === 0 && triggerRect.height === 0) return null;
+
+  const popoverWidth = popover.offsetWidth || popover.getBoundingClientRect().width;
+  if (!popoverWidth) return null;
+
+  const viewportWidth =
+    (typeof window !== 'undefined' && window.innerWidth) ||
+    document.documentElement?.clientWidth ||
+    1280;
+
+  const top = Math.round(triggerRect.bottom + gap);
+  const triggerCenterX = triggerRect.left + triggerRect.width / 2;
+  const idealLeft = triggerCenterX - popoverWidth / 2;
+  const maxLeft = Math.max(viewportPadding, viewportWidth - popoverWidth - viewportPadding);
+  const left = Math.round(Math.min(Math.max(idealLeft, viewportPadding), maxLeft));
+
+  popover.style.top = `${top}px`;
+  popover.style.left = `${left}px`;
+  popover.style.right = 'auto';
+
+  let arrowLeft = null;
+  const arrow = popover.querySelector(arrowSelector);
+  if (arrow) {
+    const arrowWidth = arrow.offsetWidth || 16;
+    const idealArrowLeft = triggerCenterX - left - arrowWidth / 2;
+    const maxArrowLeft = Math.max(arrowPadding, popoverWidth - arrowWidth - arrowPadding);
+    arrowLeft = Math.round(Math.min(Math.max(idealArrowLeft, arrowPadding), maxArrowLeft));
+    arrow.style.left = `${arrowLeft}px`;
+    arrow.style.right = 'auto';
+  }
+
+  return { top, left, arrowLeft };
 }
