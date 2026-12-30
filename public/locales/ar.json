@@ -308,7 +308,8 @@
     "room": "الغرفة",
     "send": "إرسال",
     "share": "مشاركة",
-    "settings": "الإعدادات"
+    "settings": "الإعدادات",
+    "mobileNavLabel": "التنقل الرئيسي"
   },
   "quickActions": {
     "title": "إرسال إلى...",
@@ -358,5 +359,10 @@
     "warning": "أكد التطابق ثم ثبّت المفتاح العام. إذا تغير المفتاح سيظهر تحذير أحمر وستُلغى الثقة.",
     "confirmTrust": "تأكيد والثقة",
     "trustedPinned": "تم تثبيت المفتاح العام لـ {{name}}"
+  },
+  "accessibility": {
+    "skipToMain": "تخطي إلى المحتوى الرئيسي",
+    "mainHeading": "CloudDrop - مشاركة ملفات P2P آمنة",
+    "peersHeading": "الأجهزة المتصلة"
   }
 }

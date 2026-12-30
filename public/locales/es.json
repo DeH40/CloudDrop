@@ -304,7 +304,8 @@
     "room": "Sala",
     "send": "Enviar",
     "share": "Compartir",
-    "settings": "Configuración"
+    "settings": "Configuración",
+    "mobileNavLabel": "Navegación principal"
   },
   "quickActions": {
     "title": "Enviar a...",
@@ -354,5 +355,10 @@
     "warning": "Confirma que coinciden y fija la clave pública. Si cambia, se mostrará una advertencia roja y se revocará la confianza.",
     "confirmTrust": "Confirmar y confiar",
     "trustedPinned": "Clave pública de {{name}} fijada"
+  },
+  "accessibility": {
+    "skipToMain": "Ir al contenido principal",
+    "mainHeading": "CloudDrop - Compartir archivos P2P seguro",
+    "peersHeading": "Dispositivos conectados"
   }
 }

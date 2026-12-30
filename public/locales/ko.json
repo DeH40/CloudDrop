@@ -302,7 +302,8 @@
     "room": "방",
     "send": "전송",
     "share": "공유",
-    "settings": "설정"
+    "settings": "설정",
+    "mobileNavLabel": "기본 탐색"
   },
   "quickActions": {
     "title": "전송 대상...",
@@ -352,5 +353,10 @@
     "warning": "일치를 확인한 후 이 기기의 공개 키를 고정합니다. 키가 변경되면 빨간 경고가 표시되고 신뢰가 취소됩니다.",
     "confirmTrust": "확인 및 신뢰",
     "trustedPinned": "{{name}}의 공개 키를 고정했습니다"
+  },
+  "accessibility": {
+    "skipToMain": "본문으로 건너뛰기",
+    "mainHeading": "CloudDrop - 안전한 P2P 파일 공유",
+    "peersHeading": "연결된 기기"
   }
 }

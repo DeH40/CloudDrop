@@ -252,6 +252,48 @@ body::after {
 }
 
 /* ============================================
+   Accessibility Utilities
+   ============================================ */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  inset-block-start: -100px;
+  inset-inline-start: var(--space-md);
+  z-index: 10000;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--accent-strong);
+  color: var(--text-on-accent);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  inset-block-start: var(--space-md);
+  outline: 2px solid var(--text-on-accent);
+  outline-offset: 2px;
+}
+
+#main-content:focus {
+  outline: none;
+}
+
+/* ============================================
    App Layout
    ============================================ */
 .app {
@@ -360,8 +402,16 @@ body::after {
   flex: 1;
   display: flex;
   flex-direction: column;
+  width: 100%;
+}
+
+.main-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  width: 100%;
   padding: var(--space-xl);
 }
 
@@ -429,6 +479,13 @@ body::after {
 /* ============================================
    Peers Grid
    ============================================ */
+.peers-section {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .peers-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 160px));
@@ -2309,9 +2366,12 @@ body::after {
 
   /* 主内容区 - 需要补偿fixed header的高度 */
   .main {
+    min-height: calc(100vh - 56px - 70px - var(--safe-area-top) - var(--safe-area-bottom));
+  }
+
+  .main-stage {
     padding: var(--space-md);
     padding-top: calc(56px + var(--safe-area-top) + var(--space-lg));
-    min-height: calc(100vh - 56px - 70px - var(--safe-area-top) - var(--safe-area-bottom));
     justify-content: flex-start;
     padding-bottom: var(--space-xl);
   }
@@ -2728,8 +2788,11 @@ body::after {
   }
 
   .main {
-    padding-top: var(--space-md);
     min-height: auto;
+  }
+
+  .main-stage {
+    padding-top: var(--space-md);
   }
 
   .empty-icon {
