@@ -125,7 +125,7 @@
     "transferIncomplete": "Transfer failed: file incomplete, please retry",
     "safetyCodeTitle": "Safety code: if both devices show the same code, the connection is not tampered with",
     "transferComplete": "Transfer complete",
-    "releaseToDrop": "Release to send file",
+    "releaseToDrop": "Release to send files or folders",
     "fileCount": {
       "one": "{{count}} file",
       "other": "{{count}} files"
@@ -138,14 +138,20 @@
     "safetyCodeUnavailable": "Peer key not ready yet, try again later",
     "keyChanged": "Device key changed",
     "keyChangedTitle": "This device's public key does not match the trusted record. It may have been reinstalled or replaced - please re-verify",
-    "keyChangedToast": "{{name}}'s key changed. Previous trust revoked, please re-verify"
+    "keyChangedToast": "{{name}}'s key changed. Previous trust revoked, please re-verify",
+    "sendFolder": "Send folder",
+    "emptyFolder": "Selected folder is empty"
   },
   "fileRequest": {
     "title": "File Received",
     "from": "From:",
     "securityNotice": "File encrypted in transit, secure and reliable",
     "alwaysAccept": "Always accept files from this device",
-    "trustHint": "Once trusted, files from this device will be automatically accepted"
+    "trustHint": "Once trusted, files from this device will be automatically accepted",
+    "folderTitle": "Folder Received",
+    "folderContents": "Folder contents",
+    "moreFiles": "+ {{count}} more files",
+    "moreFilesInSubfolders": "+ {{count}} more files in {{subfolders}} subfolders"
   },
   "deviceName": {
     "editTitle": "Edit Device Name",
@@ -262,7 +268,8 @@
     "shareNotSupported": "Your browser doesn't support sharing",
     "shareFailed": "Share failed",
     "invalidRoomCode": "Please enter complete 6-digit room code",
-    "notificationPermissionDenied": "Browser notification permission denied"
+    "notificationPermissionDenied": "Browser notification permission denied",
+    "folderSent": "Sent folder: {{name}} ({{count}} files)"
   },
   "settings": {
     "title": "Settings",
@@ -320,7 +327,8 @@
     "document": "Document",
     "archive": "Archive",
     "code": "Code",
-    "file": "File"
+    "file": "File",
+    "folder": "Folder"
   },
   "deviceTypes": {
     "desktop": "Desktop",

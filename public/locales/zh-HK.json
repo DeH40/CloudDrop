@@ -123,7 +123,7 @@
     "transferCancelled": "傳輸已取消",
     "senderCancelled": "{{name}} 已取消傳送",
     "transferComplete": "傳輸完成",
-    "releaseToDrop": "放開以發送文件",
+    "releaseToDrop": "釋放以傳送檔案或資料夾",
     "fileCount": {
       "other": "{{count}} 個文件"
     },
@@ -136,14 +136,20 @@
     "safetyCodeUnavailable": "對方密鑰尚未就緒，稍後再試",
     "keyChanged": "裝置密鑰已變更",
     "keyChangedTitle": "此裝置的公鑰與已信任記錄不一致，請重新驗證",
-    "keyChangedToast": "偵測到 {{name}} 的密鑰已變更，原信任已取消"
+    "keyChangedToast": "偵測到 {{name}} 的密鑰已變更，原信任已取消",
+    "sendFolder": "傳送資料夾",
+    "emptyFolder": "所選資料夾為空"
   },
   "fileRequest": {
     "title": "收到文件",
     "from": "來自:",
     "securityNotice": "文件已加密傳輸，安全可靠",
     "alwaysAccept": "總是接收該設備的文件",
-    "trustHint": "信任後，該設備發送的文件將自動接收"
+    "trustHint": "信任後，該設備發送的文件將自動接收",
+    "folderTitle": "收到資料夾",
+    "folderContents": "資料夾內容",
+    "moreFiles": "+ 還有 {{count}} 個檔案",
+    "moreFilesInSubfolders": "+ 還有 {{count}} 個檔案，分佈於 {{subfolders}} 個子資料夾中"
   },
   "deviceName": {
     "editTitle": "修改設備名稱",
@@ -260,7 +266,8 @@
     "shareFailed": "分享失敗",
     "invalidRoomCode": "請輸入完整的6位房間號",
     "notificationPermissionDenied": "瀏覽器通知權限被拒絕",
-    "filesSent": "已發送 {{count}} 個檔案"
+    "filesSent": "已發送 {{count}} 個檔案",
+    "folderSent": "已傳送資料夾: {{name}} ({{count}} 個檔案)"
   },
   "settings": {
     "title": "設定",
@@ -318,7 +325,8 @@
     "document": "文檔",
     "archive": "壓縮檔",
     "code": "代碼",
-    "file": "文件"
+    "file": "文件",
+    "folder": "資料夾"
   },
   "deviceTypes": {
     "desktop": "電腦",

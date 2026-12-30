@@ -123,7 +123,7 @@
     "transferCancelled": "転送がキャンセルされました",
     "senderCancelled": "{{name}} が送信をキャンセルしました",
     "transferComplete": "転送完了",
-    "releaseToDrop": "放してファイルを送信",
+    "releaseToDrop": "ドロップしてファイルまたはフォルダを送信",
     "fileCount": {
       "other": "{{count}} 個のファイル"
     },
@@ -136,14 +136,20 @@
     "safetyCodeUnavailable": "相手の鍵がまだ準備できていません",
     "keyChanged": "端末の鍵が変更されました",
     "keyChangedTitle": "端末の公開鍵が信頼済み記録と一致しません。再検証してください",
-    "keyChangedToast": "{{name}} の鍵が変更されました。以前の信頼は取り消されました"
+    "keyChangedToast": "{{name}} の鍵が変更されました。以前の信頼は取り消されました",
+    "sendFolder": "フォルダを送信",
+    "emptyFolder": "選択したフォルダは空です"
   },
   "fileRequest": {
     "title": "ファイルを受信",
     "from": "送信元:",
     "securityNotice": "ファイルは転送中に暗号化され、安全で信頼性があります",
     "alwaysAccept": "このデバイスからのファイルを常に受け入れる",
-    "trustHint": "信頼すると、このデバイスからのファイルは自動的に受け入れられます"
+    "trustHint": "信頼すると、このデバイスからのファイルは自動的に受け入れられます",
+    "folderTitle": "フォルダを受信",
+    "folderContents": "フォルダの内容",
+    "moreFiles": "+ 他 {{count}} 件のファイル",
+    "moreFilesInSubfolders": "+ 他 {{count}} 件のファイル（{{subfolders}} 個のサブフォルダ内）"
   },
   "deviceName": {
     "editTitle": "デバイス名を編集",
@@ -260,7 +266,8 @@
     "shareFailed": "共有に失敗しました",
     "invalidRoomCode": "完全な6桁のルームコードを入力してください",
     "notificationPermissionDenied": "ブラウザ通知の許可が拒否されました",
-    "filesSent": "{{count}} 個のファイルを送信しました"
+    "filesSent": "{{count}} 個のファイルを送信しました",
+    "folderSent": "フォルダを送信しました: {{name}} ({{count}} 件)"
   },
   "settings": {
     "title": "設定",
@@ -318,7 +325,8 @@
     "document": "ドキュメント",
     "archive": "アーカイブ",
     "code": "コード",
-    "file": "ファイル"
+    "file": "ファイル",
+    "folder": "フォルダ"
   },
   "deviceTypes": {
     "desktop": "デスクトップ",

@@ -741,10 +741,19 @@ body::after {
   animation: spin 1s linear infinite;
 }
 
-.peer-action-btn {
+.peer-card-actions {
   position: absolute;
   top: var(--space-sm);
   right: var(--space-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: 10;
+}
+
+.peer-action-btn {
+  position: relative;
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -758,13 +767,13 @@ body::after {
   transition: all var(--transition-normal);
   opacity: 0;
   transform: scale(0.8);
-  z-index: 10;
   box-shadow: var(--glass-inner);
   backdrop-filter: blur(calc(var(--glass-blur) - 6px)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(calc(var(--glass-blur) - 6px)) saturate(var(--glass-saturation));
 }
 
 .peer-card:hover .peer-action-btn,
+.peer-card:focus-within .peer-action-btn,
 .peer-action-btn.has-unread {
   opacity: 1;
   transform: scale(1);
@@ -1159,7 +1168,7 @@ body::after {
    Receive Confirmation Modal (Enhanced)
    ============================================ */
 .receive-confirm-modal {
-  max-width: 400px;
+  max-width: 460px;
 }
 
 .receive-confirm-modal .modal-body {
@@ -1328,6 +1337,141 @@ body::after {
 
 .file-icon-large.code {
   background: linear-gradient(135deg, #047857 0%, #065f46 100%);
+}
+
+.file-icon-large.folder {
+  background: linear-gradient(135deg, rgba(77, 142, 255, 0.25) 0%, rgba(124, 58, 237, 0.25) 100%);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  color: var(--accent-primary);
+}
+
+/* Collapsible Folder Path Tree Preview */
+.receive-folder-tree {
+  border-radius: var(--radius-lg);
+  background: var(--bg-glass);
+  border: 1px solid var(--glass-border);
+  overflow: hidden;
+  margin-bottom: var(--space-lg);
+}
+
+.folder-tree-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--alpha-8);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.folder-tree-toggle:hover {
+  background: var(--alpha-5, rgba(255, 255, 255, 0.04));
+  color: var(--text-primary);
+}
+
+.receive-folder-tree.collapsed .folder-tree-toggle {
+  border-bottom: none;
+}
+
+.folder-tree-chevron {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.receive-folder-tree.collapsed .folder-tree-chevron {
+  transform: rotate(-90deg);
+}
+
+.folder-tree-list {
+  max-height: 176px;
+  overflow-y: auto;
+}
+
+.folder-tree-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--alpha-8);
+  font-size: var(--font-size-xs);
+  transition: background var(--transition-fast);
+}
+
+.folder-tree-item:last-child {
+  border-bottom: none;
+}
+
+.folder-tree-item:hover {
+  background: var(--alpha-5, rgba(255, 255, 255, 0.04));
+}
+
+.folder-tree-item-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.folder-tree-icon {
+  width: 15px;
+  height: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.folder-tree-icon.image {
+  color: var(--accent-primary);
+}
+
+.folder-tree-icon.video,
+.folder-tree-icon.audio {
+  color: var(--accent-secondary);
+}
+
+.folder-tree-icon.code {
+  color: var(--status-success);
+}
+
+.folder-tree-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.folder-tree-path {
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.folder-tree-size {
+  color: var(--text-muted);
+  font-size: 11px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.folder-tree-more {
+  padding: 8px 14px;
+  font-size: 11px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--alpha-8);
+  background: var(--alpha-5, rgba(255, 255, 255, 0.03));
 }
 
 .file-details {
@@ -2405,13 +2549,17 @@ body::after {
   }
 
   /* 移动端 peer 操作按钮 - 更大触摸区域 */
+  .peer-card-actions {
+    top: var(--space-sm);
+    right: var(--space-sm);
+    gap: 6px;
+  }
+
   .peer-action-btn {
     opacity: 1;
     transform: scale(1);
-    width: 36px;
-    height: 36px;
-    top: var(--space-sm);
-    right: var(--space-sm);
+    width: 34px;
+    height: 34px;
     background: rgba(96, 165, 250, 0.15);
     border-color: rgba(96, 165, 250, 0.3);
   }

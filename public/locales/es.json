@@ -123,7 +123,7 @@
     "transferCancelled": "Transferencia cancelada",
     "senderCancelled": "{{name}} canceló el envío",
     "transferComplete": "Transferencia completada",
-    "releaseToDrop": "Soltar para enviar archivo",
+    "releaseToDrop": "Suelta para enviar archivos o carpetas",
     "fileCount": {
       "one": "{{count}} archivo",
       "other": "{{count}} archivos"
@@ -138,14 +138,20 @@
     "safetyCodeUnavailable": "La clave del par aún no está lista",
     "keyChanged": "La clave del dispositivo cambió",
     "keyChangedTitle": "La clave pública no coincide con el registro de confianza. Verifica de nuevo",
-    "keyChangedToast": "La clave de {{name}} cambió. Confianza anterior revocada"
+    "keyChangedToast": "La clave de {{name}} cambió. Confianza anterior revocada",
+    "sendFolder": "Enviar carpeta",
+    "emptyFolder": "La carpeta seleccionada está vacía"
   },
   "fileRequest": {
     "title": "Archivo recibido",
     "from": "De:",
     "securityNotice": "Archivo cifrado en tránsito, seguro y confiable",
     "alwaysAccept": "Siempre aceptar archivos de este dispositivo",
-    "trustHint": "Una vez confiado, los archivos de este dispositivo serán aceptados automáticamente"
+    "trustHint": "Una vez confiado, los archivos de este dispositivo serán aceptados automáticamente",
+    "folderTitle": "Carpeta recibida",
+    "folderContents": "Contenido de la carpeta",
+    "moreFiles": "+ {{count}} archivos más",
+    "moreFilesInSubfolders": "+ {{count}} archivos más en {{subfolders}} subcarpetas"
   },
   "deviceName": {
     "editTitle": "Editar nombre del dispositivo",
@@ -262,7 +268,8 @@
     "shareFailed": "Compartir fallido",
     "invalidRoomCode": "Por favor ingrese el código de sala completo de 6 dígitos",
     "notificationPermissionDenied": "Permiso de notificación del navegador denegado",
-    "filesSent": "Se enviaron {{count}} archivos"
+    "filesSent": "Se enviaron {{count}} archivos",
+    "folderSent": "Carpeta enviada: {{name}} ({{count}} archivos)"
   },
   "settings": {
     "title": "Configuración",
@@ -320,7 +327,8 @@
     "document": "Documento",
     "archive": "Archivo comprimido",
     "code": "Código",
-    "file": "Archivo"
+    "file": "Archivo",
+    "folder": "Carpeta"
   },
   "deviceTypes": {
     "desktop": "Escritorio",

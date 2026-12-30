@@ -123,7 +123,7 @@
     "transferCancelled": "Transfert annulé",
     "senderCancelled": "{{name}} a annulé l’envoi",
     "transferComplete": "Transfert terminé",
-    "releaseToDrop": "Relâcher pour envoyer le fichier",
+    "releaseToDrop": "Relâcher pour envoyer des fichiers ou dossiers",
     "fileCount": {
       "one": "{{count}} fichier",
       "other": "{{count}} fichiers"
@@ -138,14 +138,20 @@
     "safetyCodeUnavailable": "Clé du pair pas encore prête",
     "keyChanged": "Clé de l'appareil modifiée",
     "keyChangedTitle": "La clé publique ne correspond pas à l'enregistrement de confiance. Vérifiez à nouveau",
-    "keyChangedToast": "La clé de {{name}} a changé. Confiance précédente révoquée"
+    "keyChangedToast": "La clé de {{name}} a changé. Confiance précédente révoquée",
+    "sendFolder": "Envoyer un dossier",
+    "emptyFolder": "Le dossier sélectionné est vide"
   },
   "fileRequest": {
     "title": "Fichier reçu",
     "from": "De :",
     "securityNotice": "Fichier chiffré en transit, sûr et fiable",
     "alwaysAccept": "Toujours accepter les fichiers de cet appareil",
-    "trustHint": "Une fois approuvé, les fichiers de cet appareil seront automatiquement acceptés"
+    "trustHint": "Une fois approuvé, les fichiers de cet appareil seront automatiquement acceptés",
+    "folderTitle": "Dossier reçu",
+    "folderContents": "Contenu du dossier",
+    "moreFiles": "+ {{count}} autres fichiers",
+    "moreFilesInSubfolders": "+ {{count}} autres fichiers dans {{subfolders}} sous-dossiers"
   },
   "deviceName": {
     "editTitle": "Modifier le nom de l'appareil",
@@ -262,7 +268,8 @@
     "shareFailed": "Échec du partage",
     "invalidRoomCode": "Veuillez entrer le code de salle complet à 6 chiffres",
     "notificationPermissionDenied": "Permission de notification du navigateur refusée",
-    "filesSent": "{{count}} fichiers envoyés"
+    "filesSent": "{{count}} fichiers envoyés",
+    "folderSent": "Dossier envoyé : {{name}} ({{count}} fichiers)"
   },
   "settings": {
     "title": "Paramètres",
@@ -320,7 +327,8 @@
     "document": "Document",
     "archive": "Archive",
     "code": "Code",
-    "file": "Fichier"
+    "file": "Fichier",
+    "folder": "Dossier"
   },
   "deviceTypes": {
     "desktop": "Bureau",

@@ -15,6 +15,7 @@ import { chunkStore } from './chunkStore.js';
 import { debugLog } from './logger.js';
 import { WEBRTC, P2P_RETRY, RELAY, ERROR_CODES, MAX_FILE_SIZE } from './config.js';
 import { i18n } from './i18n.js';
+import { getFileRelativePath, extractRootFolder } from './folder.js';
 
 // Destructure config for convenience
 const {
@@ -1136,18 +1137,27 @@ export class WebRTCManager {
 
     const isRelayMode = this.relayMode.get(peerId);
 
-    const metas = files.map(file => ({
-      fileId: crypto.randomUUID(),
-      name: file.name,
-      size: file.size,
-      mimeType: file.type || 'application/octet-stream',
-      totalChunks: Math.ceil(file.size / CHUNK_SIZE),
-      transferMode: isRelayMode ? 'relay' : 'p2p'
-    }));
+    const metas = files.map(file => {
+      const relativePath = getFileRelativePath(file);
+      const meta = {
+        fileId: crypto.randomUUID(),
+        name: file.name,
+        size: file.size,
+        mimeType: file.type || 'application/octet-stream',
+        totalChunks: Math.ceil(file.size / CHUNK_SIZE),
+        transferMode: isRelayMode ? 'relay' : 'p2p'
+      };
+      if (relativePath) {
+        meta.relativePath = relativePath;
+      }
+      return meta;
+    });
+
+    const rootFolder = extractRootFolder(metas);
 
     // Step 1: Send one batch request and wait for a single confirmation
-    debugLog(`[WebRTC] Requesting batch transfer permission (${files.length} files) from ${peerId}`);
-    const accepted = await this._requestFileTransferBatch(peerId, metas);
+    debugLog(`[WebRTC] Requesting batch transfer permission (${files.length} files${rootFolder ? `, folder: ${rootFolder}` : ''}) from ${peerId}`);
+    const accepted = await this._requestFileTransferBatch(peerId, metas, rootFolder);
 
     if (!accepted) {
       throw new Error(ERROR_CODES.FILE_DECLINED);
@@ -1185,7 +1195,7 @@ export class WebRTCManager {
    * 接收方单次确认，响应 fileId 使用 batchId
    * @returns {Promise<boolean>} - true if accepted, false if declined
    */
-  _requestFileTransferBatch(peerId, metas) {
+  _requestFileTransferBatch(peerId, metas, rootFolder = null) {
     return new Promise((resolve, reject) => {
       const batchId = crypto.randomUUID();
 
@@ -1210,14 +1220,19 @@ export class WebRTCManager {
         }
       });
 
+      const payload = {
+        batchId,
+        files: metas
+      };
+      if (rootFolder) {
+        payload.rootFolder = rootFolder;
+      }
+
       // Batch request always goes through signaling
       this.signaling.send({
         type: 'file-request',
         to: peerId,
-        data: {
-          batchId,
-          files: metas
-        }
+        data: payload
       });
     });
   }
@@ -1767,8 +1782,8 @@ export class WebRTCManager {
       mimeType: meta.mimeType || 'application/octet-stream',
       totalChunks: meta.totalChunks
     });
-    // 防无界增长：只保留最近 500 个授权
-    while (this.authorizedIncoming.size > 500) {
+    // 防无界增长：只保留最近 5000 个授权（支持大文件夹批量传输）
+    while (this.authorizedIncoming.size > 5000) {
       this.authorizedIncoming.delete(this.authorizedIncoming.keys().next().value);
     }
   }
@@ -1903,7 +1918,7 @@ export class WebRTCManager {
     });
 
     this.authorizedIncoming.delete(transfer.fileId);
-    if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob);
+    if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob, transfer.fileId);
     this.incomingTransfers.delete(peerId);
     this.activeTransfers.delete(transfer.fileId);
   }
@@ -2049,7 +2064,7 @@ export class WebRTCManager {
             return;
           }
 
-          if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob);
+          if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob, transfer.fileId);
           this.incomingTransfers.delete(peerId);
           this.activeTransfers.delete(transfer.fileId);
         }

@@ -123,7 +123,7 @@
     "transferCancelled": "Übertragung abgebrochen",
     "senderCancelled": "{{name}} hat die Übertragung abgebrochen",
     "transferComplete": "Übertragung abgeschlossen",
-    "releaseToDrop": "Loslassen zum Senden der Datei",
+    "releaseToDrop": "Loslassen, um Dateien oder Ordner zu senden",
     "fileCount": {
       "one": "{{count}} Datei",
       "other": "{{count}} Dateien"
@@ -138,14 +138,20 @@
     "safetyCodeUnavailable": "Schlüssel des Peers noch nicht bereit",
     "keyChanged": "Geräteschlüssel geändert",
     "keyChangedTitle": "Der öffentliche Schlüssel stimmt nicht mit dem Vertrauensdatensatz überein. Bitte erneut prüfen",
-    "keyChangedToast": "Der Schlüssel von {{name}} hat sich geändert. Früheres Vertrauen widerrufen"
+    "keyChangedToast": "Der Schlüssel von {{name}} hat sich geändert. Früheres Vertrauen widerrufen",
+    "sendFolder": "Ordner senden",
+    "emptyFolder": "Der ausgewählte Ordner ist leer"
   },
   "fileRequest": {
     "title": "Datei empfangen",
     "from": "Von:",
     "securityNotice": "Datei während der Übertragung verschlüsselt, sicher und zuverlässig",
     "alwaysAccept": "Dateien von diesem Gerät immer akzeptieren",
-    "trustHint": "Nach dem Vertrauen werden Dateien von diesem Gerät automatisch akzeptiert"
+    "trustHint": "Nach dem Vertrauen werden Dateien von diesem Gerät automatisch akzeptiert",
+    "folderTitle": "Ordner empfangen",
+    "folderContents": "Ordnerinhalt",
+    "moreFiles": "+ {{count}} weitere Dateien",
+    "moreFilesInSubfolders": "+ {{count}} weitere Dateien in {{subfolders}} Unterordnern"
   },
   "deviceName": {
     "editTitle": "Gerätename bearbeiten",
@@ -262,7 +268,8 @@
     "shareFailed": "Teilen fehlgeschlagen",
     "invalidRoomCode": "Bitte geben Sie den vollständigen 6-stelligen Raumcode ein",
     "notificationPermissionDenied": "Browser-Benachrichtigungsberechtigung verweigert",
-    "filesSent": "{{count}} Dateien gesendet"
+    "filesSent": "{{count}} Dateien gesendet",
+    "folderSent": "Ordner gesendet: {{name}} ({{count}} Dateien)"
   },
   "settings": {
     "title": "Einstellungen",
@@ -320,7 +327,8 @@
     "document": "Dokument",
     "archive": "Archiv",
     "code": "Code",
-    "file": "Datei"
+    "file": "Datei",
+    "folder": "Ordner"
   },
   "deviceTypes": {
     "desktop": "Desktop",
