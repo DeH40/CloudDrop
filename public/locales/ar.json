@@ -358,5 +358,16 @@
     "warning": "أكد التطابق ثم ثبّت المفتاح العام. إذا تغير المفتاح سيظهر تحذير أحمر وستُلغى الثقة.",
     "confirmTrust": "تأكيد والثقة",
     "trustedPinned": "تم تثبيت المفتاح العام لـ {{name}}"
+  },
+  "aria": {
+    "switchLanguage": "تغيير اللغة",
+    "showPassword": "إظهار كلمة المرور",
+    "hidePassword": "إخفاء كلمة المرور",
+    "sendMessage": "إرسال رسالة",
+    "sendMessageToPeer": "إرسال رسالة إلى {{name}}",
+    "untrustDevice": "إلغاء الوثوق بـ {{name}}",
+    "verifyQrCode": "رمز QR للتحقق من الجهاز",
+    "shareRoomQrCode": "رمز QR للانضمام إلى الغرفة {{room}}",
+    "shareRoomQrCodeGeneric": "رمز QR لمشاركة الغرفة"
   }
 }

@@ -352,5 +352,16 @@
     "warning": "确认一致后点击下方按钮固定该设备公钥。若以后密钥发生变化，将显示红色警告并自动取消信任。",
     "confirmTrust": "确认一致并信任",
     "trustedPinned": "已固定 {{name}} 的公钥，密钥不变无需重复验证"
+  },
+  "aria": {
+    "switchLanguage": "切换语言",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "sendMessage": "发送消息",
+    "sendMessageToPeer": "向 {{name}} 发送消息",
+    "untrustDevice": "取消信任 {{name}}",
+    "verifyQrCode": "设备验证二维码",
+    "shareRoomQrCode": "加入房间 {{room}} 的二维码",
+    "shareRoomQrCodeGeneric": "分享房间二维码"
   }
 }

@@ -354,5 +354,16 @@
     "warning": "Confirmez la correspondance puis épinglez la clé publique. En cas de changement, un avertissement rouge s'affichera.",
     "confirmTrust": "Confirmer et faire confiance",
     "trustedPinned": "Clé publique de {{name}} épinglée"
+  },
+  "aria": {
+    "switchLanguage": "Changer de langue",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "sendMessage": "Envoyer un message",
+    "sendMessageToPeer": "Envoyer un message à {{name}}",
+    "untrustDevice": "Ne plus faire confiance à {{name}}",
+    "verifyQrCode": "Code QR de vérification de l'appareil",
+    "shareRoomQrCode": "Code QR pour rejoindre la salle {{room}}",
+    "shareRoomQrCodeGeneric": "Code QR de partage de la salle"
   }
 }

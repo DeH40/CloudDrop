@@ -352,5 +352,16 @@
     "warning": "確認一致後固定該裝置公鑰。若密鑰變更，將顯示紅色警告並自動取消信任。",
     "confirmTrust": "確認一致並信任",
     "trustedPinned": "已固定 {{name}} 的公鑰"
+  },
+  "aria": {
+    "switchLanguage": "切換語言",
+    "showPassword": "顯示密碼",
+    "hidePassword": "隱藏密碼",
+    "sendMessage": "傳送訊息",
+    "sendMessageToPeer": "向 {{name}} 傳送訊息",
+    "untrustDevice": "取消信任 {{name}}",
+    "verifyQrCode": "裝置驗證二維碼",
+    "shareRoomQrCode": "加入房間 {{room}} 的二維碼",
+    "shareRoomQrCodeGeneric": "分享房間二維碼"
   }
 }

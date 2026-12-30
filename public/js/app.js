@@ -762,6 +762,9 @@ class CloudDrop {
         languageFlagEl.innerHTML = flagSvgContent[currentLocale];
       }
 
+      // Ensure localized button accessible name
+      languageBtn.setAttribute('aria-label', i18n.t('aria.switchLanguage'));
+
       // Update active state in menu
       languageMenu.querySelectorAll('.language-menu-item').forEach(item => {
         const lang = item.getAttribute('data-lang');
@@ -775,13 +778,15 @@ class CloudDrop {
     // Toggle menu on button click (for mobile touch devices)
     languageBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      languageMenu.classList.toggle('show');
+      const isExpanded = languageMenu.classList.toggle('show');
+      languageBtn.setAttribute('aria-expanded', String(isExpanded));
     });
 
     // Close menu when clicking outside
     document.addEventListener('click', (e) => {
       if (!languageBtn.contains(e.target) && !languageMenu.contains(e.target)) {
         languageMenu.classList.remove('show');
+        languageBtn.setAttribute('aria-expanded', 'false');
       }
     });
 
@@ -795,6 +800,7 @@ class CloudDrop {
         }
         // Close menu after selection
         languageMenu.classList.remove('show');
+        languageBtn.setAttribute('aria-expanded', 'false');
       });
     });
 
@@ -803,8 +809,14 @@ class CloudDrop {
       updateLanguageDisplay();
       // 重新应用当前连接状态，确保状态文本使用新语言
       ui.updateConnectionStatus(ui.getCurrentConnectionStatus());
-      // 更新房间安全徽章的 title
+      // 更新房间安全徽章的 title 和 aria-label
       this.updateRoomSecurityBadge();
+      // 更新房间二维码的 aria-label（包含房间号）
+      if (this.roomCode) {
+        const roomQrLabel = i18n.t('aria.shareRoomQrCode', { room: this.roomCode });
+        document.getElementById('shareQRCode')?.setAttribute('aria-label', roomQrLabel);
+        document.getElementById('mobileShareQRCode')?.setAttribute('aria-label', roomQrLabel);
+      }
       // 更新传输模式指示器（如果可见）
       const transferModal = document.getElementById('transferModal');
       if (transferModal && transferModal.classList.contains('active')) {
@@ -1942,10 +1954,16 @@ class CloudDrop {
     if (lockIcon) {
       if (this.isSecureRoom) {
         lockIcon.classList.add('locked');
-        lockIcon.title = i18n.t('room.secureRoomActive');
+        const label = i18n.t('room.secureRoomActive');
+        lockIcon.title = label;
+        lockIcon.setAttribute('data-i18n-aria-label', 'room.secureRoomActive');
+        lockIcon.setAttribute('aria-label', label);
       } else {
         lockIcon.classList.remove('locked');
-        lockIcon.title = i18n.t('room.clickToCreateSecure');
+        const label = i18n.t('room.clickToCreateSecure');
+        lockIcon.title = label;
+        lockIcon.setAttribute('data-i18n-aria-label', 'room.clickToCreateSecure');
+        lockIcon.setAttribute('aria-label', label);
       }
     }
   }
@@ -2180,10 +2198,15 @@ class CloudDrop {
     });
 
     // Password toggle for join room modal
-    document.getElementById('joinPasswordToggle')?.addEventListener('click', () => {
+    document.getElementById('joinPasswordToggle')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget;
       const passwordInput = document.getElementById('joinRoomPassword');
       const isPassword = passwordInput.type === 'password';
       passwordInput.type = isPassword ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', String(isPassword));
+      const labelKey = isPassword ? 'aria.hidePassword' : 'aria.showPassword';
+      btn.setAttribute('data-i18n-aria-label', labelKey);
+      btn.setAttribute('aria-label', i18n.t(labelKey));
     });
 
     // Room lock icon click - create secure room or show info
@@ -2237,10 +2260,15 @@ class CloudDrop {
     });
 
     // Password toggle for create secure room modal
-    document.getElementById('createPasswordToggle')?.addEventListener('click', () => {
+    document.getElementById('createPasswordToggle')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget;
       const passwordInput = document.getElementById('secureRoomPassword');
       const isPassword = passwordInput.type === 'password';
       passwordInput.type = isPassword ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', String(isPassword));
+      const labelKey = isPassword ? 'aria.hidePassword' : 'aria.showPassword';
+      btn.setAttribute('data-i18n-aria-label', labelKey);
+      btn.setAttribute('aria-label', i18n.t(labelKey));
     });
 
     // Password strength indicator
@@ -2510,7 +2538,10 @@ class CloudDrop {
       if (canvas && this.roomCode) {
         const url = new URL(location.href);
         url.searchParams.set('room', this.roomCode);
-        ui.generateQRCode(canvas, url.toString(), { size: 160 });
+        ui.generateQRCode(canvas, url.toString(), {
+          size: 160,
+          ariaLabel: i18n.t('aria.shareRoomQrCode', { room: this.roomCode })
+        });
       }
 
       popover.classList.add('active');
@@ -2905,7 +2936,10 @@ class CloudDrop {
     if (canvas && this.roomCode) {
       const url = new URL(location.href);
       url.searchParams.set('room', this.roomCode);
-      ui.generateQRCode(canvas, url.toString(), { size: 160 });
+      ui.generateQRCode(canvas, url.toString(), {
+        size: 160,
+        ariaLabel: i18n.t('aria.shareRoomQrCode', { room: this.roomCode })
+      });
     }
 
     ui.showModal('mobileShareModal');

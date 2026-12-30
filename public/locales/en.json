@@ -354,5 +354,16 @@
     "warning": "Confirm they match, then pin this device's public key. If the key changes later, a red warning will be shown and trust will be revoked.",
     "confirmTrust": "Confirm & Trust",
     "trustedPinned": "Pinned {{name}}'s public key - no need to re-verify unless the key changes"
+  },
+  "aria": {
+    "switchLanguage": "Switch language",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "sendMessage": "Send message",
+    "sendMessageToPeer": "Send message to {{name}}",
+    "untrustDevice": "Untrust {{name}}",
+    "verifyQrCode": "Device verification QR code",
+    "shareRoomQrCode": "QR code to join room {{room}}",
+    "shareRoomQrCodeGeneric": "Room sharing QR code"
   }
 }

@@ -352,5 +352,16 @@
     "warning": "一致を確認してこの端末の公開鍵を固定します。鍵が変わると赤い警告が表示され、信頼は取り消されます。",
     "confirmTrust": "一致を確認して信頼",
     "trustedPinned": "{{name}} の公開鍵を固定しました"
+  },
+  "aria": {
+    "switchLanguage": "言語を切り替え",
+    "showPassword": "パスワードを表示",
+    "hidePassword": "パスワードを非表示",
+    "sendMessage": "メッセージを送信",
+    "sendMessageToPeer": "{{name}} にメッセージを送信",
+    "untrustDevice": "{{name}} の信頼を解除",
+    "verifyQrCode": "デバイス確認用QRコード",
+    "shareRoomQrCode": "ルーム {{room}} に参加するQRコード",
+    "shareRoomQrCodeGeneric": "ルーム共有用QRコード"
   }
 }

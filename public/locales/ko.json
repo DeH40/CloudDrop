@@ -352,5 +352,16 @@
     "warning": "일치를 확인한 후 이 기기의 공개 키를 고정합니다. 키가 변경되면 빨간 경고가 표시되고 신뢰가 취소됩니다.",
     "confirmTrust": "확인 및 신뢰",
     "trustedPinned": "{{name}}의 공개 키를 고정했습니다"
+  },
+  "aria": {
+    "switchLanguage": "언어 전환",
+    "showPassword": "비밀번호 표시",
+    "hidePassword": "비밀번호 숨기기",
+    "sendMessage": "메시지 보내기",
+    "sendMessageToPeer": "{{name}}에게 메시지 보내기",
+    "untrustDevice": "{{name}} 신뢰 해제",
+    "verifyQrCode": "기기 인증 QR 코드",
+    "shareRoomQrCode": "방 {{room}}에 참여하는 QR 코드",
+    "shareRoomQrCodeGeneric": "방 공유 QR 코드"
   }
 }
