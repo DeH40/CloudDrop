@@ -248,6 +248,12 @@ export class I18n {
       element.innerHTML = this.t(key);
     });
 
+    // Translate aria-label attributes
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(element => {
+      const key = element.getAttribute('data-i18n-aria-label');
+      element.setAttribute('aria-label', this.t(key));
+    });
+
     // Update HTML lang attribute
     document.documentElement.lang = this.getLanguageTag(this.locale);
 

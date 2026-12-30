@@ -1982,8 +1982,7 @@ class CloudDrop {
    * Hide fullscreen image modal
    */
   hideImageFullscreen() {
-    const modal = document.getElementById('imageFullscreenModal');
-    modal.classList.remove('active');
+    ui.hideModal('imageFullscreenModal');
   }
 
 
@@ -2082,8 +2081,7 @@ class CloudDrop {
     // Edit device name
     document.getElementById('editDeviceName')?.addEventListener('click', () => {
       document.getElementById('nameInput').value = this.deviceName;
-      ui.showModal('editNameModal');
-      document.getElementById('nameInput').focus();
+      ui.showModal('editNameModal', { initialFocus: '#nameInput' });
     });
 
     document.getElementById('editNameConfirm')?.addEventListener('click', () => {
@@ -2119,7 +2117,7 @@ class CloudDrop {
     // Join room button
     document.getElementById('joinRoomBtn')?.addEventListener('click', () => {
       document.getElementById('roomInput').value = '';
-      ui.showModal('joinRoomModal');
+      ui.showModal('joinRoomModal', { initialFocus: '#roomInput' });
     });
 
     // Join room modal
@@ -2198,8 +2196,7 @@ class CloudDrop {
       document.getElementById('secureRoomCode').value = randomCode;
       document.getElementById('secureRoomPassword').value = '';
       ui.hidePasswordStrength(); // Reset password strength indicator
-      ui.showModal('createSecureRoomModal');
-      document.getElementById('secureRoomPassword').focus();
+      ui.showModal('createSecureRoomModal', { initialFocus: '#secureRoomPassword' });
     });
 
     // Create secure room modal
@@ -2596,7 +2593,7 @@ class CloudDrop {
 
     document.getElementById('navRoom')?.addEventListener('click', () => {
       this.triggerHaptic('light');
-      ui.showModal('joinRoomModal');
+      ui.showModal('joinRoomModal', { initialFocus: '#roomInput' });
     });
 
     document.getElementById('navSend')?.addEventListener('click', () => {
@@ -2639,7 +2636,7 @@ class CloudDrop {
     document.getElementById('settingsEditName')?.addEventListener('click', () => {
       ui.hideModal('mobileSettingsModal');
       document.getElementById('nameInput').value = this.deviceName;
-      ui.showModal('editNameModal');
+      ui.showModal('editNameModal', { initialFocus: '#nameInput' });
     });
 
     document.getElementById('settingsCopyRoom')?.addEventListener('click', () => {
@@ -2706,7 +2703,7 @@ class CloudDrop {
     document.getElementById('emptyJoinRoom')?.addEventListener('click', () => {
       this.triggerHaptic('light');
       document.getElementById('roomInput').value = '';
-      ui.showModal('joinRoomModal');
+      ui.showModal('joinRoomModal', { initialFocus: '#roomInput' });
     });
 
     // Quick join 6-digit input handling
@@ -2830,7 +2827,7 @@ class CloudDrop {
       // Room needs password, show modal with password input
       document.getElementById('roomInput').value = code;
       ui.showJoinRoomPasswordSection();
-      ui.showModal('joinRoomModal');
+      ui.showModal('joinRoomModal', { initialFocus: '#joinRoomPassword' });
       ui.showToast(i18n.t('room.passwordRequired'), 'warning');
     } else {
       // Regular room, join directly
