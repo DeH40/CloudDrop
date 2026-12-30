@@ -17,6 +17,11 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import ts from 'typescript';
 
+const cloudflareWorkersStub = `data:text/javascript;base64,${Buffer.from(
+  'export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }\n',
+  'utf8',
+).toString('base64')}`;
+
 function transpileTs(relativePath, replacements = []) {
   const fullPath = fileURLToPath(new URL(relativePath, import.meta.url));
   let source = readFileSync(fullPath, 'utf8');
@@ -28,7 +33,10 @@ function transpileTs(relativePath, replacements = []) {
       module: ts.ModuleKind.ESNext,
       target: ts.ScriptTarget.ES2022,
     },
-  }).outputText;
+  }).outputText.replace(
+    /(from\s+['"])cloudflare:workers(['"])/g,
+    `$1${cloudflareWorkersStub}$2`,
+  );
 }
 
 const roomCode = transpileTs('../src/room.ts');
