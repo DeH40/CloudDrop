@@ -10,6 +10,7 @@ import { i18n } from './i18n.js';
 import { debugLog } from './logger.js';
 import { ChatMixin } from './chat.js';
 import { SettingsMixin } from './settings.js';
+import { TransferGuard } from './transferGuard.js';
 
 // 服务端拒绝设密时回的错误码。收到即视为创建加密房间失败，
 // 直接结束等待，不必干等 set-password-result 超时
@@ -46,6 +47,8 @@ class CloudDrop {
     this.pendingFileRequest = null; // Current pending file request waiting for user decision
     this.currentTransfer = null; // Current active transfer { peerId, fileId, fileName, direction }
     this.pendingSend = null; // 本端已发出、正在等对方确认的发送 { peerId }
+    this.transferGuard = new TransferGuard();
+    this._inboundGuardActive = false;
     this.pendingImage = null; // Pending image to send { dataUrl, file }
 
     // Trusted devices - auto-accept files from these devices
@@ -1083,6 +1086,7 @@ class CloudDrop {
     if (this.webrtc) {
       this.webrtc.destroy();
     }
+    this._resetTransferGuard();
 
     this.webrtc = new WebRTCManager({
       send: (msg) => this.ws.readyState === WebSocket.OPEN && this.ws.send(JSON.stringify(msg))
@@ -1115,6 +1119,7 @@ class CloudDrop {
       // Show download modal instead of auto-download (better mobile support)
       this.showFileDownloadModal(name, blob);
       this.currentTransfer = null;
+      this._releaseInboundGuardIfDrained();
     };
 
     // Note: onFileRequest is now handled via signaling (file-request message)
@@ -1213,6 +1218,7 @@ class CloudDrop {
           name: peer?.name || i18n.t('deviceTypes.unknown')
         }), 'info');
         this.currentTransfer = null;
+        this._releaseInboundGuardIfDrained();
         return;
       }
 
@@ -1223,6 +1229,7 @@ class CloudDrop {
       }
 
       this.currentTransfer = null;
+      this._releaseInboundGuardIfDrained();
     };
 
     // Transfer failed callback (incomplete/corrupt data - never deliver silently)
@@ -1230,6 +1237,7 @@ class CloudDrop {
       ui.hideModal('transferModal');
       ui.showToast(i18n.t('transfer.transferIncomplete', { name: fileName }), 'error');
       this.currentTransfer = null;
+      this._releaseInboundGuardIfDrained();
     };
 
     // Peer ECDH key ready -> compute and show SAS safety code on the peer card
@@ -1521,6 +1529,7 @@ class CloudDrop {
       fileName: isBatch ? i18n.t('transfer.fileCount', { count: data.files.length }) : data.name,
       direction: 'receive'
     };
+    this._acquireInboundGuard();
 
     // Hide confirmation, show receiving progress
     ui.hideModal('receiveModal');
@@ -1622,6 +1631,39 @@ class CloudDrop {
     ui.showToast(i18n.t('transfer.transferCancelled'), 'info');
 
     this.currentTransfer = null;
+    this._releaseInboundGuardIfDrained();
+  }
+
+  _acquireInboundGuard() {
+    if (!this._inboundGuardActive) {
+      this._inboundGuardActive = true;
+      this.transferGuard.acquire();
+    }
+  }
+
+  _hasActiveInboundTransfers() {
+    if (!this.webrtc) return false;
+    for (const transfer of this.webrtc.activeTransfers.values()) {
+      if (transfer.direction === 'receive' && !transfer.cancelled) {
+        return true;
+      }
+    }
+    if (this.webrtc.authorizedIncoming && this.webrtc.authorizedIncoming.size > 0) {
+      return true;
+    }
+    return false;
+  }
+
+  _releaseInboundGuardIfDrained() {
+    if (this._inboundGuardActive && !this._hasActiveInboundTransfers()) {
+      this._inboundGuardActive = false;
+      this.transferGuard.release();
+    }
+  }
+
+  _resetTransferGuard() {
+    this._inboundGuardActive = false;
+    this.transferGuard.reset();
   }
 
   addPeer(peer) {
@@ -1694,6 +1736,9 @@ class CloudDrop {
     ui.removePeerFromGrid(peerId, document.getElementById('peersGrid'));
     this.peerMsgQueues.delete(peerId);
     this.webrtc.closeConnection(peerId);
+    if (this.currentTransfer?.peerId === peerId || this.pendingSend?.peerId === peerId) {
+      this._resetTransferGuard();
+    }
   }
 
   updateDeviceNameDisplay() {
@@ -1768,6 +1813,7 @@ class CloudDrop {
 
     // 多文件：一次确认框，确认后逐个传输
     this.showWaitingForConfirmation(peerName, i18n.t('transfer.fileCount', { count: files.length }), peerId);
+    this.transferGuard.acquire();
 
     try {
       await this.webrtc.sendFiles(peerId, files);
@@ -1778,6 +1824,7 @@ class CloudDrop {
     } finally {
       this.pendingSend = null;
       this.currentTransfer = null;
+      this.transferGuard.release();
     }
   }
 
@@ -1787,6 +1834,7 @@ class CloudDrop {
   async sendSingleFile(peerId, file, peerName) {
     // Show waiting for confirmation
     this.showWaitingForConfirmation(peerName, file.name, peerId);
+    this.transferGuard.acquire();
 
     try {
       // sendFile now handles the request/confirm flow internally
@@ -1801,6 +1849,7 @@ class CloudDrop {
     } finally {
       this.pendingSend = null;
       this.currentTransfer = null;
+      this.transferGuard.release();
     }
   }
 

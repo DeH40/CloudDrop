@@ -1356,6 +1356,9 @@ export class WebRTCManager {
     const transfer = this.activeTransfers.get(fileId);
     if (transfer) {
       transfer.cancelled = true;
+      if (transfer.direction === 'receive') {
+        this.activeTransfers.delete(fileId);
+      }
     }
 
     // Clean up incoming transfer state
@@ -1363,6 +1366,9 @@ export class WebRTCManager {
     if (incomingTransfer && incomingTransfer.fileId === fileId) {
       if (incomingTransfer.useIdb) chunkStore.deleteFile(fileId).catch(() => {});
       this.incomingTransfers.delete(peerId);
+    }
+    if (!transfer || transfer.direction === 'receive') {
+      this._clearAuthorizedIncomingForPeer(peerId);
     }
 
     // Notify the other peer
@@ -1395,6 +1401,9 @@ export class WebRTCManager {
     const transfer = this.activeTransfers.get(fileId);
     if (transfer) {
       transfer.cancelled = true;
+      if (transfer.direction === 'receive') {
+        this.activeTransfers.delete(fileId);
+      }
     }
 
     // Clean up incoming transfer state
@@ -1411,6 +1420,9 @@ export class WebRTCManager {
       this.incomingTransfers.delete(peerId);
     }
     this.authorizedIncoming.delete(fileId);
+    if (!transfer || transfer.direction === 'receive') {
+      this._clearAuthorizedIncomingForPeer(peerId);
+    }
 
     // Also check pending file requests (cancel during confirmation wait)
     const pendingRequest = this.pendingFileRequests.get(fileId);
@@ -1903,9 +1915,20 @@ export class WebRTCManager {
     });
 
     this.authorizedIncoming.delete(transfer.fileId);
-    if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob);
     this.incomingTransfers.delete(peerId);
     this.activeTransfers.delete(transfer.fileId);
+    if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob);
+  }
+
+  /**
+   * 清理指定 peer 剩余的已授权接收条目（用于接收取消或失败后避免批量残留）
+   */
+  _clearAuthorizedIncomingForPeer(peerId) {
+    for (const [id, entry] of this.authorizedIncoming.entries()) {
+      if (entry.peerId === peerId) {
+        this.authorizedIncoming.delete(id);
+      }
+    }
   }
 
   /**
@@ -1924,11 +1947,12 @@ export class WebRTCManager {
       data: { type: 'file-end-ack', fileId: transfer.fileId, ok: false }
     });
     this.authorizedIncoming.delete(transfer.fileId);
+    this._clearAuthorizedIncomingForPeer(peerId);
+    this.incomingTransfers.delete(peerId);
+    this.activeTransfers.delete(transfer.fileId);
     if (this.onTransferFailed) {
       this.onTransferFailed(peerId, transfer.fileId, transfer.name, 'incomplete');
     }
-    this.incomingTransfers.delete(peerId);
-    this.activeTransfers.delete(transfer.fileId);
   }
 
   /**
@@ -2041,17 +2065,18 @@ export class WebRTCManager {
 
           if (!blob) {
             console.error(`[WebRTC] P2P transfer incomplete: ${chunkCount}/${expectedChunks} chunks, ${transfer.received}/${transfer.size} bytes - discarding`);
+            this._clearAuthorizedIncomingForPeer(peerId);
+            this.incomingTransfers.delete(peerId);
+            this.activeTransfers.delete(transfer.fileId);
             if (this.onTransferFailed) {
               this.onTransferFailed(peerId, transfer.fileId, transfer.name, 'incomplete');
             }
-            this.incomingTransfers.delete(peerId);
-            this.activeTransfers.delete(transfer.fileId);
             return;
           }
 
-          if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob);
           this.incomingTransfers.delete(peerId);
           this.activeTransfers.delete(transfer.fileId);
+          if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob);
         }
       } else if (msg.type === 'file-cancel') {
         // Handle cancel message from data channel
