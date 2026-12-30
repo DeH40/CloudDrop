@@ -28,7 +28,17 @@ This guide summarizes the project, commands, coding standards, and architectural
     ```
     *Runs `wrangler dev`. This starts a local server (usually port 8787) emulating the Cloudflare Workers environment.*
 
-*   **Deploy to Cloudflare**
+*   **Validate Worker Bundle (Dry Run)**
+    ```bash
+    npm run build:check
+    ```
+    *Runs `wrangler deploy --dry-run` to validate `wrangler.toml` bindings, migrations, and production Worker bundling locally without Cloudflare credentials. Executed automatically in CI on every push and pull request.*
+
+*   **Deploy to Cloudflare (Automated via GitHub Actions)**
+    - Production deployments are automated via `.github/workflows/deploy.yml` under the `production` GitHub Environment (requiring `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` environment secrets).
+    - Trigger a release by pushing a `v*` tag (e.g., `git tag v1.0.1 && git push origin v1.0.1`) or manually via `workflow_dispatch` in GitHub Actions.
+
+*   **Deploy to Cloudflare (Manual Local)**
     ```bash
     npm run deploy
     ```
