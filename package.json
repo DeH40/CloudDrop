@@ -5,6 +5,7 @@
   "main": "src/index.ts",
   "scripts": {
     "dev": "wrangler dev",
+    "build:check": "wrangler deploy --dry-run",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
     "check:syntax": "for f in public/js/*.js; do [ -f \"$f\" ] || continue; node --input-type=module --check < \"$f\" || { echo \"Syntax check failed: $f\" >&2; exit 1; }; done",

@@ -71,7 +71,7 @@ export const ChatMixin = {
     }
   },
 
-  async compressImage(file, _maxWidth = 1200, _quality = 0.8) {
+  async compressImage(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
