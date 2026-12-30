@@ -419,10 +419,15 @@ export function createPeerCard(peer) {
   safetyCodeEl.dataset.role = 'safety-code';
 
   const actionBtn = document.createElement('button');
+  actionBtn.type = 'button';
   actionBtn.className = 'peer-action-btn';
   actionBtn.dataset.peerId = peer.id ?? '';
   actionBtn.dataset.action = 'message';
   actionBtn.title = i18n.t('chat.placeholder');
+  actionBtn.setAttribute?.('aria-label', i18n.t('chat.placeholder'));
+  actionBtn.setAttribute?.('aria-controls', 'chatPanel');
+  actionBtn.setAttribute?.('aria-haspopup', 'dialog');
+  actionBtn.setAttribute?.('aria-expanded', 'false');
   actionBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>';
 
   card.appendChild(avatar);
@@ -793,8 +798,457 @@ export function setupModalCloseHandlers() {
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     const top = getTopModal();
-    if (top && dismissModal(top)) e.preventDefault();
+    if (top) {
+      e._clouddropOverlayHandled = true;
+      if (dismissModal(top)) e.preventDefault();
+    }
   });
+}
+
+// ============================================
+// Shared Disclosure Controller
+// 统一管理非模态弹层（Popover / Menu / QuickActions / ChatPanel）的：
+//   - aria-expanded / aria-controls 同步
+//   - Esc / 点击外部关闭（按栈顺序，且让位于模态弹窗和悬浮提示）
+//   - 打开时焦点进入与关闭时焦点恢复
+// ============================================
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])'
+].join(', ');
+
+/**
+ * id -> disclosure config + runtime state
+ * @type {Map<string, Object>}
+ */
+const disclosureRegistry = new Map();
+
+/** 当前打开的 disclosure id 栈（后进先出） */
+const disclosureStack = [];
+
+/** 记录已绑定全局监听器的 document，避免重复绑定并兼容测试替换 document */
+let disclosureListenersDoc = null;
+
+function resolveElement(ref) {
+  if (!ref) return null;
+  if (typeof ref === 'string') return document.getElementById(ref);
+  return ref;
+}
+
+function isElementFocusable(el) {
+  if (!el || typeof el.focus !== 'function') return false;
+  if (el.disabled || el.hidden) return false;
+  if (typeof getComputedStyle === 'function') {
+    const style = getComputedStyle(el);
+    if (style && (style.display === 'none' || style.visibility === 'hidden')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function findFirstFocusable(container) {
+  if (!container || typeof container.querySelectorAll !== 'function') return null;
+  const candidates = container.querySelectorAll(FOCUSABLE_SELECTOR);
+  for (const el of candidates) {
+    if (isElementFocusable(el)) return el;
+  }
+  return null;
+}
+
+function focusElementSafely(el) {
+  if (!el || typeof el.focus !== 'function') return;
+  if (el.isConnected === false) return;
+  el.focus();
+  if (typeof requestAnimationFrame === 'function' && document.activeElement !== el) {
+    requestAnimationFrame(() => {
+      if (el.isConnected !== false && document.activeElement !== el) {
+        el.focus();
+      }
+    });
+  }
+}
+
+function syncTriggerAria(trigger, id, expanded) {
+  if (!trigger || typeof trigger.setAttribute !== 'function') return;
+  trigger.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  if (id && (!trigger.getAttribute || !trigger.getAttribute('aria-controls'))) {
+    trigger.setAttribute('aria-controls', id);
+  }
+}
+
+function ensureDisclosureListeners() {
+  if (typeof document === 'undefined' || disclosureListenersDoc === document) return;
+  disclosureListenersDoc = document;
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    // 模态弹窗优先级最高，由 setupModalCloseHandlers 负责
+    if (e.defaultPrevented || e._clouddropOverlayHandled || getTopModal()) return;
+    // 其次关闭当前可见的可访问 tooltip
+    if (dismissActiveTooltip()) {
+      e._clouddropOverlayHandled = true;
+      e.preventDefault();
+      return;
+    }
+    const top = getTopDisclosure();
+    if (top) {
+      e._clouddropOverlayHandled = true;
+      closeDisclosure(top, { restoreFocus: true });
+      e.preventDefault();
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (getTopModal()) return;
+    if (disclosureStack.length === 0) return;
+
+    const target = e.target;
+    // 从栈顶向下快照检查，避免遍历过程中修改栈
+    const openIds = [...disclosureStack].reverse();
+    for (const id of openIds) {
+      const entry = disclosureRegistry.get(id);
+      if (!entry || entry.outsideClick === false) continue;
+
+      const panel = document.getElementById(id);
+      const trigger = entry.activeTrigger || resolveElement(entry.trigger);
+      const insidePanel = panel && typeof panel.contains === 'function' && panel.contains(target);
+      const insideTrigger = trigger && typeof trigger.contains === 'function' && trigger.contains(target);
+
+      if (!insidePanel && !insideTrigger) {
+        closeDisclosure(id, { restoreFocus: false });
+      }
+    }
+  });
+}
+
+/**
+ * 注册一个非模态 disclosure 弹层
+ * @param {string} id - 弹层元素 id
+ * @param {Object} [config]
+ * @param {HTMLElement|string|null} [config.trigger] - 默认触发器元素或 id
+ * @param {string} [config.activeClass='active'] - 展开态类名
+ * @param {string|HTMLElement|Function|null} [config.initialFocus] - 打开时聚焦目标
+ * @param {boolean} [config.outsideClick=true] - 是否支持点击外部关闭
+ * @param {Function} [config.onOpen] - 打开时回调
+ * @param {Function} [config.onClose] - 关闭时回调
+ */
+export function registerDisclosure(id, config = {}) {
+  ensureDisclosureListeners();
+  const entry = {
+    id,
+    trigger: config.trigger || null,
+    activeClass: config.activeClass || 'active',
+    initialFocus: config.initialFocus || null,
+    outsideClick: config.outsideClick !== false,
+    onOpen: config.onOpen || null,
+    onClose: config.onClose || null,
+    activeTrigger: null
+  };
+  disclosureRegistry.set(id, entry);
+
+  const defaultTrigger = resolveElement(entry.trigger);
+  if (defaultTrigger) {
+    syncTriggerAria(defaultTrigger, id, isDisclosureOpen(id));
+  }
+}
+
+export function unregisterDisclosure(id) {
+  const idx = disclosureStack.indexOf(id);
+  if (idx !== -1) disclosureStack.splice(idx, 1);
+  disclosureRegistry.delete(id);
+}
+
+export function isDisclosureOpen(id) {
+  const entry = disclosureRegistry.get(id);
+  const panel = document.getElementById(id);
+  if (!panel) return false;
+  const activeClass = entry?.activeClass || 'active';
+  return panel.classList.contains(activeClass);
+}
+
+export function getTopDisclosure() {
+  return disclosureStack[disclosureStack.length - 1] || null;
+}
+
+export function openDisclosure(id, options = {}) {
+  ensureDisclosureListeners();
+  const panel = document.getElementById(id);
+  if (!panel) return false;
+
+  let entry = disclosureRegistry.get(id);
+  if (!entry) {
+    registerDisclosure(id, options);
+    entry = disclosureRegistry.get(id);
+  }
+
+  const nextTrigger = resolveElement(options.trigger) || resolveElement(entry.trigger) ||
+    (document.activeElement && document.activeElement !== document.body ? document.activeElement : null);
+
+  if (entry.activeTrigger && entry.activeTrigger !== nextTrigger) {
+    syncTriggerAria(entry.activeTrigger, id, false);
+  }
+  entry.activeTrigger = nextTrigger;
+
+  if (entry.onOpen) entry.onOpen({ panel, trigger: nextTrigger });
+  panel.classList.add(entry.activeClass);
+  // Flush style so visibility: visible applies before synchronous focus()
+  void panel.offsetWidth;
+  syncTriggerAria(nextTrigger, id, true);
+
+  const idx = disclosureStack.indexOf(id);
+  if (idx !== -1) disclosureStack.splice(idx, 1);
+  disclosureStack.push(id);
+
+  if (options.focus !== false) {
+    const focusOpt = options.initialFocus !== undefined ? options.initialFocus : entry.initialFocus;
+    let focusTarget = null;
+    if (typeof focusOpt === 'function') {
+      focusTarget = focusOpt(panel);
+    } else if (typeof focusOpt === 'string') {
+      focusTarget = panel.querySelector?.(focusOpt) || document.getElementById(focusOpt.replace(/^#/, ''));
+    } else if (focusOpt) {
+      focusTarget = focusOpt;
+    }
+    if (!focusTarget) {
+      focusTarget = findFirstFocusable(panel);
+    }
+    if (focusTarget) {
+      focusElementSafely(focusTarget);
+    }
+  }
+
+  return true;
+}
+
+export function closeDisclosure(id, options = {}) {
+  const entry = disclosureRegistry.get(id);
+  const panel = document.getElementById(id);
+  const activeClass = entry?.activeClass || 'active';
+  const wasOpen = Boolean(panel && panel.classList.contains(activeClass)) || disclosureStack.includes(id);
+
+  if (panel) panel.classList.remove(activeClass);
+
+  const idx = disclosureStack.indexOf(id);
+  if (idx !== -1) disclosureStack.splice(idx, 1);
+
+  const savedTrigger = entry?.activeTrigger || resolveElement(entry?.trigger);
+  if (savedTrigger) {
+    syncTriggerAria(savedTrigger, id, false);
+  }
+  if (entry) {
+    entry.activeTrigger = null;
+  }
+
+  if (wasOpen && entry?.onClose) {
+    entry.onClose({ panel, trigger: savedTrigger });
+  }
+
+  if (wasOpen && options.restoreFocus !== false && savedTrigger) {
+    focusElementSafely(savedTrigger);
+  }
+
+  return wasOpen;
+}
+
+export function toggleDisclosure(id, options = {}) {
+  if (isDisclosureOpen(id)) {
+    closeDisclosure(id, { restoreFocus: options.restoreFocus !== false });
+    return false;
+  }
+  return openDisclosure(id, options);
+}
+
+export function closeAllDisclosures(options = {}) {
+  const openIds = [...disclosureStack].reverse();
+  for (const id of openIds) {
+    closeDisclosure(id, options);
+  }
+}
+
+// ============================================
+// Accessible Tooltip Helper (WCAG 2.2 SC 1.4.13)
+// 支持：鼠标悬停触发器及提示本身不消失（Hoverable）、
+// 键盘聚焦显示（Focusable）、Esc 立即关闭（Dismissible）、持续可见（Persistent）
+// ============================================
+
+const TOOLTIP_ID = 'accessibleTooltip';
+const tooltipRegistry = new WeakMap();
+let activeTooltipTrigger = null;
+let tooltipHideTimer = null;
+let tooltipElCache = null;
+
+function getOrCreateTooltipEl() {
+  if (tooltipElCache && tooltipElCache.isConnected !== false) {
+    return tooltipElCache;
+  }
+  let el = document.getElementById(TOOLTIP_ID);
+  if (!el) {
+    el = document.createElement('div');
+    el.id = TOOLTIP_ID;
+    el.className = 'accessible-tooltip';
+    el.setAttribute?.('role', 'tooltip');
+    el.addEventListener('mouseenter', () => {
+      if (tooltipHideTimer) {
+        clearTimeout(tooltipHideTimer);
+        tooltipHideTimer = null;
+      }
+    });
+    el.addEventListener('mouseleave', () => {
+      scheduleHideTooltip();
+    });
+    document.body?.appendChild?.(el);
+  }
+  tooltipElCache = el;
+  return el;
+}
+
+function positionTooltip(tooltipEl, triggerEl) {
+  if (!triggerEl || typeof triggerEl.getBoundingClientRect !== 'function') return;
+  const rect = triggerEl.getBoundingClientRect();
+  if (!rect || (rect.width === 0 && rect.height === 0)) return;
+
+  const gap = 8;
+  const centerX = rect.left + rect.width / 2;
+  const topY = rect.top - gap;
+
+  tooltipEl.style.left = `${centerX}px`;
+  tooltipEl.style.top = `${Math.max(8, topY)}px`;
+
+  if (typeof window !== 'undefined' && typeof tooltipEl.getBoundingClientRect === 'function') {
+    const tipRect = tooltipEl.getBoundingClientRect();
+    if (tipRect.width > 0) {
+      const margin = 8;
+      const minCenter = margin + tipRect.width / 2;
+      const maxCenter = window.innerWidth - margin - tipRect.width / 2;
+      if (maxCenter >= minCenter) {
+        const clampedX = Math.max(minCenter, Math.min(maxCenter, centerX));
+        tooltipEl.style.left = `${clampedX}px`;
+      }
+    }
+  }
+}
+
+function showTooltipFor(triggerEl) {
+  const entry = tooltipRegistry.get(triggerEl);
+  if (!entry) return;
+  const text = typeof entry.getText === 'function' ? entry.getText() : entry.getText;
+  if (!text) return;
+
+  if (tooltipHideTimer) {
+    clearTimeout(tooltipHideTimer);
+    tooltipHideTimer = null;
+  }
+
+  if (activeTooltipTrigger && activeTooltipTrigger !== triggerEl) {
+    activeTooltipTrigger.removeAttribute?.('aria-describedby');
+  }
+
+  const tooltipEl = getOrCreateTooltipEl();
+  tooltipEl.textContent = text;
+  tooltipEl.classList.add('visible');
+  positionTooltip(tooltipEl, triggerEl);
+
+  triggerEl.setAttribute?.('aria-describedby', TOOLTIP_ID);
+  activeTooltipTrigger = triggerEl;
+}
+
+function hideTooltipNow() {
+  if (tooltipHideTimer) {
+    clearTimeout(tooltipHideTimer);
+    tooltipHideTimer = null;
+  }
+  const hadActive = Boolean(activeTooltipTrigger);
+  if (activeTooltipTrigger) {
+    activeTooltipTrigger.removeAttribute?.('aria-describedby');
+    activeTooltipTrigger = null;
+  }
+  const tooltipEl = tooltipElCache || document.getElementById(TOOLTIP_ID);
+  if (tooltipEl) {
+    tooltipEl.classList.remove('visible');
+  }
+  return hadActive;
+}
+
+function scheduleHideTooltip(delay = 150) {
+  if (tooltipHideTimer) clearTimeout(tooltipHideTimer);
+  tooltipHideTimer = setTimeout(() => {
+    tooltipHideTimer = null;
+    if (activeTooltipTrigger && document.activeElement === activeTooltipTrigger) {
+      return;
+    }
+    hideTooltipNow();
+  }, delay);
+}
+
+/**
+ * 立即关闭当前可见的可访问 tooltip（用于 Esc 键或点击触发器后清理）
+ * @returns {boolean} 是否确实关闭了可见 tooltip
+ */
+export function dismissActiveTooltip() {
+  return hideTooltipNow();
+}
+
+/**
+ * 为元素绑定符合 WCAG 2.2 SC 1.4.13 的可访问 tooltip
+ * @param {HTMLElement} triggerEl
+ * @param {string|(() => string)} textOrGetter
+ */
+export function attachTooltip(triggerEl, textOrGetter) {
+  if (!triggerEl) return;
+  ensureDisclosureListeners();
+  detachTooltip(triggerEl);
+
+  const onEnter = () => showTooltipFor(triggerEl);
+  const onLeave = () => scheduleHideTooltip();
+  const onFocus = () => showTooltipFor(triggerEl);
+  const onBlur = () => {
+    if (activeTooltipTrigger === triggerEl) {
+      hideTooltipNow();
+    }
+  };
+  const onClick = () => {
+    if (activeTooltipTrigger === triggerEl) {
+      hideTooltipNow();
+    }
+  };
+
+  triggerEl.addEventListener('mouseenter', onEnter);
+  triggerEl.addEventListener('mouseleave', onLeave);
+  triggerEl.addEventListener('focus', onFocus);
+  triggerEl.addEventListener('blur', onBlur);
+  triggerEl.addEventListener('click', onClick);
+
+  tooltipRegistry.set(triggerEl, {
+    getText: textOrGetter,
+    onEnter,
+    onLeave,
+    onFocus,
+    onBlur,
+    onClick
+  });
+}
+
+export function detachTooltip(triggerEl) {
+  if (!triggerEl) return;
+  const entry = tooltipRegistry.get(triggerEl);
+  if (!entry) return;
+
+  triggerEl.removeEventListener('mouseenter', entry.onEnter);
+  triggerEl.removeEventListener('mouseleave', entry.onLeave);
+  triggerEl.removeEventListener('focus', entry.onFocus);
+  triggerEl.removeEventListener('blur', entry.onBlur);
+  triggerEl.removeEventListener('click', entry.onClick);
+  tooltipRegistry.delete(triggerEl);
+
+  if (activeTooltipTrigger === triggerEl) {
+    hideTooltipNow();
+  }
 }
 
 // Transfer progress

@@ -1907,6 +1907,8 @@ body::after {
   justify-content: center;
   width: 24px;
   height: 24px;
+  padding: 0;
+  font: inherit;
   background: rgba(52, 211, 153, 0.2);
   border: 1px solid rgba(52, 211, 153, 0.4);
   border-radius: 50%;
@@ -1916,33 +1918,52 @@ body::after {
   z-index: 10;
 }
 
-.peer-trusted-badge:hover {
+.peer-trusted-badge:hover,
+.peer-trusted-badge:focus-visible {
   background: rgba(248, 113, 113, 0.2);
   border-color: rgba(248, 113, 113, 0.5);
   color: var(--status-error);
   transform: scale(1.1);
 }
 
-.peer-trusted-badge:hover::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 8px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-sm);
-  font-size: 11px;
-  white-space: nowrap;
-  color: var(--text-secondary);
-  margin-bottom: 4px;
-  box-shadow: var(--shadow-md);
-}
-
 .peer-trusted-badge svg {
   width: 14px;
   height: 14px;
+}
+
+/* Shared accessible tooltip (WCAG 2.2 SC 1.4.13) */
+.accessible-tooltip {
+  position: fixed;
+  transform: translate(-50%, -100%);
+  padding: 6px 10px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  z-index: 3000;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--transition-fast), visibility var(--transition-fast);
+}
+
+.accessible-tooltip::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 10px;
+}
+
+.accessible-tooltip.visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 /* GitHub link in header */
@@ -2201,7 +2222,7 @@ body::after {
   border-radius: var(--radius-sm);
   cursor: pointer;
   color: var(--text-muted);
-  transition: all var(--transition-fast);
+  transition: color var(--transition-fast), background var(--transition-fast), transform var(--transition-fast), border-color var(--transition-fast);
 }
 
 .btn-icon:hover {
@@ -3196,9 +3217,8 @@ body::after {
 }
 
 .security-grid {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--space-md);
   max-width: 1000px;
   margin: 0 auto var(--space-lg);
@@ -3206,14 +3226,15 @@ body::after {
 
 .security-card {
   display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  padding: var(--space-md);
   background: var(--bg-glass);
   backdrop-filter: blur(calc(var(--glass-blur) - 6px)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(calc(var(--glass-blur) - 6px)) saturate(var(--glass-saturation));
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-lg);
   transition: all var(--transition-normal);
   box-shadow: var(--glass-inner);
 }
@@ -3227,60 +3248,10 @@ body::after {
   box-shadow: 0 4px 20px rgba(96, 165, 250, 0.1);
 }
 
-/* Tooltip */
-.security-card[data-tooltip] {
-  position: relative;
-}
-
-.security-card[data-tooltip]::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  bottom: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%) translateY(5px);
-  padding: var(--space-sm) var(--space-md);
-  background: var(--bg-secondary);
-  border: 1px solid var(--alpha-10);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  white-space: normal;
-  width: 240px;
-  text-align: center;
-  line-height: 1.5;
-  opacity: 0;
-  visibility: hidden;
-  transition: all var(--transition-fast);
-  pointer-events: none;
-  z-index: 100;
-  box-shadow: var(--shadow-lg);
-}
-
-.security-card[data-tooltip]::before {
-  content: '';
-  position: absolute;
-  bottom: calc(100% + 4px);
-  left: 50%;
-  transform: translateX(-50%);
-  border: 6px solid transparent;
-  border-top-color: var(--bg-secondary);
-  opacity: 0;
-  visibility: hidden;
-  transition: all var(--transition-fast);
-  z-index: 101;
-}
-
-.security-card[data-tooltip]:hover::after,
-.security-card[data-tooltip]:hover::before {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(-50%) translateY(0);
-}
-
 .security-card-icon {
-  width: 24px;
-  height: 24px;
-  padding: 4px;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
   background: var(--btn-primary-gradient);
   border-radius: var(--radius-sm);
   color: var(--text-on-accent);
@@ -3297,13 +3268,17 @@ body::after {
 
 .security-card-title {
   font-size: var(--font-size-sm);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-primary);
-  white-space: nowrap;
+  margin: 2px 0 0;
 }
 
 .security-card-desc {
-  display: none;
+  display: block;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0;
 }
 
 .security-footer {
@@ -3376,7 +3351,7 @@ body::after {
      避免固定定位的面板把 box-shadow 投射进视口右边缘（fixed 不受 body 的 overflow-x 裁剪）。 */
   transform: translateX(100%);
   visibility: hidden;
-  transition: transform var(--transition-slow), visibility var(--transition-slow);
+  transition: transform var(--transition-slow), visibility 0s linear 0.35s;
   z-index: 2500;
   box-shadow: -12px 0 30px rgba(0, 0, 0, 0.45), var(--glass-inner);
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
@@ -3386,6 +3361,7 @@ body::after {
 .chat-panel.active {
   transform: translateX(0);
   visibility: visible;
+  transition: transform var(--transition-slow);
 }
 
 /* 移动端全屏。必须放在基础规则之后：同特异性下靠后者生效，
@@ -3851,7 +3827,7 @@ body::after {
   opacity: 0;
   visibility: hidden;
   transform: translateY(-10px) scale(0.95);
-  transition: all var(--transition-normal);
+  transition: opacity var(--transition-normal), transform var(--transition-normal), visibility 0s linear 0.25s;
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
@@ -3860,6 +3836,7 @@ body::after {
   opacity: 1;
   visibility: visible;
   transform: translateY(0) scale(1);
+  transition: opacity var(--transition-normal), transform var(--transition-normal);
 }
 
 .settings-popover-arrow {
@@ -4341,7 +4318,7 @@ body::after {
   opacity: 0;
   visibility: hidden;
   transform: translateY(-10px) scale(0.95);
-  transition: all var(--transition-normal);
+  transition: opacity var(--transition-normal), transform var(--transition-normal), visibility 0s linear 0.25s;
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
@@ -4350,6 +4327,7 @@ body::after {
   opacity: 1;
   visibility: visible;
   transform: translateY(0) scale(1);
+  transition: opacity var(--transition-normal), transform var(--transition-normal);
 }
 
 .share-popover-arrow {
@@ -5261,8 +5239,15 @@ body::after {
 
 /* Better focus states for accessibility */
 .btn:focus-visible,
+.btn-icon:focus-visible,
 .peer-card:focus-visible,
-.mobile-nav-btn:focus-visible {
+.peer-action-btn:focus-visible,
+.peer-trusted-badge:focus-visible,
+.mobile-nav-btn:focus-visible,
+.quick-action-btn:focus-visible,
+.quick-action-close:focus-visible,
+.language-btn:focus-visible,
+.language-menu-item:focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
@@ -5737,7 +5722,7 @@ html {
   opacity: 0;
   visibility: hidden;
   transform: translateY(-10px) scale(0.95);
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 0.25s;
   z-index: 1000;
   overflow: hidden;
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
@@ -5757,12 +5742,11 @@ html {
   transform: rotate(45deg);
 }
 
-.language-switcher:hover .language-menu,
-.language-menu:hover,
 .language-menu.show {
   opacity: 1;
   visibility: visible;
   transform: translateY(0) scale(1);
+  transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .language-menu-item {
@@ -5778,7 +5762,7 @@ html {
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease;
   position: relative;
 }
 
@@ -5850,8 +5834,6 @@ html {
     margin-left: 0;
   }
 
-  .language-switcher:hover .language-menu,
-  .language-menu:hover,
   .language-menu.show {
     transform: translateY(0) scale(1);
   }
