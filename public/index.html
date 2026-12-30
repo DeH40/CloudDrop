@@ -63,20 +63,20 @@
           </button>
         </div>
         <div class="room-info" id="roomInfo">
-          <span class="room-lock-icon" id="roomLockIcon" data-i18n-title="room.clickToCreateSecure" title="点击创建加密房间">
+          <button type="button" class="room-lock-icon btn-reset" id="roomLockIcon" data-i18n-title="room.clickToCreateSecure" data-i18n-aria-label="room.clickToCreateSecure" title="点击创建加密房间" aria-label="点击创建加密房间">
             <!-- Unlocked icon (default) -->
-            <svg class="lock-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="lock-open" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
               <path d="M7 11V7a5 5 0 0 1 9.9-1" />
             </svg>
             <!-- Locked icon (secure room) -->
-            <svg class="lock-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="lock-closed" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
               <path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </svg>
-          </span>
+          </button>
           <span class="room-label" data-i18n="header.roomLabel">房间号:</span>
-          <span class="room-code" id="roomCode" data-i18n-title="header.clickToCopy" title="点击复制">-</span>
+          <button type="button" class="room-code btn-reset" id="roomCode" data-i18n-title="header.clickToCopy" title="点击复制">-</button>
           <button class="btn-icon btn-icon-sm" id="refreshRoomBtn" data-i18n-title="header.refreshRoom" title="刷新房间号">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M23 4v6h-6" />
@@ -913,8 +913,8 @@
     <div class="chat-panel" id="chatPanel">
       <div class="chat-header">
         <h4 class="chat-title" id="chatTitle" data-i18n="chat.title">消息记录</h4>
-        <button class="btn-icon" id="closeChatPanel">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button type="button" class="btn-icon" id="closeChatPanel" data-i18n-title="common.close" data-i18n-aria-label="common.close" title="关闭" aria-label="关闭">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12" />
           </svg>
         </button>
@@ -933,8 +933,8 @@
         </div>
       </div>
       <div class="chat-input-container">
-        <button class="btn-icon btn-attach" id="attachImageBtn" data-i18n-title="chat.attachImage" title="发送图片">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button type="button" class="btn-icon btn-attach" id="attachImageBtn" data-i18n-title="chat.attachImage" data-i18n-aria-label="chat.attachImage" title="发送图片" aria-label="发送图片">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
             <circle cx="8.5" cy="8.5" r="1.5" />
             <polyline points="21 15 16 10 5 21" />
@@ -943,8 +943,8 @@
         <input type="file" id="chatImageInput" accept="image/*" style="display: none;">
         <input type="text" class="chat-input" id="chatInput" data-i18n-placeholder="chat.placeholder"
           placeholder="输入消息..." maxlength="500">
-        <button class="btn-icon btn-send" id="sendChatMessage">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button type="button" class="btn-icon btn-send" id="sendChatMessage" data-i18n-title="common.send" data-i18n-aria-label="common.send" title="发送" aria-label="发送">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
           </svg>
         </button>
@@ -957,8 +957,8 @@
     <!-- Image Fullscreen Modal -->
     <div class="image-fullscreen-modal" id="imageFullscreenModal">
       <img id="fullscreenImage" src="" data-i18n-alt="chat.imageFullscreen" alt="全屏预览">
-      <button class="image-fullscreen-close" id="closeFullscreenImage">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <button type="button" class="image-fullscreen-close" id="closeFullscreenImage" data-i18n-title="common.close" data-i18n-aria-label="common.close" title="关闭" aria-label="关闭">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M18 6L6 18M6 6l12 12" />
         </svg>
       </button>

@@ -837,9 +837,12 @@ class CloudDrop {
     if (el) {
       if (this.roomCode) {
         el.textContent = this.roomCode;
+        el.setAttribute('aria-label', `${i18n.t('share.copyCode')}: ${this.roomCode}`);
       } else {
         // Auto-assigned room, show placeholder until we get the room ID from server
-        el.textContent = i18n.t('room.autoAssigning');
+        const autoText = i18n.t('room.autoAssigning');
+        el.textContent = autoText;
+        el.setAttribute('aria-label', autoText);
       }
     }
   }
@@ -1941,11 +1944,15 @@ class CloudDrop {
     const lockIcon = document.getElementById('roomLockIcon');
     if (lockIcon) {
       if (this.isSecureRoom) {
+        const label = i18n.t('room.secureRoomActive');
         lockIcon.classList.add('locked');
-        lockIcon.title = i18n.t('room.secureRoomActive');
+        lockIcon.title = label;
+        lockIcon.setAttribute('aria-label', label);
       } else {
+        const label = i18n.t('room.clickToCreateSecure');
         lockIcon.classList.remove('locked');
-        lockIcon.title = i18n.t('room.clickToCreateSecure');
+        lockIcon.title = label;
+        lockIcon.setAttribute('aria-label', label);
       }
     }
   }
