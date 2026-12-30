@@ -39,42 +39,6 @@ const {
 // (encrypted payload is base64-encoded again before hitting the wire)
 const MAX_TEXT_PAYLOAD = 200 * 1024;
 
-// =============================================================================
-// Safe Base64 encoding/decoding for large binary data (mobile compatible)
-// =============================================================================
-
-/**
- * Safely encode ArrayBuffer to base64 string (chunk-based for mobile compatibility)
- * @param {ArrayBuffer} buffer - Binary data to encode
- * @returns {string} Base64 encoded string
- */
-function arrayBufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer);
-  const CHUNK_SIZE = 8192; // Process in 8KB chunks to avoid call stack issues
-  let result = '';
-
-  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
-    const chunk = bytes.subarray(i, Math.min(i + CHUNK_SIZE, bytes.length));
-    result += String.fromCharCode.apply(null, chunk);
-  }
-
-  return btoa(result);
-}
-
-/**
- * Safely decode base64 string to Uint8Array
- * @param {string} base64 - Base64 encoded string
- * @returns {Uint8Array} Decoded binary data
- */
-function base64ToUint8Array(base64) {
-  const binaryString = atob(base64);
-  const bytes = new Uint8Array(binaryString.length);
-  for (let i = 0; i < binaryString.length; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
-  return bytes;
-}
-
 // Cache for ICE servers with health check results
 let cachedIceServers = null;
 let cachedIceServersTimestamp = 0;
@@ -1601,7 +1565,7 @@ export class WebRTCManager {
         const aad = `${fileId}:${chunkIndex}:${totalChunks}`;
         const encrypted = await cryptoManager.encryptChunk(peerId, buffer, aad);
 
-        const base64Data = arrayBufferToBase64(encrypted);
+        const base64Data = cryptoManager.arrayBufferToBase64(encrypted);
 
         // Track pending chunk
         transfer.pendingChunks.set(chunkIndex, {
@@ -2240,11 +2204,11 @@ export class WebRTCManager {
         }
 
         try {
-          const bytes = base64ToUint8Array(data.data);
+          const encryptedBuffer = cryptoManager.base64ToArrayBuffer(data.data);
 
           // AAD 绑定元数据：换序/替换分块会解密失败
           const aad = `${data.fileId}:${chunkIndex}:${transfer.totalChunks}`;
-          const decrypted = await cryptoManager.decryptChunk(peerId, bytes.buffer, aad);
+          const decrypted = await cryptoManager.decryptChunk(peerId, encryptedBuffer, aad);
 
           // Place chunk in correct position (IDB 落盘或内存数组)
           if (transfer.useIdb) {
