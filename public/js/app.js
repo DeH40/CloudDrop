@@ -1834,10 +1834,16 @@ class CloudDrop {
     // 记录「等待对方确认」状态：用于阻止误触关闭，并让取消能撤回请求
     this.pendingSend = peerId ? { peerId } : null;
 
+    const waitingMessage = i18n.t('transfer.waitingFor', { name: peerName });
     document.getElementById('modalTitle').textContent = i18n.t('transfer.waitingConfirm');
     document.getElementById('transferFileName').textContent = fileName;
-    document.getElementById('transferFileSize').textContent = i18n.t('transfer.waitingFor', { name: peerName });
-    document.getElementById('transferProgress').style.width = '0%';
+    document.getElementById('transferFileSize').textContent = waitingMessage;
+    const progressEl = document.getElementById('transferProgress');
+    if (progressEl) {
+      progressEl.style.width = '0%';
+      progressEl.removeAttribute('aria-valuenow');
+      progressEl.removeAttribute('aria-valuetext');
+    }
     document.getElementById('transferPercent').textContent = '';
     document.getElementById('transferSpeed').textContent = '';
 
@@ -1846,10 +1852,13 @@ class CloudDrop {
     document.querySelector('.progress-container')?.classList.add('waiting');
     document.querySelector('.transfer-stats')?.classList.add('waiting');
 
+    ui.resetTransferProgressAnnouncer();
+
     // Update mode indicator to show waiting (with icon)
     ui.updateTransferModeIndicator('waiting');
 
     ui.showModal('transferModal');
+    ui.announce(waitingMessage, 'polite');
   }
 
   /**
