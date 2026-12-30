@@ -13,10 +13,8 @@
     "accept": "수락",
     "decline": "거절",
     "send": "전송",
-    "save": "저장",
     "copy": "복사",
     "copied": "복사됨",
-    "loading": "로딩 중...",
     "connecting": "연결 중...",
     "connected": "연결됨",
     "disconnected": "연결 끊김",
@@ -59,7 +57,9 @@
       "connected": "서버에 연결됨",
       "disconnected": "서버와 연결 끊김",
       "connecting": "서버에 연결 중..."
-    }
+    },
+    "reconnect": "다시 연결",
+    "reconnectTooltip": "서버에 즉시 다시 연결"
   },
   "emptyState": {
     "title": "기기 대기 중",
@@ -106,7 +106,6 @@
       "p2pTooltip": "기기 간 직접 P2P 연결로 서버 중계가 필요 없어 더 빠르고 지연 시간이 낮습니다",
       "relay": "중계 전송",
       "relayTooltip": "서버 중계를 통해 전송되며, 데이터는 여전히 종단간 암호화되어 안전하게 전송됩니다",
-      "connecting": "연결 중",
       "waiting": "확인 대기 중"
     },
     "connection": {
@@ -123,21 +122,24 @@
     "cancelTransfer": "전송 취소",
     "transferCancelled": "전송이 취소됨",
     "senderCancelled": "{{name}}님이 전송을 취소했습니다",
-    "transferComplete": "전송 완료",
     "releaseToDrop": "놓아서 파일 전송",
     "fileCount": {
       "other": "파일 {{count}}개"
     },
-    "deviceCount": {
-      "other": "기기 {{count}}대"
-    },
     "transferIncomplete": "전송 실패: 파일이 불완전합니다. 다시 시도하세요",
-    "safetyCodeTitle": "보안 코드: 양쪽 기기에 같은 코드가 표시되면 연결이 변조되지 않은 것입니다",
     "safetyCodeClickHint": "클릭하여 전체 검증(단어 + QR + 전체 지문)",
     "safetyCodeUnavailable": "상대 키가 아직 준비되지 않았습니다",
     "keyChanged": "기기 키가 변경되었습니다",
     "keyChangedTitle": "이 기기의 공개 키가 신뢰 기록과 일치하지 않습니다. 다시 검증하세요",
     "keyChangedToast": "{{name}}의 키가 변경되어 기존 신뢰가 취소되었습니다",
+    "failedTitle": "전송 실패",
+    "retry": "다시 시도",
+    "errors": {
+      "peerDisconnected": "상대방 기기의 연결이 끊어졌습니다.",
+      "channelClosed": "직접 연결 채널이 예기치 않게 닫혔습니다.",
+      "connectionLost": "연결이 끊어졌습니다. 네트워크를 확인한 후 다시 시도하세요.",
+      "timeout": "데이터를 받지 못해 전송 시간이 초과되었습니다."
+    },
     "failed": {
       "title": "전송 실패",
       "retryBtn": "전송 다시 시도",
@@ -256,7 +258,8 @@
   "download": {
     "title": "파일 수신 완료",
     "saveFile": "파일 저장",
-    "saved": "저장됨: {{name}}"
+    "saved": "저장됨: {{name}}",
+    "shareFile": "공유"
   },
   "toast": {
     "peerJoined": "{{name}}이(가) 참가했습니다",
@@ -279,6 +282,8 @@
     "shareFailed": "공유 실패",
     "invalidRoomCode": "6자리 방 코드를 모두 입력하세요",
     "notificationPermissionDenied": "브라우저 알림 권한이 거부되었습니다",
+    "notificationPermissionBlocked": "브라우저에서 알림이 차단되었습니다. 브라우저 사이트 설정에서 다시 허용해 주세요",
+    "notificationNotSupported": "현재 브라우저는 알림을 지원하지 않습니다",
     "filesSent": "{{count}}개의 파일을 보냈습니다"
   },
   "settings": {
@@ -321,7 +326,8 @@
     "room": "방",
     "send": "전송",
     "share": "공유",
-    "settings": "설정"
+    "settings": "설정",
+    "mobileNavLabel": "기본 탐색"
   },
   "quickActions": {
     "title": "전송 대상...",
@@ -347,10 +353,6 @@
   },
   "errors": {
     "connectionFailed": "연결 실패",
-    "transferFailed": "전송 실패",
-    "fileTooBig": "파일이 너무 큽니다",
-    "unsupportedBrowser": "지원되지 않는 브라우저",
-    "networkError": "네트워크 오류",
     "fileReadFailed": "파일 읽기 실패",
     "imageLoadFailed": "이미지 로드 실패",
     "messageTooLarge": "메시지가 크기 제한(256KB)을 초과하여 전송 실패",
@@ -371,6 +373,20 @@
     "warning": "일치를 확인한 후 이 기기의 공개 키를 고정합니다. 키가 변경되면 빨간 경고가 표시되고 신뢰가 취소됩니다.",
     "confirmTrust": "확인 및 신뢰",
     "trustedPinned": "{{name}}의 공개 키를 고정했습니다"
+  },
+  "stagedShare": {
+    "ariaLabel": "전송 준비된 파일",
+    "title": {
+      "other": "파일 {{count}}개 전송 준비 완료"
+    },
+    "subtitle": "{{size}} · 아래 기기를 탭하여 전송",
+    "clear": "지우기",
+    "moreFiles": "+{{count}}개 더"
+  },
+  "accessibility": {
+    "skipToMain": "본문으로 건너뛰기",
+    "mainHeading": "CloudDrop - 안전한 P2P 파일 공유",
+    "peersHeading": "연결된 기기"
   },
   "troubleshoot": {
     "title": "기기를 찾을 수 없나요?",
