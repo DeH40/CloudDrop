@@ -3,7 +3,6 @@
  */
 import { i18n } from './i18n.js';
 import * as ui from './ui.js';
-import { debugLog } from './logger.js';
 import { ERROR_CODES } from './config.js';
 
 export const ChatMixin = {
@@ -72,7 +71,7 @@ export const ChatMixin = {
     }
   },
 
-  async compressImage(file, maxWidth = 1200, quality = 0.8) {
+  async compressImage(file, _maxWidth = 1200, _quality = 0.8) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -111,7 +110,7 @@ export const ChatMixin = {
             }
 
             resolve(result);
-          } catch (err) {
+          } catch (_err) {
             reject(new Error(i18n.t('errors.imageLoadFailed')));
           }
         };
@@ -219,7 +218,7 @@ export const ChatMixin = {
     }
 
     // 增量追加新消息
-    let current = this.renderedChatCounts.get(peerId) || 0;
+    const current = this.renderedChatCounts.get(peerId) || 0;
     for (let i = current; i < messages.length; i++) {
       container.appendChild(
         this.buildChatMessageElement(peerId, messages[i], i),
@@ -378,7 +377,7 @@ export const ChatMixin = {
         btn.classList.remove('copied');
         btn.title = originalTitle;
       }, 1500);
-    } catch (e) {
+    } catch (_e) {
       ui.showToast(i18n.t('toast.copyFailed'), 'error');
     }
   },
@@ -386,11 +385,7 @@ export const ChatMixin = {
   async copyImageToClipboard(dataUrl, btn) {
     try {
       // Check if browser supports clipboard write
-      if (
-        !navigator.clipboard ||
-        !navigator.clipboard.write ||
-        typeof ClipboardItem === 'undefined'
-      ) {
+      if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
         ui.showToast(i18n.t('chat.copyNotSupported'), 'warning');
         return;
       }
@@ -424,7 +419,7 @@ export const ChatMixin = {
     const messages = this.getMessageHistory(peerId);
     const msg = messages[messageIndex];
 
-    if (!msg || !msg.failed) return;
+    if (!msg?.failed) return;
 
     // Reset status to sending
     msg.failed = false;

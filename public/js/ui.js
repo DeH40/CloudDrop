@@ -84,7 +84,7 @@ export function formatFileSize(bytes) {
   const units = ['B', 'KB', 'MB', 'GB'];
   const k = 1024;
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${(bytes / Math.pow(k, i)).toFixed(i > 0 ? 1 : 0)} ${units[i]}`;
+  return `${(bytes / k ** i).toFixed(i > 0 ? 1 : 0)} ${units[i]}`;
 }
 
 // Format speed
@@ -93,7 +93,7 @@ export function formatSpeed(bps) {
   const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
   const k = 1024;
   const i = Math.floor(Math.log(bps) / Math.log(k));
-  return `${(bps / Math.pow(k, i)).toFixed(1)} ${units[i]}`;
+  return `${(bps / k ** i).toFixed(1)} ${units[i]}`;
 }
 
 // Detect device type
@@ -870,9 +870,9 @@ export function showConfirmDialog(options = {}) {
 }
 
 export function hideAllModals() {
-  document
-    .querySelectorAll('.modal.active')
-    .forEach((m) => m.classList.remove('active'));
+  document.querySelectorAll('.modal.active').forEach((m) => {
+    m.classList.remove('active');
+  });
   modalStack.length = 0;
   syncBodyScrollLock();
 }

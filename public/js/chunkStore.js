@@ -94,11 +94,11 @@ export const chunkStore = {
           tx.objectStore(STORE).delete(range);
           tx.oncomplete = () => resolve();
           tx.onerror = () => resolve(); // 清理失败不影响主流程
-        } catch (e) {
+        } catch (_e) {
           resolve();
         }
       });
-    } catch (e) {
+    } catch (_e) {
       // 忽略：数据库不可用
     }
   },
@@ -113,11 +113,11 @@ export const chunkStore = {
           tx.objectStore(STORE).clear();
           tx.oncomplete = () => resolve();
           tx.onerror = () => resolve();
-        } catch (e) {
+        } catch (_e) {
           resolve();
         }
       });
-    } catch (e) {
+    } catch (_e) {
       // 忽略：数据库不可用
     }
   },

@@ -31,7 +31,7 @@ const ICE_SERVERS_WINDOW_MS = 60 * 1000; // per minute, per IP
 
 function isIceServersRateLimited(ip: string): boolean {
   const now = Date.now();
-  let entry = iceServersRequestLimits.get(ip);
+  const entry = iceServersRequestLimits.get(ip);
 
   if (!entry || now > entry.resetAt) {
     // Map 只增不删会无限增长：超过阈值时顺带清理过期条目
@@ -112,7 +112,6 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   // Check for explicit room parameter first
   const explicitRoom = url.searchParams.get('room');
 
-  let roomId: string;
   let roomCode: string; // User-friendly room code to display
 
   if (explicitRoom && /^[a-zA-Z0-9]{6}$/.test(explicitRoom)) {
@@ -129,7 +128,7 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   }
 
   // Unified: roomId is always derived from roomCode
-  roomId = `room-${roomCode.toLowerCase()}`;
+  const roomId = `room-${roomCode.toLowerCase()}`;
 
   // 客户端网段桶（IPv4 /24、IPv6 /64 哈希）：供房间内 per-IP 爆破计数。
   // CF-Connecting-IP 由 Cloudflare 边缘注入，客户端无法伪造（CF- 前缀头被剥离）

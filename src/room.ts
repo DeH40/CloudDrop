@@ -165,7 +165,7 @@ export class Room {
       for (const ws of this.state.getWebSockets()) {
         try {
           ws.close(4000, 'Room destroyed due to inactivity');
-        } catch (e) {
+        } catch (_e) {
           /* ignore */
         }
       }
@@ -263,7 +263,7 @@ export class Room {
       if (otherWs === ws) continue;
       try {
         otherWs.close(4001, 'room locked');
-      } catch (e) {
+      } catch (_e) {
         // 忽略关闭失败
       }
     }
@@ -343,7 +343,7 @@ export class Room {
 
       // Only include WebSockets that are OPEN (readyState === 1) and have valid attachment
       // Use explicit constant as WebSocket.OPEN may not be available in Workers
-      if (attachment && attachment.id && readyState === WS_READY_STATE.OPEN) {
+      if (attachment?.id && readyState === WS_READY_STATE.OPEN) {
         peers.set(attachment.id, { ws, attachment });
       }
     }
@@ -531,7 +531,7 @@ export class Room {
     const all = await this.state.storage.get<
       Record<string, { count: number; windowStart: number }>
     >('authFailuresByBucket');
-    if (!all || !all[bucket]) return;
+    if (!all?.[bucket]) return;
     delete all[bucket];
     await this.state.storage.put('authFailuresByBucket', all);
   }
@@ -599,7 +599,7 @@ export class Room {
   private sendErrorFrame(ws: WebSocket, error: string, message: string): void {
     try {
       ws.send(JSON.stringify({ type: 'error', error, message }));
-    } catch (e) {
+    } catch (_e) {
       // Connection may be closing - ignore
     }
   }
@@ -1074,14 +1074,15 @@ export class Room {
   private broadcast(msg: SignalingMessage, excludePeerId?: string): void {
     const message = JSON.stringify(msg);
     if (!this.peerWsCache) this.rebuildPeerCache();
+    if (!this.peerWsCache) return;
 
-    for (const [peerId, targetWs] of this.peerWsCache!.entries()) {
+    for (const [peerId, targetWs] of this.peerWsCache.entries()) {
       if (peerId === excludePeerId) continue;
 
       try {
         // Try to send regardless of readyState - let the send fail if connection is bad
         targetWs.send(message);
-      } catch (e) {
+      } catch (_e) {
         // Silently ignore send failures - peer may have disconnected
       }
     }

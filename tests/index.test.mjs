@@ -83,7 +83,7 @@ test('SAS 快速码与完整验证：对称一致且格式正确', async () => {
   const identity = [myDevKey, 'PEERDEVKEY'].sort().join('|');
   const hash = await crypto.subtle.digest(
     'SHA-256',
-    new TextEncoder().encode(ecdh + '||' + identity),
+    new TextEncoder().encode(`${ecdh}||${identity}`),
   );
   const expected = Array.from(new Uint8Array(hash))
     .map((x) => x.toString(16).padStart(2, '0'))

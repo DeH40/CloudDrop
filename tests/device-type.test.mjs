@@ -102,7 +102,7 @@ class MockElement {
     for (const [k, v] of Object.entries(this.dataset)) {
       attrs.push(`data-${camelToKebab(k)}="${escapeAttr(v)}"`);
     }
-    const attrStr = attrs.length ? ' ' + attrs.join(' ') : '';
+    const attrStr = attrs.length ? ` ${attrs.join(' ')}` : '';
     return `<${tag}${attrStr}>${this.innerHTML}</${tag}>`;
   }
 

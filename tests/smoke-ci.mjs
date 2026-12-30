@@ -67,7 +67,7 @@ async function waitForServer(attempts = 40) {
     try {
       const res = await fetch(`${BASE}/`);
       if (res.ok) return;
-    } catch (e) {
+    } catch (_e) {
       /* not ready */
     }
     await sleep(1000);
@@ -105,7 +105,7 @@ async function stopWrangler() {
   const gracefulExit = once(wrangler, 'exit');
   try {
     process.kill(-wrangler.pid, 'SIGTERM');
-  } catch (e) {
+  } catch (_e) {
     /* already gone */
   }
   await Promise.race([gracefulExit, sleep(3000)]);
@@ -114,7 +114,7 @@ async function stopWrangler() {
     const forcedExit = once(wrangler, 'exit');
     try {
       process.kill(-wrangler.pid, 'SIGKILL');
-    } catch (e) {
+    } catch (_e) {
       /* already gone */
     }
     await Promise.race([forcedExit, sleep(1000)]);

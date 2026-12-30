@@ -211,11 +211,11 @@ export class I18n {
       },
     };
 
-    const getForm = pluralRules[locale] || pluralRules['en'];
+    const getForm = pluralRules[locale] || pluralRules.en;
     const form = getForm(count);
 
     // Try to get the specific form, fallback to 'other'
-    return pluralObj[form] || pluralObj['other'] || pluralObj['one'] || '';
+    return pluralObj[form] || pluralObj.other || pluralObj.one || '';
   }
 
   /**
@@ -406,7 +406,9 @@ export class I18n {
     // Remove existing hreflang links
     document
       .querySelectorAll('link[rel="alternate"][hreflang]')
-      .forEach((el) => el.remove());
+      .forEach((el) => {
+        el.remove();
+      });
 
     // Add hreflang links for all supported locales
     this.supportedLocales.forEach((locale) => {

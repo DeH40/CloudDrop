@@ -5,13 +5,7 @@
 import { WebRTCManager } from './webrtc.js';
 import { cryptoManager } from './crypto.js';
 import * as ui from './ui.js';
-import {
-  STORAGE_KEYS,
-  SESSION_KEYS,
-  ROOM,
-  DEFAULT_SETTINGS,
-  ERROR_CODES,
-} from './config.js';
+import { STORAGE_KEYS, SESSION_KEYS, ROOM, ERROR_CODES } from './config.js';
 import { i18n } from './i18n.js';
 import { debugLog } from './logger.js';
 import { ChatMixin } from './chat.js';
@@ -344,7 +338,7 @@ class CloudDrop {
         this.ws.onmessage = null;
         try {
           this.ws.close(4002, 'set password failed');
-        } catch (e) {
+        } catch (_e) {
           // 已在关闭中，忽略
         }
       }
@@ -466,7 +460,7 @@ class CloudDrop {
         JSON.stringify({ roomCode, password }),
       );
       debugLog('[App] 加密房间会话已记住:', roomCode);
-    } catch (e) {
+    } catch (_e) {
       // 隐私模式/存储被禁：退化为每次刷新手动输密码
       debugLog('[App] 无法写入会话存储，刷新后需重新输入密码');
     }
@@ -475,7 +469,7 @@ class CloudDrop {
   clearSecureRoomSession() {
     try {
       sessionStorage.removeItem(SESSION_KEYS.SECURE_ROOM);
-    } catch (e) {
+    } catch (_e) {
       // 忽略：存储不可用时本来也没写进去
     }
   }
@@ -493,7 +487,7 @@ class CloudDrop {
       saved = JSON.parse(
         sessionStorage.getItem(SESSION_KEYS.SECURE_ROOM) || 'null',
       );
-    } catch (e) {
+    } catch (_e) {
       saved = null;
     }
 
@@ -532,7 +526,7 @@ class CloudDrop {
       this.ws.onmessage = null;
       try {
         this.ws.close(4002, 'password error');
-      } catch (e) {
+      } catch (_e) {
         // 已在关闭中，忽略
       }
     }
@@ -850,7 +844,7 @@ class CloudDrop {
       this.updateRoomSecurityBadge();
       // 更新传输模式指示器（如果可见）
       const transferModal = document.getElementById('transferModal');
-      if (transferModal && transferModal.classList.contains('active')) {
+      if (transferModal?.classList.contains('active')) {
         const indicator = document.getElementById('transferModeIndicator');
         if (indicator) {
           ui.updateTransferModeIndicator(indicator.dataset.mode);
@@ -928,7 +922,7 @@ class CloudDrop {
     this.reconnectTimer = null;
 
     const delay =
-      Math.min(3000 * Math.pow(2, this.reconnectAttempts), 30000) +
+      Math.min(3000 * 2 ** this.reconnectAttempts, 30000) +
       Math.random() * 1000;
     this.reconnectAttempts++;
 
@@ -1185,7 +1179,7 @@ class CloudDrop {
       });
     };
 
-    this.webrtc.onFileReceived = (peerId, name, blob) => {
+    this.webrtc.onFileReceived = (_peerId, name, blob) => {
       ui.hideModal('transferModal');
 
       // Show download modal instead of auto-download (better mobile support)
@@ -1199,7 +1193,7 @@ class CloudDrop {
       // For P2P data channel messages (file-start), if we haven't confirmed yet
       // This is for backward compatibility - normally requests go through signaling
       const transfer = this.webrtc.incomingTransfers.get(peerId);
-      if (transfer && transfer.confirmed) {
+      if (transfer?.confirmed) {
         // 用实际传输的 fileId 更新 currentTransfer（批量场景取消按钮才能取消当前文件）
         this.currentTransfer = {
           peerId,
@@ -1221,7 +1215,7 @@ class CloudDrop {
       let messageData;
       try {
         messageData = JSON.parse(text);
-      } catch (e) {
+      } catch (_e) {
         // Not JSON, treat as plain text
         messageData = { type: 'text', content: text };
       }
@@ -1286,7 +1280,7 @@ class CloudDrop {
     };
 
     // Transfer cancelled callback
-    this.webrtc.onTransferCancelled = (peerId, fileId, reason) => {
+    this.webrtc.onTransferCancelled = (peerId, _fileId, reason) => {
       const peer = this.peers.get(peerId);
       this.pendingSend = null;
       ui.hideModal('transferModal');
@@ -1319,7 +1313,7 @@ class CloudDrop {
     };
 
     // Transfer failed callback (incomplete/corrupt data - never deliver silently)
-    this.webrtc.onTransferFailed = (peerId, fileId, fileName, reason) => {
+    this.webrtc.onTransferFailed = (_peerId, _fileId, fileName, _reason) => {
       ui.hideModal('transferModal');
       ui.showToast(
         i18n.t('transfer.transferIncomplete', { name: fileName }),
@@ -1459,7 +1453,9 @@ class CloudDrop {
           this.updateRoomDisplay();
           debugLog('[Signaling] Room code:', this.roomCode);
         }
-        msg.peers?.forEach((p) => this.addPeer(p));
+        msg.peers?.forEach((p) => {
+          this.addPeer(p);
+        });
 
         // Show room info hint if no peers (help users understand they need to share room code)
         if (!msg.peers || msg.peers.length === 0) {
@@ -1748,7 +1744,7 @@ class CloudDrop {
       return;
     }
 
-    const { peerId, fileId, fileName, direction } = this.currentTransfer;
+    const { peerId, fileId } = this.currentTransfer;
 
     // Cancel the transfer via WebRTC
     this.webrtc.cancelTransfer(fileId, peerId, 'user');
@@ -1889,14 +1885,14 @@ class CloudDrop {
 
   onPeerClick(peer, e) {
     // If message button was clicked, open chat panel
-    if (e && e.target.closest('[data-action="message"]')) {
+    if (e?.target.closest('[data-action="message"]')) {
       if (e.stopPropagation) e.stopPropagation();
       this.openChatPanel(peer);
       return;
     }
 
     // 安全码点击：不弹文件选择器，交给网格代理打开完整验证弹窗
-    if (e && e.target.closest('[data-role="safety-code"]')) {
+    if (e?.target.closest('[data-role="safety-code"]')) {
       return;
     }
 
@@ -2027,7 +2023,7 @@ class CloudDrop {
    */
   showFileDownloadModal(fileName, blob) {
     const modal = document.getElementById('fileDownloadModal');
-    if (modal && modal.classList.contains('active')) {
+    if (modal?.classList.contains('active')) {
       // 弹窗正在展示：入队，等待用户处理完当前文件
       this.downloadQueue.push({ fileName, blob });
       debugLog(
@@ -3108,7 +3104,7 @@ class CloudDrop {
   async handleQuickJoin() {
     const code = this.getQuickJoinCode();
 
-    if (!code || code.length !== 6) {
+    if (code?.length !== 6) {
       ui.showToast(i18n.t('toast.invalidRoomCode'), 'error');
       const container = document.getElementById('quickJoinInputs');
       container?.querySelector('.code-digit')?.focus();

@@ -167,7 +167,7 @@ export class CryptoManager {
     const hashBuffer = await crypto.subtle.digest(
       'SHA-256',
       new TextEncoder().encode(
-        ecdhParts.join('|') + '||' + identityParts.join('|'),
+        `${ecdhParts.join('|')}||${identityParts.join('|')}`,
       ),
     );
     return new Uint8Array(hashBuffer);
@@ -445,7 +445,7 @@ export class CryptoManager {
         this.identityPersistent = true;
         return this.identityKeyPair;
       }
-    } catch (e) {
+    } catch (_e) {
       // IndexedDB 不可用：使用会话级身份
     }
 
@@ -458,7 +458,7 @@ export class CryptoManager {
     try {
       await idbPut('device-identity', this.identityKeyPair);
       this.identityPersistent = true;
-    } catch (e) {
+    } catch (_e) {
       // 持久化失败：身份随会话变化，信任回退到旧指纹
       console.warn('[Crypto] 设备身份无法持久化，信任验证回退到旧逻辑');
     }

@@ -14,7 +14,7 @@ const DEBUG_ENABLED = (() => {
       return true;
     }
     return localStorage.getItem('clouddrop_debug') === '1';
-  } catch (e) {
+  } catch (_e) {
     return false;
   }
 })();

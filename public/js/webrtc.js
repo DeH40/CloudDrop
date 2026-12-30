@@ -142,7 +142,7 @@ async function checkStunServerHealth(stunUrl, timeoutMs = 2000) {
           cleanup();
           resolve(null);
         });
-    } catch (error) {
+    } catch (_error) {
       resolve(null);
     }
   });
@@ -245,7 +245,7 @@ async function fetchIceServers(forceRefresh = false) {
           return cachedIceServers;
         }
       }
-    } catch (e) {
+    } catch (_e) {
       // Corrupt sessionStorage entry - ignore and refetch
     }
   }
@@ -285,7 +285,7 @@ async function fetchIceServers(forceRefresh = false) {
               timestamp: cachedIceServersTimestamp,
             }),
           );
-        } catch (e) {
+        } catch (_e) {
           // Storage full/unavailable - non-fatal
         }
 
@@ -711,7 +711,7 @@ export class WebRTCManager {
           );
           // Silent switch if already in background recovery mode or during silent prewarm race
           const racing = this.connectionRacing.get(peerId);
-          const isSilentRace = !!(racing && racing.silent && !racing.resolved);
+          const isSilentRace = !!(racing?.silent && !racing.resolved);
           this._switchToRelay(
             peerId,
             'P2P连接失败，已切换到中继传输',
@@ -739,7 +739,7 @@ export class WebRTCManager {
         );
         // Silent switch if already in background recovery mode or during silent prewarm race
         const racing = this.connectionRacing.get(peerId);
-        const isSilentRace = !!(racing && racing.silent && !racing.resolved);
+        const isSilentRace = !!(racing?.silent && !racing.resolved);
         this._switchToRelay(
           peerId,
           'P2P连接失败，已切换到中继传输',
@@ -1085,7 +1085,7 @@ export class WebRTCManager {
     // Toast is only shown when user actively initiates a transfer
     const existingChannel = this.dataChannels.get(peerId);
     const isInRelayMode = this.relayMode.get(peerId);
-    if (!existingChannel || existingChannel.readyState !== 'open') {
+    if (existingChannel?.readyState !== 'open') {
       if (!isInRelayMode) {
         // Silent update - only badge, no toast
         this._notifyConnectionState(peerId, 'connecting', null);
@@ -1187,7 +1187,7 @@ export class WebRTCManager {
     const pc = this.connections.get(peerId);
 
     // Only add if we have a connection with remote description set
-    if (pc && pc.remoteDescription && pc.remoteDescription.type) {
+    if (pc?.remoteDescription?.type) {
       try {
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
         debugLog(`[WebRTC] Added ICE candidate from ${peerId}`);
@@ -1250,7 +1250,7 @@ export class WebRTCManager {
 
     // Verify we have a working P2P channel
     const dc = this.dataChannels.get(peerId);
-    if (!dc || dc.readyState !== 'open') {
+    if (dc?.readyState !== 'open') {
       debugLog(`[WebRTC] No P2P channel available, using relay for ${peerId}`);
       this._switchToRelay(peerId, null, true);
       return this._sendFileDataViaRelay(peerId, file, fileId);
@@ -1313,7 +1313,7 @@ export class WebRTCManager {
       } else {
         // Verify we have a working P2P channel
         const dc = this.dataChannels.get(peerId);
-        if (!dc || dc.readyState !== 'open') {
+        if (dc?.readyState !== 'open') {
           debugLog(
             `[WebRTC] No P2P channel for batch, using relay for ${meta.name}`,
           );
@@ -1895,10 +1895,10 @@ export class WebRTCManager {
   /**
    * Handle ACK from receiver
    */
-  handleRelayAck(peerId, data) {
+  handleRelayAck(_peerId, data) {
     const { fileId, acks } = data;
     const transfer = this.activeTransfers.get(fileId);
-    if (!transfer || transfer.direction !== 'send') return;
+    if (transfer?.direction !== 'send') return;
 
     // Process acknowledged chunks
     for (const index of acks) {
@@ -2023,7 +2023,7 @@ export class WebRTCManager {
     const expectedCount = transfer.expectedCount || transfer.totalChunks;
     const missing = [];
     for (let i = 0; i < expectedCount; i++) {
-      if (!transfer.receivedIndices || !transfer.receivedIndices.has(i)) {
+      if (!transfer.receivedIndices?.has(i)) {
         missing.push(i);
       }
     }
@@ -2185,7 +2185,7 @@ export class WebRTCManager {
    * 初始化接收存储：IndexedDB 可用则分块落盘（大文件不占内存），
    * 否则回退到内存数组
    */
-  async _initTransferStorage(transfer, fileId, totalChunks) {
+  async _initTransferStorage(transfer, fileId, _totalChunks) {
     transfer.useIdb = await chunkStore.isAvailable();
     transfer.chunkCount = 0;
     if (transfer.useIdb) {
@@ -2222,8 +2222,7 @@ export class WebRTCManager {
         const existingTransfer = this.incomingTransfers.get(peerId);
 
         if (
-          existingTransfer &&
-          existingTransfer.confirmed &&
+          existingTransfer?.confirmed &&
           existingTransfer.fileId === msg.fileId
         ) {
           // Transfer was already confirmed, update with actual start time
@@ -2316,7 +2315,7 @@ export class WebRTCManager {
                   ok: !!blob,
                 }),
               );
-            } catch (e) {
+            } catch (_e) {
               /* 忽略 */
             }
           }
@@ -2438,8 +2437,7 @@ export class WebRTCManager {
       const existingTransfer = this.incomingTransfers.get(peerId);
 
       if (
-        existingTransfer &&
-        existingTransfer.confirmed &&
+        existingTransfer?.confirmed &&
         existingTransfer.fileId === data.fileId
       ) {
         // Transfer was already confirmed - RESET chunk state to avoid stale data!
@@ -2570,10 +2568,7 @@ export class WebRTCManager {
         }
 
         // Skip duplicate chunks (from retransmission)
-        if (
-          transfer.receivedIndices &&
-          transfer.receivedIndices.has(chunkIndex)
-        ) {
+        if (transfer.receivedIndices?.has(chunkIndex)) {
           debugLog(`[WebRTC] Skipping duplicate chunk ${chunkIndex}`);
           // Still send ACK for duplicate to confirm receipt
           this._sendChunkAck(peerId, data.fileId, [chunkIndex]);
@@ -2676,7 +2671,7 @@ export class WebRTCManager {
 
     // Verify we have a working P2P channel
     const dc = this.dataChannels.get(peerId);
-    if (!dc || dc.readyState !== 'open') {
+    if (dc?.readyState !== 'open') {
       debugLog(
         `[WebRTC] No P2P channel available for text, using relay for ${peerId}`,
       );
@@ -2696,10 +2691,9 @@ export class WebRTCManager {
     // Pre-check: use the connection's SCTP max message size when available
     // (浏览器实现有差异，固定 200KB 在部分浏览器仍会发送失败)
     const pc = this.connections.get(peerId);
-    const maxPayload =
-      pc && pc.sctp && pc.sctp.maxMessageSize
-        ? Math.floor(pc.sctp.maxMessageSize * 0.9)
-        : MAX_TEXT_PAYLOAD;
+    const maxPayload = pc?.sctp?.maxMessageSize
+      ? Math.floor(pc.sctp.maxMessageSize * 0.9)
+      : MAX_TEXT_PAYLOAD;
 
     if (payload.length > maxPayload) {
       throw new Error(ERROR_CODES.MESSAGE_TOO_LARGE);
@@ -2865,18 +2859,18 @@ export class WebRTCManager {
    */
   _rejectAllWaiters(error) {
     for (const mapKey of ['channelWaiters', 'keyWaiters']) {
-      for (const [key, waiter] of this[mapKey].entries()) {
+      for (const [_key, waiter] of this[mapKey].entries()) {
         clearTimeout(waiter.timer);
         try {
           waiter.reject(error);
-        } catch (e) {
+        } catch (_e) {
           /* ignore */
         }
       }
       this[mapKey].clear();
     }
     // 补发定时器
-    for (const [peerId, transfer] of this.incomingTransfers.entries()) {
+    for (const [_peerId, transfer] of this.incomingTransfers.entries()) {
       if (transfer.retransmitTimer) clearTimeout(transfer.retransmitTimer);
     }
   }
@@ -2918,7 +2912,7 @@ export class WebRTCManager {
     // A race (e.g. silent prewarm) is already in progress for this peer - reuse
     // its outcome instead of starting a second, competing race
     const inFlightRace = this.connectionRacing.get(peerId);
-    if (inFlightRace && inFlightRace.promise) {
+    if (inFlightRace?.promise) {
       debugLog(`[WebRTC] Reusing in-flight race for ${peerId}`);
       const result = await inFlightRace.promise;
       if (result === 'p2p' || result === 'relay') {
@@ -3360,10 +3354,10 @@ export class WebRTCManager {
     this._rejectAllWaiters(new Error('Manager destroyed'));
 
     // 未决的文件确认请求全部终止
-    for (const [fileId, pending] of this.pendingFileRequests.entries()) {
+    for (const [_fileId, pending] of this.pendingFileRequests.entries()) {
       try {
         pending.reject(new Error(ERROR_CODES.FILE_CANCELLED));
-      } catch (e) {
+      } catch (_e) {
         /* ignore */
       }
     }
@@ -3374,7 +3368,7 @@ export class WebRTCManager {
     this.closeAll();
 
     // 清理未完成的接收传输及其落盘分块
-    for (const [peerId, transfer] of this.incomingTransfers.entries()) {
+    for (const [_peerId, transfer] of this.incomingTransfers.entries()) {
       if (transfer.useIdb && transfer.fileId) {
         chunkStore.deleteFile(transfer.fileId).catch(() => {});
       }

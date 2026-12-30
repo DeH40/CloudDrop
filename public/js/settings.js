@@ -3,7 +3,6 @@
  */
 import { i18n } from './i18n.js';
 import * as ui from './ui.js';
-import { debugLog } from './logger.js';
 import { STORAGE_KEYS, DEFAULT_SETTINGS } from './config.js';
 import { cryptoManager } from './crypto.js';
 
@@ -494,7 +493,7 @@ export const SettingsMixin = {
 
     sliders.forEach((slider) => {
       slider.addEventListener('input', (e) => {
-        const value = parseInt(e.target.value);
+        const value = parseInt(e.target.value, 10);
         inputs.forEach((i) => {
           i.value = value;
         });
@@ -503,13 +502,16 @@ export const SettingsMixin = {
         });
       });
       slider.addEventListener('change', (e) => {
-        this.updateSetting('relayFallbackTimeout', parseInt(e.target.value));
+        this.updateSetting(
+          'relayFallbackTimeout',
+          parseInt(e.target.value, 10),
+        );
       });
     });
 
     inputs.forEach((input) => {
       input.addEventListener('change', (e) => {
-        const value = this.clampTimeout(parseInt(e.target.value) || 5);
+        const value = this.clampTimeout(parseInt(e.target.value, 10) || 5);
         e.target.value = value;
         inputs.forEach((i) => {
           if (i !== e.target) i.value = value;
@@ -609,7 +611,7 @@ export const SettingsMixin = {
 
     // 添加取消信任按钮事件
     container.querySelectorAll('.btn-untrust').forEach((btn) => {
-      btn.addEventListener('click', async (e) => {
+      btn.addEventListener('click', async (_e) => {
         const fingerprint = btn.dataset.fingerprint;
         const info = await this.removeTrustedDevice(fingerprint);
         if (info) {
