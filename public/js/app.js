@@ -175,7 +175,9 @@ export class CloudDrop {
       }
       const msgBtn = card.querySelector('.peer-action-btn[data-action="message"]');
       if (msgBtn) {
-        msgBtn.title = i18n.t('chat.placeholder');
+        const chatLabel = i18n.t('chat.placeholder');
+        msgBtn.title = chatLabel;
+        msgBtn.setAttribute('aria-label', chatLabel);
       }
     });
   }
@@ -1122,9 +1124,16 @@ export class CloudDrop {
     if (el) {
       if (this.roomCode) {
         el.textContent = this.roomCode;
+        if (i18n.isReady) {
+          el.setAttribute('aria-label', `${i18n.t('share.copyCode')}: ${this.roomCode}`);
+        } else {
+          el.setAttribute('aria-label', this.roomCode);
+        }
       } else if (i18n.isReady) {
         // Auto-assigned room, show placeholder until we get the room ID from server
-        el.textContent = i18n.t('room.autoAssigning');
+        const autoText = i18n.t('room.autoAssigning');
+        el.textContent = autoText;
+        el.setAttribute('aria-label', autoText);
       }
     }
   }
@@ -2538,12 +2547,16 @@ export class CloudDrop {
       if (this.isSecureRoom) {
         lockIcon.classList.add('locked');
         if (i18n.isReady) {
-          lockIcon.title = i18n.t('room.secureRoomActive');
+          const label = i18n.t('room.secureRoomActive');
+          lockIcon.title = label;
+          lockIcon.setAttribute('aria-label', label);
         }
       } else {
         lockIcon.classList.remove('locked');
         if (i18n.isReady) {
-          lockIcon.title = i18n.t('room.clickToCreateSecure');
+          const label = i18n.t('room.clickToCreateSecure');
+          lockIcon.title = label;
+          lockIcon.setAttribute('aria-label', label);
         }
       }
     }

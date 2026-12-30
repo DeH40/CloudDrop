@@ -286,23 +286,38 @@ export const ChatMixin = {
 
         const bubble = document.createElement('div');
         bubble.className = 'chat-bubble chat-bubble-image';
-        bubble.appendChild(imgEl);
+        if (!msg.failed) {
+          const imageBtn = document.createElement('button');
+          imageBtn.type = 'button';
+          imageBtn.className = 'chat-image-btn btn-reset';
+          const fullscreenLabel = i18n.t('chat.imageFullscreen');
+          imageBtn.title = fullscreenLabel;
+          if (typeof imageBtn.setAttribute === 'function') {
+            imageBtn.setAttribute('aria-label', fullscreenLabel);
+          }
+          imageBtn.appendChild(imgEl);
+          imageBtn.addEventListener('click', () => {
+            this.showImageFullscreen(safeSrc);
+          });
+          bubble.appendChild(imageBtn);
+        } else {
+          // Disable fullscreen preview while failed; explicit retry button handles retry
+          bubble.appendChild(imgEl);
+        }
         wrapper.appendChild(bubble);
         msgEl.appendChild(wrapper);
 
-        // Add click handler for fullscreen view (disabled while failed so click triggers retry)
-        if (!msg.failed) {
-          imgEl.addEventListener('click', () => {
-            this.showImageFullscreen(safeSrc);
-          });
-        }
-
         // Copy button
         const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
         copyBtn.className = 'chat-copy-btn';
-        copyBtn.title = i18n.t('chat.copyImage');
+        const copyImageLabel = i18n.t('chat.copyImage');
+        copyBtn.title = copyImageLabel;
+        if (typeof copyBtn.setAttribute === 'function') {
+          copyBtn.setAttribute('aria-label', copyImageLabel);
+        }
         copyBtn.innerHTML = `
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="9" y="9" width="13" height="13" rx="2"/>
             <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
           </svg>
@@ -326,11 +341,12 @@ export const ChatMixin = {
       }
     } else {
       // Text message
+      const copyMessageLabel = ui.escapeHtml(i18n.t('chat.copyMessage'));
       msgEl.innerHTML = `
         <div class="chat-bubble-wrapper">
           <div class="chat-bubble">${ui.escapeHtml(msg.text)}</div>
-          <button class="chat-copy-btn" title="${i18n.t('chat.copyMessage')}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button type="button" class="chat-copy-btn" title="${copyMessageLabel}" aria-label="${copyMessageLabel}">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="9" y="9" width="13" height="13" rx="2"/>
               <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
             </svg>
@@ -347,10 +363,28 @@ export const ChatMixin = {
       });
     }
 
-    // Add click event for retry on failed messages (text and image)
+    // Render explicit retry button beside bubble for failed messages (text and image)
     if (msg.failed && (!msg.messageType || (msg.messageType === 'image' && msg.imageData))) {
-      msgEl.style.cursor = 'pointer';
-      msgEl.addEventListener('click', () => this.retryMessage(peerId, index));
+      const wrapper = msgEl.querySelector('.chat-bubble-wrapper') || msgEl;
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'chat-retry-btn';
+      const retryLabel = i18n.t('chat.failed');
+      retryBtn.title = retryLabel;
+      if (typeof retryBtn.setAttribute === 'function') {
+        retryBtn.setAttribute('aria-label', retryLabel);
+      }
+      retryBtn.innerHTML = `
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M23 4v6h-6"/>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+        </svg>
+      `;
+      retryBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        return this.retryMessage(peerId, index);
+      });
+      wrapper.appendChild(retryBtn);
     }
 
     return msgEl;

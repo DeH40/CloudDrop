@@ -251,6 +251,20 @@ body::after {
   mix-blend-mode: multiply;
 }
 
+/* Shared button reset for native buttons styled as custom controls */
+.btn-reset {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
 /* ============================================
    Accessibility Utilities
    ============================================ */
@@ -740,11 +754,21 @@ body::after {
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  cursor: pointer;
+  cursor: default;
   transition: all var(--transition-normal);
   animation: scaleIn 0.3s ease;
   box-shadow: var(--glass-shadow), var(--glass-inner);
   overflow: hidden;
+}
+
+.peer-card-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  border-radius: var(--radius-md);
+  position: relative;
+  z-index: 1;
 }
 
 .peer-card::before {
@@ -851,13 +875,20 @@ body::after {
 
 .peer-safety-code {
   display: none;
+  position: relative;
+  z-index: 2;
   font-size: 10px;
   font-family: 'SF Mono', 'Fira Code', monospace;
   letter-spacing: 1px;
   color: var(--text-muted);
   opacity: 0.85;
   margin-top: 2px;
+  border-radius: var(--radius-sm);
   cursor: help;
+}
+
+.peer-safety-code[hidden] {
+  display: none;
 }
 
 .peer-safety-code.visible {
@@ -1044,6 +1075,8 @@ body::after {
 }
 
 .peer-card:hover .peer-action-btn,
+.peer-card:focus-within .peer-action-btn,
+.peer-action-btn:focus-visible,
 .peer-action-btn.has-unread {
   opacity: 1;
   transform: scale(1);
@@ -1923,7 +1956,8 @@ body::after {
   transform: scale(1.1);
 }
 
-.peer-trusted-badge:hover::after {
+.peer-trusted-badge:hover::after,
+.peer-trusted-badge:focus-visible::after {
   content: attr(data-tooltip);
   position: absolute;
   bottom: 100%;
@@ -3494,10 +3528,43 @@ body::after {
   height: 14px;
 }
 
-/* Desktop: show on hover */
-.chat-message:hover .chat-copy-btn {
+/* Desktop: show on hover or keyboard focus */
+.chat-message:hover .chat-copy-btn,
+.chat-message:focus-within .chat-copy-btn,
+.chat-copy-btn:focus-visible {
   opacity: 1;
   transform: scale(1);
+}
+
+.chat-retry-btn {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(248, 113, 113, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  border-radius: var(--radius-sm);
+  color: var(--status-error);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  box-shadow: var(--glass-inner);
+}
+
+.chat-retry-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.chat-retry-btn:hover {
+  background: rgba(248, 113, 113, 0.28);
+  border-color: rgba(248, 113, 113, 0.7);
+  color: var(--text-on-accent);
+}
+
+.chat-retry-btn:active {
+  transform: scale(0.95);
 }
 
 .chat-copy-btn:hover {
@@ -3619,11 +3686,6 @@ body::after {
 
 .chat-message.failed .chat-time {
   color: var(--status-error);
-  cursor: pointer;
-}
-
-.chat-message.failed .chat-time:hover {
-  text-decoration: underline;
 }
 
 /* Input disabled state */
@@ -3721,6 +3783,12 @@ body::after {
   background: transparent;
 }
 
+.chat-image-btn {
+  display: block;
+  border-radius: var(--radius-md);
+  line-height: 0;
+}
+
 .chat-bubble-image img {
   display: block;
   max-width: 100%;
@@ -3730,6 +3798,8 @@ body::after {
   transition: transform var(--transition-fast);
 }
 
+.chat-image-btn:hover img,
+.chat-image-btn:focus-visible img,
 .chat-bubble-image img:hover {
   transform: scale(1.02);
 }
@@ -5259,9 +5329,19 @@ body::after {
   }
 }
 
-/* Better focus states for accessibility */
+/* Better focus states for accessibility (WCAG 2.2 Technique C45) */
 .btn:focus-visible,
-.peer-card:focus-visible,
+.btn-reset:focus-visible,
+.btn-icon:focus-visible,
+.peer-card-main:focus-visible,
+.peer-action-btn:focus-visible,
+.peer-safety-code:focus-visible,
+.peer-trusted-badge:focus-visible,
+.chat-image-btn:focus-visible,
+.chat-copy-btn:focus-visible,
+.chat-retry-btn:focus-visible,
+.room-lock-icon:focus-visible,
+.room-code:focus-visible,
 .mobile-nav-btn:focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;

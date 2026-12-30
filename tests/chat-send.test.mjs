@@ -22,6 +22,7 @@ class El {
     this.src = '';
     this.alt = '';
     this.title = '';
+    this._attributes = new Map();
     this.scrollTop = 0;
     this.scrollHeight = 100;
     this._listeners = new Map();
@@ -109,6 +110,14 @@ class El {
 
   focus() {
     this.focused = true;
+  }
+
+  setAttribute(name, value) {
+    this._attributes.set(name, String(value));
+  }
+
+  getAttribute(name) {
+    return this._attributes.has(name) ? this._attributes.get(name) : null;
   }
 
   querySelector(sel) {
@@ -239,15 +248,18 @@ test('text send failure transitions to .failed and enables click-to-retry', asyn
 
   await app.handleSendChat();
 
-  // DOM node should now be .failed and clickable
+  // DOM node should now be .failed with an explicit native retry button
   assert.equal(container.children.length, 1);
   const failedEl = container.children[0];
   assert.equal(failedEl.classList.contains('sending'), false);
   assert.equal(failedEl.classList.contains('failed'), true);
-  assert.equal(failedEl.style.cursor, 'pointer');
-  assert.equal((failedEl._listeners.get('click') || []).length, 1);
+  assert.equal((failedEl._listeners.get('click') || []).length, 0);
+  const retryBtn = failedEl.querySelector('.chat-retry-btn');
+  assert.ok(retryBtn, 'failed text message should render explicit .chat-retry-btn');
+  assert.equal(retryBtn.tagName, 'BUTTON');
+  assert.equal(retryBtn.type, 'button');
 
-  // Click to retry while still failing
+  // Click retry button
   const retryGate = deferred();
   shouldFail = false;
   app.webrtc.sendText = async (peerId, payload) => {
@@ -255,7 +267,7 @@ test('text send failure transitions to .failed and enables click-to-retry', asyn
     return await retryGate.promise;
   };
 
-  const retryResults = failedEl.click();
+  const retryResults = retryBtn.click();
   // Immediately transitions to .sending
   const retryingEl = container.children[0];
   assert.equal(retryingEl.classList.contains('sending'), true);
@@ -328,27 +340,34 @@ test('failed image message disables fullscreen click and supports click-to-retry
   const failedImgMsg = container.children[0];
   assert.equal(failedImgMsg.classList.contains('failed'), true);
   assert.equal(failedImgMsg.classList.contains('sending'), false);
-  assert.equal(failedImgMsg.style.cursor, 'pointer');
+  assert.equal((failedImgMsg._listeners.get('click') || []).length, 0);
 
-  // Clicking the img element while failed should NOT open fullscreen, and should bubble to retry
+  // Fullscreen preview button must be suppressed while failed
   const imgEl = failedImgMsg.querySelector('img');
   assert.ok(imgEl, 'image element should be rendered inside failed image message');
   assert.equal((imgEl._listeners.get('click') || []).length, 0, 'fullscreen click must be suppressed while failed');
+  assert.equal(failedImgMsg.querySelector('.chat-image-btn'), null, 'fullscreen button must not render while failed');
 
-  // Click triggers retry (bubbling from imgEl to failedImgMsg)
-  await Promise.all(failedImgMsg.click());
+  // Explicit native retry button triggers retry
+  const retryBtn = failedImgMsg.querySelector('.chat-retry-btn');
+  assert.ok(retryBtn, 'failed image message should render explicit .chat-retry-btn');
+  assert.equal(retryBtn.tagName, 'BUTTON');
+  assert.equal(retryBtn.type, 'button');
+  await Promise.all(retryBtn.click());
 
   assert.equal(app.fullscreenImages.length, 0);
   assert.equal(app.sentPayloads.length, 2);
   const retriedPayload = JSON.parse(app.sentPayloads[1].payload);
   assert.deepEqual(retriedPayload, { type: 'image', data: sampleImage });
 
-  // After retry succeeds, message is no longer failed and img click opens fullscreen
+  // After retry succeeds, message is no longer failed and .chat-image-btn opens fullscreen
   const sentImgMsg = container.children[0];
   assert.equal(sentImgMsg.classList.contains('failed'), false);
   assert.equal(sentImgMsg.classList.contains('sending'), false);
-  const sentImgEl = sentImgMsg.querySelector('img');
-  sentImgEl.click();
+  assert.equal(sentImgMsg.querySelector('.chat-retry-btn'), null);
+  const sentImgBtn = sentImgMsg.querySelector('.chat-image-btn');
+  assert.ok(sentImgBtn, 'sent image should be wrapped in .chat-image-btn');
+  sentImgBtn.click();
   assert.deepEqual(app.fullscreenImages, [sampleImage]);
 });
 

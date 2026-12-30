@@ -386,8 +386,17 @@ export function createPeerCard(peer) {
   const icon = Object.hasOwn(deviceIcons, deviceType) ? deviceIcons[deviceType] : deviceIcons.desktop;
   const deviceLabel = getDeviceLabel(deviceType);
 
+  const sendBtn = document.createElement('button');
+  sendBtn.type = 'button';
+  sendBtn.className = 'peer-card-main btn-reset';
+  sendBtn.dataset.action = 'send-file';
+  sendBtn.title = i18n.t('quickActions.sendFile');
+
   const avatar = document.createElement('div');
   avatar.classList.add('peer-avatar', deviceType);
+  if (typeof avatar.setAttribute === 'function') {
+    avatar.setAttribute('aria-hidden', 'true');
+  }
   avatar.innerHTML = icon;
 
   const modeBadge = document.createElement('div');
@@ -414,22 +423,31 @@ export function createPeerCard(peer) {
   browserEl.className = 'peer-browser';
   browserEl.textContent = peer.browserInfo || '';
 
-  const safetyCodeEl = document.createElement('span');
-  safetyCodeEl.className = 'peer-safety-code';
+  sendBtn.appendChild(avatar);
+  sendBtn.appendChild(nameEl);
+  sendBtn.appendChild(deviceEl);
+  sendBtn.appendChild(browserEl);
+
+  const safetyCodeEl = document.createElement('button');
+  safetyCodeEl.type = 'button';
+  safetyCodeEl.className = 'peer-safety-code btn-reset';
   safetyCodeEl.dataset.role = 'safety-code';
+  safetyCodeEl.hidden = true;
 
   const actionBtn = document.createElement('button');
+  actionBtn.type = 'button';
   actionBtn.className = 'peer-action-btn';
   actionBtn.dataset.peerId = peer.id ?? '';
   actionBtn.dataset.action = 'message';
-  actionBtn.title = i18n.t('chat.placeholder');
-  actionBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>';
+  const chatLabel = i18n.t('chat.placeholder');
+  actionBtn.title = chatLabel;
+  if (typeof actionBtn.setAttribute === 'function') {
+    actionBtn.setAttribute('aria-label', chatLabel);
+  }
+  actionBtn.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>';
 
-  card.appendChild(avatar);
+  card.appendChild(sendBtn);
   card.appendChild(modeBadge);
-  card.appendChild(nameEl);
-  card.appendChild(deviceEl);
-  card.appendChild(browserEl);
   card.appendChild(safetyCodeEl);
   card.appendChild(actionBtn);
 
@@ -450,12 +468,22 @@ export function updatePeerSafetyCode(peerId, code) {
 
   if (!code) {
     el.classList.remove('visible');
+    el.hidden = true;
     el.textContent = '';
+    el.title = '';
+    if (typeof el.removeAttribute === 'function') {
+      el.removeAttribute('aria-label');
+    }
     return;
   }
 
+  const hint = i18n.t('transfer.safetyCodeClickHint');
+  el.hidden = false;
   el.textContent = `🔒 ${code}`;
-  el.title = i18n.t('transfer.safetyCodeClickHint');
+  el.title = hint;
+  if (typeof el.setAttribute === 'function') {
+    el.setAttribute('aria-label', `${code} - ${hint}`);
+  }
   el.classList.add('visible');
 }
 
@@ -547,20 +575,27 @@ export function updatePeerConnectionMode(peerId, mode) {
 }
 
 // Add peer to grid
-// Add peer to grid
 export function addPeerToGrid(peer, grid, onClick) {
   // Check if peer already exists
   const existingCard = grid.querySelector(`[data-peer-id="${peer.id}"]`);
-  
+
   const card = createPeerCard(peer);
-  card.addEventListener('click', (e) => onClick(peer, e));
+  const sendBtn = card.querySelector('.peer-card-main');
+  const actionBtn = card.querySelector('.peer-action-btn');
+
+  if (sendBtn) {
+    sendBtn.addEventListener('click', (e) => onClick(peer, e));
+  }
+  if (actionBtn) {
+    actionBtn.addEventListener('click', (e) => onClick(peer, e));
+  }
 
   if (existingCard) {
     grid.replaceChild(card, existingCard);
   } else {
     grid.appendChild(card);
   }
-  
+
   updateEmptyState();
 }
 
