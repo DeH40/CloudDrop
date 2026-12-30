@@ -28,7 +28,17 @@ This guide summarizes the project, commands, coding standards, and architectural
     ```
     *Runs `wrangler dev`. This starts a local server (usually port 8787) emulating the Cloudflare Workers environment.*
 
-*   **Deploy to Cloudflare**
+*   **Validate Worker Bundle (Dry Run)**
+    ```bash
+    npm run build:check
+    ```
+    *Runs `wrangler deploy --dry-run` to validate `wrangler.toml` bindings, migrations, and production Worker bundling locally without Cloudflare credentials. Executed automatically in CI on every push and pull request.*
+
+*   **Deploy to Cloudflare (Automated via GitHub Actions)**
+    - Production deployments are automated via `.github/workflows/deploy.yml` under the `production` GitHub Environment (requiring `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` environment secrets).
+    - Trigger a release by pushing a `v*` tag (e.g., `git tag v1.0.1 && git push origin v1.0.1`) or manually via `workflow_dispatch` in GitHub Actions.
+
+*   **Deploy to Cloudflare (Manual Local)**
     ```bash
     npm run deploy
     ```
@@ -43,18 +53,38 @@ This guide summarizes the project, commands, coding standards, and architectural
 
 ### Testing & Linting
 
-*   **Run Tests**
+*   **Type Check**
+    ```bash
+    npm run typecheck
+    ```
+    *Runs `tsc --noEmit` to validate TypeScript types across the project without emitting output files.*
+
+*   **Frontend ESM Syntax Check**
+    ```bash
+    npm run check:syntax
+    ```
+    *Validates ES module syntax for all frontend scripts in `public/js/*.js` with `node --input-type=module --check`.*
+
+*   **Run Unit Tests**
     ```bash
     npm test
     ```
-    *Current Status: No test suite is configured ("echo 'No tests yet'").*
-    *Recommended: When adding tests, use `vitest` with `@cloudflare/vitest-pool-workers`.*
+    *Runs the `node:test` unit test suite (`node --test tests/*.test.mjs`).*
 
-*   **Type Check**
+*   **Run All Fast Checks**
     ```bash
-    npx tsc --noEmit
+    npm run check
     ```
-    *Validates TypeScript types across the project without emitting output files.*
+    *Runs `npm run typecheck`, `npm run check:syntax`, and `npm test` in sequence.*
+
+*   **Run Smoke Test (Pre-PR)**
+    ```bash
+    npm run smoke
+    ```
+    *Runs `node tests/smoke-ci.mjs`, starting `wrangler dev` to verify HTTP responses, security headers, and WebSocket room join. Run this before opening a pull request to match all checks in `.github/workflows/ci.yml`.*
+
+*   **Git Pre-Commit Hook**
+    *Running `npm install` automatically configures `git config core.hooksPath .githooks` via the `prepare` script (and exits cleanly outside a Git checkout). On every `git commit`, `.githooks/pre-commit` runs `npm run typecheck`, checks staged `public/js/*.js` files for ESM syntax errors, and runs `npm test`. The slower `npm run smoke` check is intentionally excluded from the commit hook and should be run manually before pushing.*
 
 ## Code Style & Guidelines
 
