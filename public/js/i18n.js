@@ -67,7 +67,7 @@ export class I18n {
     }
 
     // 3. Check browser language
-    const browserLang = navigator.language || navigator.userLanguage;
+    const browserLang = navigator.language || '';
     const langCode = browserLang.split('-')[0].toLowerCase();
 
     // Map browser language codes to supported locales
