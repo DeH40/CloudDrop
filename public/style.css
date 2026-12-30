@@ -1505,13 +1505,6 @@ body::after {
   height: 18px;
 }
 
-/* Legacy receive-prompt for backward compatibility */
-.receive-prompt {
-  margin-bottom: var(--space-lg);
-  color: var(--text-primary);
-  font-size: var(--font-size-base);
-}
-
 /* Trust Device Option */
 .receive-trust-option {
   margin-top: var(--space-lg);
@@ -1776,28 +1769,6 @@ body::after {
   display: flex;
   gap: var(--space-md);
   justify-content: flex-end;
-}
-
-/* ============================================
-   Received Text Modal
-   ============================================ */
-.received-from {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  margin-bottom: var(--space-md);
-}
-
-.received-text {
-  padding: var(--space-md);
-  background: var(--bg-glass);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font-size: var(--font-size-base);
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 200px;
-  overflow-y: auto;
-  margin-bottom: var(--space-lg);
 }
 
 /* ============================================
@@ -2787,10 +2758,6 @@ body::after {
   }
 }
 
-.animate-spin {
-  animation: spin 1s linear infinite;
-}
-
 /* ============================================
    Scrollbar Styling
    ============================================ */
@@ -3270,10 +3237,6 @@ body::after {
     opacity: 0.7;
     transform: scale(0.95);
   }
-}
-
-.peer-action-history {
-  right: calc(var(--space-sm) + 32px);
 }
 
 /* Message sending states */
@@ -4279,30 +4242,6 @@ body::after {
   display: none;
 }
 
-/* Peer count badge */
-.peer-count-badge {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  background: var(--status-success);
-  color: var(--text-on-accent);
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.mobile-nav-btn .peer-count-badge {
-  position: static;
-  margin-left: 4px;
-  transform: translateY(-8px);
-}
-
 @media (max-width: 640px) {
   .mobile-bottom-bar {
     display: block;
@@ -4623,43 +4562,6 @@ body::after {
 }
 
 /* ============================================
-   Pull to Refresh Indicator (Visual hint)
-   ============================================ */
-.pull-indicator {
-  position: fixed;
-  top: calc(56px + var(--safe-area-top));
-  left: 50%;
-  transform: translateX(-50%) translateY(-60px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  background: var(--bg-secondary);
-  border-radius: 50%;
-  box-shadow: var(--shadow-md);
-  opacity: 0;
-  transition: transform 0.3s ease, opacity 0.3s ease;
-  z-index: 50;
-  pointer-events: none;
-}
-
-.pull-indicator svg {
-  width: 20px;
-  height: 20px;
-  color: var(--accent-primary);
-}
-
-.pull-indicator.visible {
-  opacity: 1;
-  transform: translateX(-50%) translateY(10px);
-}
-
-.pull-indicator.refreshing svg {
-  animation: spin 1s linear infinite;
-}
-
-/* ============================================
    Chat Empty State
    ============================================ */
 .chat-empty-state {
@@ -4690,21 +4592,6 @@ body::after {
 }
 
 /* ============================================
-   Haptic Feedback Classes
-   ============================================ */
-.haptic-light {
-  /* Used with JS for light haptic feedback */
-}
-
-.haptic-medium {
-  /* Used with JS for medium haptic feedback */
-}
-
-.haptic-heavy {
-  /* Used with JS for heavy haptic feedback */
-}
-
-/* ============================================
    Improved Touch Scrolling
    ============================================ */
 .peers-grid,
@@ -4712,21 +4599,6 @@ body::after {
 .modal-body {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-}
-
-/* ============================================
-   Mobile File Input Hidden Label
-   ============================================ */
-.file-input-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }
 
 /* ============================================
@@ -5031,49 +4903,6 @@ body::after {
   }
 }
 
-/* Loading skeleton for peer cards */
-.peer-card-skeleton {
-  background: var(--bg-glass);
-  border-radius: var(--radius-lg);
-  padding: var(--space-lg);
-  animation: skeleton-pulse 1.5s ease-in-out infinite;
-}
-
-@keyframes skeleton-pulse {
-
-  0%,
-  100% {
-    opacity: 0.4;
-  }
-
-  50% {
-    opacity: 0.8;
-  }
-}
-
-.skeleton-avatar {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--alpha-10);
-  margin: 0 auto var(--space-md);
-}
-
-.skeleton-text {
-  height: 14px;
-  background: var(--alpha-10);
-  border-radius: var(--radius-sm);
-  margin: var(--space-xs) auto;
-}
-
-.skeleton-text.short {
-  width: 60%;
-}
-
-.skeleton-text.long {
-  width: 80%;
-}
-
 /* Better focus states for accessibility (WCAG 2.2 C45, G195) */
 a:focus-visible,
 button:focus-visible,
@@ -5107,11 +4936,6 @@ select:focus-visible,
 /* Smooth page transitions */
 .app {
   transition: opacity 0.3s ease;
-}
-
-.app.transitioning {
-  opacity: 0.7;
-  pointer-events: none;
 }
 
 /* Connection status improvements for mobile */
