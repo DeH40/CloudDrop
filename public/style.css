@@ -1892,8 +1892,10 @@ body::after {
 
 /* Small icon button */
 .btn-icon-sm {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
 }
 
 .btn-icon-sm svg {
@@ -2277,8 +2279,10 @@ body::after {
   }
 
   .room-info .btn-icon {
-    width: 20px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
   }
 
   .room-info .btn-icon svg {
@@ -3628,6 +3632,7 @@ body::after {
 
 .settings-popover-slider-container {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-sm);
@@ -3635,20 +3640,38 @@ body::after {
 
 .settings-popover-slider {
   flex: 1;
+  min-width: 0;
   -webkit-appearance: none;
   appearance: none;
+  height: 24px;
+  min-height: 24px;
+  background: transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.settings-popover-slider::-webkit-slider-runnable-track {
   height: 4px;
   background: var(--alpha-10);
   border-radius: 2px;
-  cursor: pointer;
+}
+
+.settings-popover-slider::-moz-range-track {
+  height: 4px;
+  background: var(--alpha-10);
+  border-radius: 2px;
 }
 
 .settings-popover-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 16px;
-  height: 16px;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin-top: -10px;
+  border: 4px solid transparent;
   background: var(--accent-primary);
+  background-clip: content-box;
   border-radius: 50%;
   cursor: pointer;
   transition: transform var(--transition-fast);
@@ -3659,10 +3682,12 @@ body::after {
 }
 
 .settings-popover-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 4px solid transparent;
   background: var(--accent-primary);
-  border: none;
+  background-clip: content-box;
   border-radius: 50%;
   cursor: pointer;
 }
@@ -3899,6 +3924,7 @@ body::after {
 
 .settings-slider-container {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-sm);
@@ -3906,20 +3932,38 @@ body::after {
 
 .settings-slider {
   flex: 1;
+  min-width: 0;
   -webkit-appearance: none;
   appearance: none;
+  height: 24px;
+  min-height: 24px;
+  background: transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.settings-slider::-webkit-slider-runnable-track {
   height: 6px;
   background: var(--alpha-10);
   border-radius: 3px;
-  cursor: pointer;
+}
+
+.settings-slider::-moz-range-track {
+  height: 6px;
+  background: var(--alpha-10);
+  border-radius: 3px;
 }
 
 .settings-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 20px;
-  height: 20px;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin-top: -9px;
+  border: 2px solid transparent;
   background: var(--accent-primary);
+  background-clip: content-box;
   border-radius: 50%;
   cursor: pointer;
   transition: transform var(--transition-fast);
@@ -3931,10 +3975,12 @@ body::after {
 }
 
 .settings-slider::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 2px solid transparent;
   background: var(--accent-primary);
-  border: none;
+  background-clip: content-box;
   border-radius: 50%;
   cursor: pointer;
 }
@@ -4200,23 +4246,24 @@ body::after {
   height: 100%;
   max-width: 400px;
   margin: 0 auto;
-  padding: 0 var(--space-md);
+  padding: 0 var(--space-sm);
 }
 
 .mobile-nav-btn {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-sm) var(--space-xs);
   background: transparent;
   border: none;
   border-radius: var(--radius-lg);
   color: var(--text-muted);
   cursor: pointer;
   transition: all var(--transition-fast);
-  min-width: 64px;
+  min-width: 0;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -4239,10 +4286,15 @@ body::after {
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.02em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Primary action button in center */
 .mobile-nav-btn.primary {
+  flex: 0 0 56px;
   width: 56px;
   height: 56px;
   min-width: 56px;
@@ -4307,8 +4359,9 @@ body::after {
   }
 
   .mobile-nav-btn {
-    padding: var(--space-xs) var(--space-sm);
-    min-width: 48px;
+    flex: 1 1 0;
+    padding: var(--space-xs) var(--space-xs);
+    min-width: 0;
   }
 
   .mobile-nav-btn svg {
@@ -4321,6 +4374,7 @@ body::after {
   }
 
   .mobile-nav-btn.primary {
+    flex: 0 0 44px;
     width: 44px;
     height: 44px;
     min-width: 44px;
@@ -5485,6 +5539,8 @@ html {
   display: flex;
   align-items: center;
   justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   background: transparent;
   border: none;
