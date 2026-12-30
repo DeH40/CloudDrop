@@ -57,7 +57,9 @@
       "connected": "서버에 연결됨",
       "disconnected": "서버와 연결 끊김",
       "connecting": "서버에 연결 중..."
-    }
+    },
+    "reconnect": "다시 연결",
+    "reconnectTooltip": "서버에 즉시 다시 연결"
   },
   "emptyState": {
     "title": "기기 대기 중",
@@ -128,7 +130,15 @@
     "safetyCodeUnavailable": "상대 키가 아직 준비되지 않았습니다",
     "keyChanged": "기기 키가 변경되었습니다",
     "keyChangedTitle": "이 기기의 공개 키가 신뢰 기록과 일치하지 않습니다. 다시 검증하세요",
-    "keyChangedToast": "{{name}}의 키가 변경되어 기존 신뢰가 취소되었습니다"
+    "keyChangedToast": "{{name}}의 키가 변경되어 기존 신뢰가 취소되었습니다",
+    "failedTitle": "전송 실패",
+    "retry": "다시 시도",
+    "errors": {
+      "peerDisconnected": "상대방 기기의 연결이 끊어졌습니다.",
+      "channelClosed": "직접 연결 채널이 예기치 않게 닫혔습니다.",
+      "connectionLost": "연결이 끊어졌습니다. 네트워크를 확인한 후 다시 시도하세요.",
+      "timeout": "데이터를 받지 못해 전송 시간이 초과되었습니다."
+    }
   },
   "fileRequest": {
     "title": "파일 수신",
@@ -229,7 +239,8 @@
   "download": {
     "title": "파일 수신 완료",
     "saveFile": "파일 저장",
-    "saved": "저장됨: {{name}}"
+    "saved": "저장됨: {{name}}",
+    "shareFile": "공유"
   },
   "toast": {
     "peerJoined": "{{name}}이(가) 참가했습니다",
@@ -252,6 +263,8 @@
     "shareFailed": "공유 실패",
     "invalidRoomCode": "6자리 방 코드를 모두 입력하세요",
     "notificationPermissionDenied": "브라우저 알림 권한이 거부되었습니다",
+    "notificationPermissionBlocked": "브라우저에서 알림이 차단되었습니다. 브라우저 사이트 설정에서 다시 허용해 주세요",
+    "notificationNotSupported": "현재 브라우저는 알림을 지원하지 않습니다",
     "filesSent": "{{count}}개의 파일을 보냈습니다"
   },
   "settings": {
@@ -294,7 +307,8 @@
     "room": "방",
     "send": "전송",
     "share": "공유",
-    "settings": "설정"
+    "settings": "설정",
+    "mobileNavLabel": "기본 탐색"
   },
   "quickActions": {
     "title": "전송 대상...",
@@ -350,5 +364,19 @@
     "hint": "아래 기기를 클릭하여 전송하거나 카드 위에 직접 드롭하세요",
     "clickOrDropToSend": "클릭 또는 드롭하여 전송",
     "dropHint": "기기 카드에 드롭하여 바로 전송하거나 빈 공간에 드롭하여 대기"
+  },
+  "stagedShare": {
+    "ariaLabel": "전송 준비된 파일",
+    "title": {
+      "other": "파일 {{count}}개 전송 준비 완료"
+    },
+    "subtitle": "{{size}} · 아래 기기를 탭하여 전송",
+    "clear": "지우기",
+    "moreFiles": "+{{count}}개 더"
+  },
+  "accessibility": {
+    "skipToMain": "본문으로 건너뛰기",
+    "mainHeading": "CloudDrop - 안전한 P2P 파일 공유",
+    "peersHeading": "연결된 기기"
   }
 }
