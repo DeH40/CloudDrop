@@ -281,24 +281,31 @@ export function triggerNotification(type = 'file') {
 
 /**
  * Request browser notification permission
- * @returns {Promise<boolean>} - Returns true if permission granted
+ * @returns {Promise<'granted' | 'denied' | 'blocked' | 'unsupported'>}
  */
 export async function requestNotificationPermission() {
-  if (!('Notification' in window)) {
+  if (typeof window === 'undefined' || !('Notification' in window) || !window.Notification) {
     debugLog('[UI] Browser does not support notifications');
-    return false;
+    return 'unsupported';
   }
 
-  if (Notification.permission === 'granted') {
-    return true;
+  const NotificationAPI = window.Notification;
+
+  if (NotificationAPI.permission === 'granted') {
+    return 'granted';
   }
 
-  if (Notification.permission !== 'denied') {
-    const permission = await Notification.requestPermission();
-    return permission === 'granted';
+  if (NotificationAPI.permission === 'denied') {
+    return 'blocked';
   }
 
-  return false;
+  try {
+    const permission = await NotificationAPI.requestPermission();
+    return permission === 'granted' ? 'granted' : 'denied';
+  } catch (e) {
+    debugLog('[UI] Failed to request notification permission:', e);
+    return 'denied';
+  }
 }
 
 /**
@@ -794,7 +801,66 @@ export function setupModalCloseHandlers() {
 }
 
 // Transfer progress
+export function resetTransferModalState() {
+  const modal = document.getElementById('transferModal');
+  if (modal) modal.classList.remove('is-error');
+  document.querySelector('.progress-container')?.classList.remove('is-error');
+
+  const errorBox = document.getElementById('transferError');
+  if (errorBox) errorBox.hidden = true;
+  const errorText = document.getElementById('transferErrorText');
+  if (errorText) errorText.textContent = '';
+
+  const cancelBtn = document.getElementById('cancelTransfer');
+  if (cancelBtn) cancelBtn.hidden = false;
+  const retryBtn = document.getElementById('retryTransfer');
+  if (retryBtn) retryBtn.hidden = true;
+  const closeBtn = document.getElementById('closeTransferError');
+  if (closeBtn) closeBtn.hidden = true;
+}
+
+export function showTransferError({ title, message, fileName, canRetry = false } = {}) {
+  const modal = document.getElementById('transferModal');
+  if (modal) modal.classList.add('is-error');
+
+  document.querySelector('.transfer-info')?.classList.remove('waiting');
+  const progressContainer = document.querySelector('.progress-container');
+  if (progressContainer) {
+    progressContainer.classList.remove('waiting');
+    progressContainer.classList.add('is-error');
+  }
+  document.querySelector('.transfer-stats')?.classList.remove('waiting');
+
+  const titleEl = document.getElementById('modalTitle');
+  if (titleEl) titleEl.textContent = title || i18n.t('transfer.failedTitle');
+
+  if (fileName) {
+    const fileNameEl = document.getElementById('transferFileName');
+    if (fileNameEl) fileNameEl.textContent = fileName;
+  }
+
+  const speedEl = document.getElementById('transferSpeed');
+  if (speedEl) speedEl.textContent = '-';
+
+  const errorBox = document.getElementById('transferError');
+  const errorText = document.getElementById('transferErrorText');
+  if (errorText) errorText.textContent = message || i18n.t('transfer.errors.connectionLost');
+  if (errorBox) errorBox.hidden = false;
+
+  const cancelBtn = document.getElementById('cancelTransfer');
+  if (cancelBtn) cancelBtn.hidden = true;
+  const retryBtn = document.getElementById('retryTransfer');
+  if (retryBtn) retryBtn.hidden = !canRetry;
+  const closeBtn = document.getElementById('closeTransferError');
+  if (closeBtn) closeBtn.hidden = false;
+
+  showModal('transferModal');
+}
+
 export function updateTransferProgress({ fileName, fileSize, percent, speed, mode }) {
+  // Ensure error state is cleared when progress updates arrive
+  resetTransferModalState();
+
   // Remove waiting state classes when actual transfer starts
   document.querySelector('.transfer-info')?.classList.remove('waiting');
   document.querySelector('.progress-container')?.classList.remove('waiting');
@@ -886,6 +952,12 @@ export function updateConnectionStatus(status) {
       // 设置 hover 提示，说明是否已连接到主服务器
       el.title = i18n.t(`header.connectionStatus.${status}`);
     }
+  }
+
+  const reconnectBtn = document.getElementById('reconnectBtn');
+  if (reconnectBtn) {
+    reconnectBtn.hidden = status !== 'disconnected';
+    reconnectBtn.disabled = status === 'connecting';
   }
 }
 

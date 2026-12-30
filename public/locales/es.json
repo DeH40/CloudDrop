@@ -57,7 +57,9 @@
       "connected": "Conectado al servidor",
       "disconnected": "Desconectado del servidor",
       "connecting": "Conectando al servidor..."
-    }
+    },
+    "reconnect": "Reconectar",
+    "reconnectTooltip": "Reconectar con el servidor de inmediato"
   },
   "emptyState": {
     "title": "Esperando dispositivos",
@@ -131,7 +133,15 @@
     "safetyCodeUnavailable": "La clave del par aún no está lista",
     "keyChanged": "La clave del dispositivo cambió",
     "keyChangedTitle": "La clave pública no coincide con el registro de confianza. Verifica de nuevo",
-    "keyChangedToast": "La clave de {{name}} cambió. Confianza anterior revocada"
+    "keyChangedToast": "La clave de {{name}} cambió. Confianza anterior revocada",
+    "failedTitle": "Error en la transferencia",
+    "retry": "Reintentar",
+    "errors": {
+      "peerDisconnected": "El otro dispositivo se desconectó.",
+      "channelClosed": "La conexión directa se cerró inesperadamente.",
+      "connectionLost": "Se perdió la conexión. Comprueba tu red e inténtalo de nuevo.",
+      "timeout": "La transferencia agotó el tiempo de espera sin recibir datos."
+    }
   },
   "fileRequest": {
     "title": "Archivo recibido",
@@ -232,7 +242,8 @@
   "download": {
     "title": "Archivo recibido",
     "saveFile": "Guardar archivo",
-    "saved": "Guardado: {{name}}"
+    "saved": "Guardado: {{name}}",
+    "shareFile": "Compartir"
   },
   "toast": {
     "peerJoined": "{{name}} se unió",
@@ -255,6 +266,8 @@
     "shareFailed": "Compartir fallido",
     "invalidRoomCode": "Por favor ingrese el código de sala completo de 6 dígitos",
     "notificationPermissionDenied": "Permiso de notificación del navegador denegado",
+    "notificationPermissionBlocked": "Las notificaciones están bloqueadas. Actívalas en la configuración de sitios de tu navegador.",
+    "notificationNotSupported": "Su navegador no admite notificaciones",
     "filesSent": "Se enviaron {{count}} archivos"
   },
   "settings": {
@@ -297,7 +310,8 @@
     "room": "Sala",
     "send": "Enviar",
     "share": "Compartir",
-    "settings": "Configuración"
+    "settings": "Configuración",
+    "mobileNavLabel": "Navegación principal"
   },
   "quickActions": {
     "title": "Enviar a...",
@@ -343,5 +357,20 @@
     "warning": "Confirma que coinciden y fija la clave pública. Si cambia, se mostrará una advertencia roja y se revocará la confianza.",
     "confirmTrust": "Confirmar y confiar",
     "trustedPinned": "Clave pública de {{name}} fijada"
+  },
+  "stagedShare": {
+    "ariaLabel": "Archivos listos para enviar",
+    "title": {
+      "one": "{{count}} archivo listo para enviar",
+      "other": "{{count}} archivos listos para enviar"
+    },
+    "subtitle": "{{size}} · Toca un dispositivo abajo para enviar",
+    "clear": "Limpiar",
+    "moreFiles": "+{{count}} más"
+  },
+  "accessibility": {
+    "skipToMain": "Ir al contenido principal",
+    "mainHeading": "CloudDrop - Compartir archivos P2P seguro",
+    "peersHeading": "Dispositivos conectados"
   }
 }
