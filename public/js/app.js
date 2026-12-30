@@ -86,6 +86,10 @@ class CloudDrop {
     // 房间内设置密码（防抢注的创建流程）
     this._setPasswordPending = false;
     this._setPasswordResolve = null;
+    this._setPasswordDelayTimer = null;
+    // 加入房间提交中（校验房间密码或 PBKDF2 密钥派生）
+    this._joinRoomPending = false;
+    this._quickJoinPending = false;
     // 本次启动是否用会话里记住的密码自动恢复了加密房间（用于提示一次）
     this._restoredSecureSession = false;
 
@@ -309,14 +313,16 @@ class CloudDrop {
         return true;
       }
 
-      // 设置失败（房间已被他人加密/超时）：清理本地状态，回到密码输入流程。
-      // 未认证连接的 close 握手服务端不回应，onclose 可能迟到甚至不来，
-      // 所以这里自己把提示和后续 UI 全部收口，并摘掉旧连接的回调
+      // 设置失败（房间已被他人加密/超时/断线）：清理本地状态和旧连接回调。
+      // 只有房间已被他人锁定才切到密码输入弹窗；超时、断线或校验失败时
+      // 保留创建弹窗，让用户可以修改或直接重试。
       ui.showToast(this.secureCreateErrorMessage(result.error), 'error');
       this.clearRoomPassword();
+      this.clearSetPasswordDelayTimer();
       if (this.ws) {
         this.ws.onclose = null;
         this.ws.onmessage = null;
+        this.ws.onerror = null;
         try {
           this.ws.close(4002, 'set password failed');
         } catch (e) {
@@ -324,9 +330,11 @@ class CloudDrop {
         }
       }
       ui.updateConnectionStatus('disconnected');
-      // 创建已失败，别把创建弹窗留在密码输入框底下叠着
-      ui.hideModal('createSecureRoomModal');
-      ui.showJoinRoomModal(roomCode, true);
+      if (result.error === 'PASSWORD_ALREADY_SET' || result.error === 'PASSWORD_REQUIRED') {
+        // 房间已被他人加密，关闭创建弹窗并切到密码输入流程
+        ui.hideModal('createSecureRoomModal');
+        ui.showJoinRoomModal(roomCode, true);
+      }
       return false;
     } catch (error) {
       console.error('[App] Failed to create secure room:', error);
@@ -334,18 +342,44 @@ class CloudDrop {
       return false;
     } finally {
       if (setPasswordTimer) clearTimeout(setPasswordTimer);
+      this.clearSetPasswordDelayTimer();
       this._setPasswordPending = false;
       this._setPasswordResolve = null;
     }
   }
 
   /**
+   * 清理设密前的 3.2 秒延迟定时器
+   */
+  clearSetPasswordDelayTimer() {
+    if (this._setPasswordDelayTimer) {
+      clearTimeout(this._setPasswordDelayTimer);
+      this._setPasswordDelayTimer = null;
+    }
+  }
+
+  /**
+   * 立即结束挂起的 createSecureRoom 等待（例如连接在延迟期间断开）
+   * @param {string} error
+   */
+  failPendingSetPassword(error) {
+    this.clearSetPasswordDelayTimer();
+    if (this._setPasswordResolve) {
+      const resolve = this._setPasswordResolve;
+      this._setPasswordResolve = null;
+      resolve({ success: false, error });
+    }
+  }
+
+  /**
    * 设密失败原因 -> 用户可读提示
-   * @param {string} error - 服务端错误码或 TIMEOUT
+   * @param {string} error - 服务端错误码、TIMEOUT 或连接错误
    */
   secureCreateErrorMessage(error) {
     switch (error) {
       case 'TIMEOUT':
+      case 'CONNECTION_CLOSED':
+      case 'CONNECTION_ERROR':
         return i18n.t('errors.connectionFailed');
       case 'PASSWORD_ALREADY_SET':
       case 'PASSWORD_REQUIRED':
@@ -358,16 +392,19 @@ class CloudDrop {
   /**
    * Check if a room requires password
    * @param {string} roomCode - Room code
-   * @returns {Promise<boolean>} - true if password required
+   * @returns {Promise<{ ok: true, hasPassword: boolean } | { ok: false, error: string }>}
    */
   async checkRoomPassword(roomCode) {
     try {
-      const response = await fetch(`/api/room/check-password?room=${roomCode}`);
+      const response = await fetch(`/api/room/check-password?room=${encodeURIComponent(roomCode)}`);
+      if (!response.ok) {
+        return { ok: false, error: `HTTP_${response.status}` };
+      }
       const result = await response.json();
-      return result.hasPassword || false;
+      return { ok: true, hasPassword: Boolean(result?.hasPassword) };
     } catch (error) {
       console.error('[App] Failed to check room password:', error);
-      return false;
+      return { ok: false, error: error?.message || 'NETWORK_ERROR' };
     }
   }
 
@@ -452,11 +489,19 @@ class CloudDrop {
   /**
    * 刷新后用本标签页记住的密码恢复加密房间，免去重复输入。
    * 房间号不符或房间已不再加密时顺手清掉缓存，不让密码白留在会话里。
+   * 当密码状态检查因网络/服务端错误失败时，保留会话缓存以便重试。
    * @param {string} roomCode - URL 中的房间号（已大写）
-   * @param {boolean} requiresPassword - 服务端是否仍要求该房间的密码
+   * @param {boolean | { ok: boolean, hasPassword?: boolean }} requiresPassword - 服务端是否仍要求该房间的密码，或 checkRoomPassword 返回值
    * @returns {Promise<boolean>} 是否恢复成功
    */
   async restoreSecureRoomSession(roomCode, requiresPassword) {
+    if (requiresPassword == null || (typeof requiresPassword === 'object' && !requiresPassword.ok)) {
+      return false;
+    }
+    const needsPassword = typeof requiresPassword === 'object'
+      ? Boolean(requiresPassword.hasPassword)
+      : Boolean(requiresPassword);
+
     let saved = null;
     try {
       saved = JSON.parse(sessionStorage.getItem(SESSION_KEYS.SECURE_ROOM) || 'null');
@@ -464,12 +509,12 @@ class CloudDrop {
       saved = null;
     }
 
-    if (saved && (saved.roomCode !== roomCode || !requiresPassword)) {
+    if (saved && (saved.roomCode !== roomCode || !needsPassword)) {
       this.clearSecureRoomSession();
       saved = null;
     }
 
-    if (!saved?.password || !requiresPassword) return false;
+    if (!saved?.password || !needsPassword) return false;
 
     // 密钥派生失败时清掉缓存回落到手动输入，别让刷新卡在自动重试上
     const ok = await this.joinSecureRoom(roomCode, saved.password);
@@ -483,11 +528,12 @@ class CloudDrop {
   }
 
   /**
-   * 密码被服务端拒绝后的收口：断链 + 清场 + 拉起密码输入。
+   * 密码被服务端拒绝或未认证收到 challenge 后的收口：断链 + 清场 + 拉起密码输入。
    * 不依赖 onclose——未认证连接的 close 握手服务端不回应，事件可能迟到 8 秒。
    * 调用前应已 clearRoomPassword()。
+   * @param {string} [closeReason='password error']
    */
-  handlePasswordRejected() {
+  handlePasswordRejected(closeReason = 'password error') {
     if (this._secureJoinTimeout) {
       clearTimeout(this._secureJoinTimeout);
       this._secureJoinTimeout = null;
@@ -497,8 +543,9 @@ class CloudDrop {
       // 自己收口，迟到的 onclose 不该再重复提示或触发自动重连
       this.ws.onclose = null;
       this.ws.onmessage = null;
+      this.ws.onerror = null;
       try {
-        this.ws.close(4002, 'password error');
+        this.ws.close(4002, closeReason);
       } catch (e) {
         // 已在关闭中，忽略
       }
@@ -540,13 +587,23 @@ class CloudDrop {
 
     // If joining a specific room, check if it requires password
     if (this.roomCode) {
-      const requiresPassword = await this.checkRoomPassword(this.roomCode);
+      const passwordCheck = await this.checkRoomPassword(this.roomCode);
+      if (!passwordCheck.ok) {
+        // 网络或服务端异常：保留会话密码，不按普通房间进入，提示用户重试
+        ui.showToast(i18n.t('room.checkPasswordFailed'), 'error');
+        this.updateRoomDisplay();
+        ui.updateConnectionStatus('disconnected');
+        ui.showJoinRoomModal(this.roomCode, false);
+        this.setupEventListeners();
+        await this.bootstrapUI();
+        return;
+      }
       // 刷新前已认证过的房间：用本标签页记住的密码直接重连，不再弹密码框。
       // 密码若已失效，服务端会回 PASSWORD_INCORRECT，届时清缓存并弹框
-      const restored = await this.restoreSecureRoomSession(this.roomCode, requiresPassword);
+      const restored = await this.restoreSecureRoomSession(this.roomCode, passwordCheck);
       if (restored) {
         this._restoredSecureSession = true;
-      } else if (requiresPassword) {
+      } else if (passwordCheck.hasPassword) {
         // Show password prompt before connecting
         ui.showJoinRoomModal(this.roomCode, true); // true = password required
         // Will connect after user enters password
@@ -608,6 +665,11 @@ class CloudDrop {
     ui.registerModal('createSecureRoomModal', {
       dismissible: () => !this._setPasswordPending
     });
+
+    // 加入房间校验/PBKDF2 密钥派生进行中不允许遮罩/Esc 关闭
+    ui.registerModal('joinRoomModal', {
+      dismissible: () => !this._joinRoomPending
+    });
   }
 
   /**
@@ -621,9 +683,85 @@ class CloudDrop {
       confirmBtn.classList.toggle('is-busy', busy);
       confirmBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
     }
-    for (const id of ['createSecureRoomCancel', 'createSecureRoomClose', 'secureRoomCode', 'secureRoomPassword']) {
+    const statusEl = document.getElementById('createSecureRoomStatus');
+    if (statusEl) {
+      statusEl.textContent = i18n.t('room.creatingSecureStatus');
+      statusEl.style.display = busy ? 'block' : 'none';
+    }
+    for (const id of ['createSecureRoomCancel', 'createSecureRoomClose', 'secureRoomCode', 'secureRoomPassword', 'createPasswordToggle']) {
       const el = document.getElementById(id);
       if (el) el.disabled = busy;
+    }
+  }
+
+  /**
+   * 加入房间的忙态：检查房间密码状态或派生密钥期间禁用控件并防重复提交
+   * @param {boolean} busy
+   */
+  setJoinRoomBusy(busy) {
+    const confirmBtn = document.getElementById('joinRoomConfirm');
+    if (confirmBtn) {
+      confirmBtn.disabled = busy;
+      confirmBtn.classList.toggle('is-busy', busy);
+      confirmBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
+    }
+    for (const id of ['joinRoomCancel', 'joinRoomModalClose', 'roomInput', 'joinRoomPassword', 'joinPasswordToggle']) {
+      const el = document.getElementById(id);
+      if (el) el.disabled = busy;
+    }
+  }
+
+  /**
+   * 统一处理加入房间弹窗的提交（确认按钮 / 房间号回车 / 密码框回车）
+   */
+  async handleJoinRoomSubmit() {
+    if (this._joinRoomPending) return;
+
+    const roomInput = document.getElementById('roomInput');
+    const passwordInput = document.getElementById('joinRoomPassword');
+    const code = roomInput?.value.trim() || '';
+    const password = passwordInput?.value || '';
+
+    if (!code) {
+      ui.showToast(i18n.t('room.placeholder'), 'error');
+      return;
+    }
+
+    let shouldFocusPassword = false;
+    this._joinRoomPending = true;
+    this.setJoinRoomBusy(true);
+    try {
+      // If password is provided, join secure room
+      if (password) {
+        const success = await this.joinSecureRoom(code, password);
+        if (success) {
+          ui.hideModal('joinRoomModal');
+          // Use switchRoom to avoid page refresh (preserves password in memory)
+          this.switchRoom(code.toUpperCase());
+        }
+      } else {
+        // Check if room requires password
+        const passwordCheck = await this.checkRoomPassword(code);
+        if (!passwordCheck.ok) {
+          ui.showToast(i18n.t('room.checkPasswordFailed'), 'error');
+          return;
+        }
+        if (passwordCheck.hasPassword) {
+          // Show password input
+          ui.showJoinRoomPasswordSection();
+          ui.showToast(i18n.t('room.passwordRequired'), 'warning');
+          shouldFocusPassword = true;
+        } else {
+          // Regular room join (no password needed, can use page refresh)
+          this.joinRoom(code);
+        }
+      }
+    } finally {
+      this._joinRoomPending = false;
+      this.setJoinRoomBusy(false);
+      if (shouldFocusPassword) {
+        document.getElementById('joinRoomPassword')?.focus();
+      }
     }
   }
 
@@ -1019,14 +1157,17 @@ class CloudDrop {
           }));
         } else {
           // 无本地密码但房间已加密（如自动分配房间被他人设密）：
-          // 服务端在 challenge 里携带了房间号，用它引导用户输入密码
-          const roomCode = message.data?.roomCode;
+          // 服务端在 challenge 里携带了房间号，用它引导用户输入密码；
+          // 走 handlePasswordRejected 统一收口，先摘除 onclose/onmessage 再关闭，
+          // 避免 Workers 延迟或缺失 onclose 导致弹窗不出现或重复 toast
+          const roomCode = message.data?.roomCode || this.roomCode;
           if (roomCode) {
             this.roomCode = roomCode;
             this.updateRoomDisplay();
-            this.ws.close(4002, 'password required');
-            ui.showToast(i18n.t('room.passwordRequired'), 'error');
           }
+          ui.showToast(i18n.t('room.passwordRequired'), 'error');
+          this.clearRoomPassword();
+          this.handlePasswordRejected('password required');
         }
         return;
       }
@@ -1039,6 +1180,16 @@ class CloudDrop {
       if (this._secureJoinTimeout) {
         clearTimeout(this._secureJoinTimeout);
         this._secureJoinTimeout = null;
+      }
+
+      // 设密等待期间（含 3.2 秒延迟）连接断开：立即结束等待，不等 8 秒超时
+      if (this._setPasswordPending) {
+        const errCode = (event.code === 4001 || event.code === 4002)
+          ? 'PASSWORD_REQUIRED'
+          : 'CONNECTION_CLOSED';
+        this.failPendingSetPassword(errCode);
+        ui.updateConnectionStatus('disconnected');
+        return;
       }
 
       // Room destroyed by server (password TTL expired) - password is gone,
@@ -1077,6 +1228,9 @@ class CloudDrop {
     this.ws.onerror = (event) => {
       console.error('[WebSocket] Error:', event);
       ui.updateConnectionStatus('disconnected');
+      if (this._setPasswordPending) {
+        this.failPendingSetPassword('CONNECTION_ERROR');
+      }
     };
 
     // 替换旧管理器前完整清理，避免旧定时器/回调泄漏到新实例
@@ -1332,12 +1486,17 @@ class CloudDrop {
         // 创建加密房间流程：加入后稍等（服务端要求在场最短时间）再通过信令设密
         if (this._setPasswordPending && this.roomPasswordHash && this.ws) {
           debugLog('[App] 已加入房间，延迟发送 set-password');
-          setTimeout(() => {
-            if (this._setPasswordPending && this.ws && this.ws.readyState === WebSocket.OPEN) {
+          this.clearSetPasswordDelayTimer();
+          this._setPasswordDelayTimer = setTimeout(() => {
+            this._setPasswordDelayTimer = null;
+            if (!this._setPasswordPending) return;
+            if (this.ws && this.ws.readyState === WebSocket.OPEN) {
               this.ws.send(JSON.stringify({
                 type: 'set-password',
                 data: { passwordHash: this.roomPasswordHash }
               }));
+            } else {
+              this.failPendingSetPassword('CONNECTION_CLOSED');
             }
           }, 3200);
         }
@@ -2123,59 +2282,23 @@ class CloudDrop {
     });
 
     // Join room modal
-    document.getElementById('joinRoomModalClose')?.addEventListener('click', () => ui.hideModal('joinRoomModal'));
-    document.getElementById('joinRoomCancel')?.addEventListener('click', () => ui.hideModal('joinRoomModal'));
-    document.getElementById('joinRoomConfirm')?.addEventListener('click', async () => {
-      const code = document.getElementById('roomInput').value.trim();
-      const password = document.getElementById('joinRoomPassword').value;
-
-      if (!code) {
-        ui.showToast(i18n.t('room.placeholder'), 'error');
-        return;
-      }
-
-      // If password is provided, join secure room
-      if (password) {
-        const success = await this.joinSecureRoom(code, password);
-        if (success) {
-          ui.hideModal('joinRoomModal');
-          // Use switchRoom to avoid page refresh (preserves password in memory)
-          this.switchRoom(code.toUpperCase());
-        }
-      } else {
-        // Check if room requires password
-        const requiresPassword = await this.checkRoomPassword(code);
-        if (requiresPassword) {
-          // Show password input
-          ui.showJoinRoomPasswordSection();
-          ui.showToast(i18n.t('room.passwordRequired'), 'warning');
-        } else {
-          // Regular room join (no password needed, can use page refresh)
-          this.joinRoom(code);
-        }
+    document.getElementById('joinRoomModalClose')?.addEventListener('click', () => {
+      if (!this._joinRoomPending) ui.hideModal('joinRoomModal');
+    });
+    document.getElementById('joinRoomCancel')?.addEventListener('click', () => {
+      if (!this._joinRoomPending) ui.hideModal('joinRoomModal');
+    });
+    document.getElementById('joinRoomConfirm')?.addEventListener('click', () => this.handleJoinRoomSubmit());
+    document.getElementById('roomInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.handleJoinRoomSubmit();
       }
     });
-    document.getElementById('roomInput')?.addEventListener('keydown', async (e) => {
+    document.getElementById('joinRoomPassword')?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
-        const code = document.getElementById('roomInput').value.trim();
-        const password = document.getElementById('joinRoomPassword').value;
-
-        if (password) {
-          const success = await this.joinSecureRoom(code, password);
-          if (success) {
-            ui.hideModal('joinRoomModal');
-            // Use switchRoom to avoid page refresh (preserves password in memory)
-            this.switchRoom(code.toUpperCase());
-          }
-        } else {
-          const requiresPassword = await this.checkRoomPassword(code);
-          if (requiresPassword) {
-            ui.showJoinRoomPasswordSection();
-            ui.showToast(i18n.t('room.passwordRequired'), 'warning');
-          } else {
-            this.joinRoom(code);
-          }
-        }
+        e.preventDefault();
+        this.handleJoinRoomSubmit();
       }
     });
 
@@ -2825,16 +2948,26 @@ class CloudDrop {
     this.triggerHaptic('light');
 
     // Check if room needs password
-    const needsPassword = await this.checkRoomPassword(code);
-    if (needsPassword) {
-      // Room needs password, show modal with password input
-      document.getElementById('roomInput').value = code;
-      ui.showJoinRoomPasswordSection();
-      ui.showModal('joinRoomModal');
-      ui.showToast(i18n.t('room.passwordRequired'), 'warning');
-    } else {
-      // Regular room, join directly
-      this.joinRoom(code);
+    if (this._quickJoinPending) return;
+    this._quickJoinPending = true;
+    try {
+      const passwordCheck = await this.checkRoomPassword(code);
+      if (!passwordCheck.ok) {
+        ui.showToast(i18n.t('room.checkPasswordFailed'), 'error');
+        return;
+      }
+      if (passwordCheck.hasPassword) {
+        // Room needs password, show modal with password input
+        document.getElementById('roomInput').value = code;
+        ui.showJoinRoomPasswordSection();
+        ui.showModal('joinRoomModal');
+        ui.showToast(i18n.t('room.passwordRequired'), 'warning');
+      } else {
+        // Regular room, join directly
+        this.joinRoom(code);
+      }
+    } finally {
+      this._quickJoinPending = false;
     }
   }
 
@@ -3011,8 +3144,12 @@ class CloudDrop {
 Object.assign(CloudDrop.prototype, ChatMixin);
 Object.assign(CloudDrop.prototype, SettingsMixin);
 
+export { CloudDrop };
+
 // Initialize app
-const app = new CloudDrop();
-app.init().catch(console.error);
+if (typeof window !== 'undefined' && !globalThis.__CLOUDDROP_NO_AUTO_INIT__) {
+  const app = new CloudDrop();
+  app.init().catch(console.error);
+}
 
 
