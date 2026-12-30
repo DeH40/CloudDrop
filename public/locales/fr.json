@@ -297,6 +297,10 @@
     "notifications": {
       "title": "Notifications du navigateur",
       "description": "Afficher les notifications du navigateur lors de la réception de fichiers ou de messages"
+    },
+    "advanced": {
+      "title": "Avancé",
+      "description": "Basculement relais et préchauffage de connexion"
     }
   },
   "navigation": {
@@ -311,7 +315,8 @@
     "sendFile": "Envoyer un fichier",
     "sendFileDesc": "Sélectionner un fichier à envoyer à l'appareil",
     "sendText": "Envoyer du texte",
-    "sendTextDesc": "Envoyer un message texte ou un lien"
+    "sendTextDesc": "Envoyer un message texte ou un lien",
+    "selectPeer": "Choisir le destinataire"
   },
   "fileTypes": {
     "image": "Image",

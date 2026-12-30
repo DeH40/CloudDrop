@@ -297,6 +297,10 @@
     "notifications": {
       "title": "Browser Notifications",
       "description": "Show browser notifications when receiving files or messages"
+    },
+    "advanced": {
+      "title": "Advanced",
+      "description": "Relay fallback & connection prewarm"
     }
   },
   "navigation": {
@@ -311,7 +315,8 @@
     "sendFile": "Send File",
     "sendFileDesc": "Select file to send to device",
     "sendText": "Send Text",
-    "sendTextDesc": "Send text message or link"
+    "sendTextDesc": "Send text message or link",
+    "selectPeer": "Select recipient"
   },
   "fileTypes": {
     "image": "Image",

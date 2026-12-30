@@ -2188,18 +2188,13 @@ class CloudDrop {
 
     // Room lock icon click - create secure room or show info
     document.getElementById('roomLockIcon')?.addEventListener('click', () => {
-      if (this.isSecureRoom) {
-        // Already in a secure room, show info toast
-        ui.showToast(i18n.t('room.alreadySecure'), 'info');
-        return;
-      }
-      // Generate a random room code for new secure room
-      const randomCode = this.generateRoomCode();
-      document.getElementById('secureRoomCode').value = randomCode;
-      document.getElementById('secureRoomPassword').value = '';
-      ui.hidePasswordStrength(); // Reset password strength indicator
-      ui.showModal('createSecureRoomModal');
-      document.getElementById('secureRoomPassword').focus();
+      this.openCreateSecureRoomModal();
+    });
+
+    // Join room modal -> Create encrypted room action
+    document.getElementById('joinModalCreateSecureBtn')?.addEventListener('click', () => {
+      ui.hideModal('joinRoomModal');
+      this.openCreateSecureRoomModal();
     });
 
     // Create secure room modal
@@ -2490,8 +2485,16 @@ class CloudDrop {
     const closeBtn = document.getElementById('sharePopoverClose');
     const copyCodeBtn = document.getElementById('sharePopoverCopyCode');
     const copyLinkBtn = document.getElementById('sharePopoverCopyLink');
+    const nativeShareBtn = document.getElementById('sharePopoverNative');
 
     if (!shareBtn || !popover) return;
+
+    const updateNativeShareVisibility = () => {
+      if (nativeShareBtn) {
+        nativeShareBtn.hidden = typeof navigator.share !== 'function';
+      }
+    };
+    updateNativeShareVisibility();
 
     // Create overlay for click-outside-to-close
     let overlay = document.querySelector('.share-popover-overlay');
@@ -2504,6 +2507,7 @@ class CloudDrop {
     const showPopover = () => {
       // Update room code display
       document.getElementById('sharePopoverRoomCode').textContent = this.roomCode || '-';
+      updateNativeShareVisibility();
 
       // Generate QR code
       const canvas = document.getElementById('shareQRCode');
@@ -2577,6 +2581,11 @@ class CloudDrop {
       setTimeout(() => copyLinkBtn.classList.remove('copied'), 1000);
     });
 
+    // Native Web Share (feature-detected)
+    nativeShareBtn?.addEventListener('click', () => {
+      this.shareRoomNative();
+    });
+
     // Close on Escape key
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && popover.classList.contains('active')) {
@@ -2619,15 +2628,18 @@ class CloudDrop {
       this.hideQuickActions();
     });
 
+    document.getElementById('quickActionBack')?.addEventListener('click', () => {
+      this.triggerHaptic('light');
+      this.resetQuickActionsView();
+    });
+
     document.getElementById('quickSendFile')?.addEventListener('click', () => {
       this.triggerHaptic('light');
-      this.hideQuickActions();
       this.selectFileToSend();
     });
 
     document.getElementById('quickSendText')?.addEventListener('click', () => {
       this.triggerHaptic('light');
-      this.hideQuickActions();
       this.showTextInputForSend();
     });
 
@@ -2659,6 +2671,12 @@ class CloudDrop {
       ui.hideModal('mobileShareModal');
     });
 
+    document.getElementById('shareCopyCode')?.addEventListener('click', () => {
+      navigator.clipboard.writeText(this.roomCode);
+      this.triggerHaptic('light');
+      ui.showToast(i18n.t('share.roomCodeCopied'), 'success');
+    });
+
     document.getElementById('shareCopyLink')?.addEventListener('click', () => {
       const url = new URL(location.href);
       url.searchParams.set('room', this.roomCode);
@@ -2667,25 +2685,8 @@ class CloudDrop {
       ui.showToast(i18n.t('share.linkCopied'), 'success');
     });
 
-    document.getElementById('shareNative')?.addEventListener('click', async () => {
-      if (navigator.share) {
-        try {
-          const url = new URL(location.href);
-          url.searchParams.set('room', this.roomCode);
-          await navigator.share({
-            title: i18n.t('share.nativeShareTitle'),
-            text: i18n.t('share.nativeShareText', { room: this.roomCode }),
-            url: url.toString()
-          });
-          this.triggerHaptic('medium');
-        } catch (e) {
-          if (e.name !== 'AbortError') {
-            ui.showToast(i18n.t('toast.shareFailed'), 'error');
-          }
-        }
-      } else {
-        ui.showToast(i18n.t('toast.shareNotSupported'), 'warning');
-      }
+    document.getElementById('shareNative')?.addEventListener('click', () => {
+      this.shareRoomNative();
     });
 
     // Close quick actions when clicking outside
@@ -2838,12 +2839,50 @@ class CloudDrop {
     }
   }
 
+  // Open create secure room modal (shared by header lock icon & Join Room modal)
+  openCreateSecureRoomModal() {
+    if (this.isSecureRoom) {
+      ui.showToast(i18n.t('room.alreadySecure'), 'info');
+      return;
+    }
+    const randomCode = this.generateRoomCode();
+    document.getElementById('secureRoomCode').value = randomCode;
+    document.getElementById('secureRoomPassword').value = '';
+    ui.hidePasswordStrength();
+    ui.showModal('createSecureRoomModal');
+    document.getElementById('secureRoomPassword').focus();
+  }
+
+  // Native Web Share helper (shared by desktop popover & mobile share modal)
+  async shareRoomNative() {
+    if (typeof navigator.share === 'function') {
+      try {
+        const url = new URL(location.href);
+        url.searchParams.set('room', this.roomCode);
+        await navigator.share({
+          title: i18n.t('share.nativeShareTitle'),
+          text: i18n.t('share.nativeShareText', { room: this.roomCode }),
+          url: url.toString()
+        });
+        this.triggerHaptic('medium');
+      } catch (e) {
+        if (e.name !== 'AbortError') {
+          ui.showToast(i18n.t('toast.shareFailed'), 'error');
+        }
+      }
+    } else {
+      ui.showToast(i18n.t('toast.shareNotSupported'), 'warning');
+    }
+  }
+
   // Show quick actions panel
   showQuickActions() {
     if (this.peers.size === 0) {
       ui.showToast(i18n.t('toast.noDevices'), 'warning');
       return;
     }
+
+    this.resetQuickActionsView();
 
     const panel = document.getElementById('mobileQuickActions');
     if (panel) {
@@ -2857,6 +2896,89 @@ class CloudDrop {
     if (panel) {
       panel.classList.remove('active');
     }
+    this.resetQuickActionsView();
+  }
+
+  resetQuickActionsView() {
+    const actionsEl = document.getElementById('quickSendActions');
+    const pickerEl = document.getElementById('quickSendPeerPicker');
+    const backBtn = document.getElementById('quickActionBack');
+    const titleEl = document.getElementById('quickActionTitle');
+
+    if (actionsEl) actionsEl.hidden = false;
+    if (pickerEl) pickerEl.hidden = true;
+    if (backBtn) backBtn.hidden = true;
+    if (titleEl) {
+      titleEl.dataset.i18n = 'quickActions.title';
+      titleEl.textContent = i18n.t('quickActions.title');
+    }
+  }
+
+  showQuickSendPeerPicker(mode) {
+    const actionsEl = document.getElementById('quickSendActions');
+    const pickerEl = document.getElementById('quickSendPeerPicker');
+    const listEl = document.getElementById('quickSendPeerList');
+    const backBtn = document.getElementById('quickActionBack');
+    const titleEl = document.getElementById('quickActionTitle');
+    const panel = document.getElementById('mobileQuickActions');
+
+    if (!pickerEl || !listEl) return;
+
+    if (actionsEl) actionsEl.hidden = true;
+    pickerEl.hidden = false;
+    if (backBtn) backBtn.hidden = false;
+    if (titleEl) {
+      titleEl.dataset.i18n = 'quickActions.selectPeer';
+      titleEl.textContent = i18n.t('quickActions.selectPeer');
+    }
+    if (panel) panel.classList.add('active');
+
+    listEl.innerHTML = '';
+    for (const [peerId, peer] of this.peers.entries()) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'quick-peer-item';
+      btn.dataset.peerId = peerId;
+
+      const deviceType = ui.normalizeDeviceType(peer.deviceType);
+      const iconHtml = Object.hasOwn(ui.deviceIcons, deviceType)
+        ? ui.deviceIcons[deviceType]
+        : ui.deviceIcons.desktop;
+
+      const meta = peer.browserInfo || i18n.t(`deviceTypes.${deviceType}`);
+      btn.innerHTML = `
+        <div class="quick-peer-icon">${iconHtml}</div>
+        <div class="quick-peer-details">
+          <span class="quick-peer-name">${ui.escapeHtml(peer.name)}</span>
+          <span class="quick-peer-meta">${ui.escapeHtml(meta)}</span>
+        </div>
+      `;
+
+      btn.addEventListener('click', () => {
+        this.triggerHaptic('light');
+        const targetPeer = this.peers.get(peerId);
+        this.hideQuickActions();
+        if (!targetPeer) {
+          ui.showToast(i18n.t('toast.noDevices'), 'warning');
+          return;
+        }
+        if (mode === 'file') {
+          this.openFilePickerForPeer(peerId);
+        } else {
+          this.openChatPanel(targetPeer);
+        }
+      });
+
+      listEl.appendChild(btn);
+    }
+  }
+
+  openFilePickerForPeer(peerId) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.onchange = () => this.sendFiles(peerId, Array.from(input.files));
+    input.click();
   }
 
   // Show mobile settings
@@ -2887,8 +3009,9 @@ class CloudDrop {
       statusTextEl.textContent = i18n.t(`common.${currentStatus}`);
     }
 
-    // Render trusted devices list
-    this.renderTrustedDevicesList();
+    // Sync settings values and render trusted devices list once per open
+    this.syncSettingsToUI('modal');
+    this.renderTrustedDevicesList('modal');
 
     ui.showModal('mobileSettingsModal');
   }
@@ -2914,6 +3037,7 @@ class CloudDrop {
   // Select file to send (for mobile)
   selectFileToSend() {
     if (this.peers.size === 0) {
+      this.hideQuickActions();
       ui.showToast(i18n.t('toast.noDevices'), 'warning');
       return;
     }
@@ -2921,14 +3045,11 @@ class CloudDrop {
     if (this.peers.size === 1) {
       // Single peer, directly select file
       const [peerId] = this.peers.keys();
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.multiple = true;
-      input.onchange = () => this.sendFiles(peerId, Array.from(input.files));
-      input.click();
+      this.hideQuickActions();
+      this.openFilePickerForPeer(peerId);
     } else {
-      // Multiple peers, show selection first
-      ui.showToast(i18n.t('toast.selectDevice'), 'info');
+      // Multiple peers, show recipient picker
+      this.showQuickSendPeerPicker('file');
     }
   }
 

@@ -165,6 +165,8 @@ export const SettingsMixin = {
     });
     this.saveTrustedDevices();
     this.updateTrustedBadge(peer.id, true);
+    this.renderTrustedDevicesList('popover');
+    this.renderTrustedDevicesList('modal');
     ui.showToast(i18n.t('toast.trusted', { name: peer.name }), 'success');
   },
 
@@ -174,6 +176,8 @@ export const SettingsMixin = {
     this.trustedDevices.delete(fingerprint);
     this.saveTrustedDevices();
     this.updateTrustedBadge(peer.id, false);
+    this.renderTrustedDevicesList('popover');
+    this.renderTrustedDevicesList('modal');
   },
 
   updateTrustedBadge(peerId, trusted) {
@@ -238,14 +242,16 @@ export const SettingsMixin = {
     return info;
   },
 
-  renderTrustedDevicesList() {
-    const container = document.getElementById('trustedDevicesList');
+  renderTrustedDevicesList(target = 'modal') {
+    const containerId = target === 'popover' ? 'popoverTrustedDevicesList' : 'trustedDevicesList';
+    const container = document.getElementById(containerId);
     if (!container) return;
 
     const devices = this.getTrustedDevicesList();
 
     if (devices.length === 0) {
-      container.innerHTML = `<p class="trusted-empty">${i18n.t('settings.noTrustedDevices')}</p>`;
+      const emptyClass = target === 'popover' ? 'settings-popover-empty' : 'trusted-empty';
+      container.innerHTML = `<p class="${emptyClass}" data-i18n="settings.noTrustedDevices">${i18n.t('settings.noTrustedDevices')}</p>`;
       return;
     }
 
@@ -256,7 +262,7 @@ export const SettingsMixin = {
     };
 
     container.innerHTML = devices.map(device => `
-      <div class="trusted-device-item" data-fingerprint="${device.fingerprint}">
+      <div class="trusted-device-item" data-fingerprint="${ui.escapeHtml(device.fingerprint)}">
         <div class="trusted-device-info">
           <div class="trusted-device-icon">
             ${typeof device.deviceType === 'string' && Object.hasOwn(deviceTypeIcons, device.deviceType) ? deviceTypeIcons[device.deviceType] : deviceTypeIcons.desktop}
@@ -266,7 +272,7 @@ export const SettingsMixin = {
             <div class="trusted-device-meta">${ui.escapeHtml(device.browserInfo || '') || i18n.t('settings.unknownBrowser')}</div>
           </div>
         </div>
-        <button class="btn-untrust" title="${i18n.t('settings.untrust')}" data-fingerprint="${device.fingerprint}">
+        <button class="btn-untrust" title="${i18n.t('settings.untrust')}" aria-label="${i18n.t('settings.untrust')} ${ui.escapeHtml(device.name)}" data-fingerprint="${ui.escapeHtml(device.fingerprint)}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12"/>
           </svg>
@@ -277,6 +283,7 @@ export const SettingsMixin = {
     // Add click handlers for untrust buttons
     container.querySelectorAll('.btn-untrust').forEach(btn => {
       btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
         const fingerprint = e.currentTarget.dataset.fingerprint;
         const deviceInfo = this.trustedDevices.get(fingerprint);
 
@@ -295,7 +302,8 @@ export const SettingsMixin = {
           if (info) {
             ui.showToast(i18n.t('toast.untrusted', { name: info.name }), 'info');
           }
-          this.renderTrustedDevicesList();
+          this.renderTrustedDevicesList('popover');
+          this.renderTrustedDevicesList('modal');
         }
       });
     });
@@ -322,8 +330,12 @@ export const SettingsMixin = {
       settingsPopover.classList.remove('active');
     });
 
-    // 点击外部关闭
+    // 点击外部关闭（忽略确认弹窗内点击）
     document.addEventListener('click', (e) => {
+      const confirmDialog = document.getElementById('confirmDialog');
+      if (confirmDialog?.classList.contains('active') || confirmDialog?.contains(e.target)) {
+        return;
+      }
       if (!settingsPopover.contains(e.target) && !settingsBtn.contains(e.target)) {
         settingsPopover.classList.remove('active');
       }
@@ -331,12 +343,6 @@ export const SettingsMixin = {
   },
 
   setupSettingsControls() {
-    // 移动端设置模态框打开时同步设置值
-    document.getElementById('navSettings')?.addEventListener('click', () => {
-      this.syncSettingsToUI('modal');
-      this.syncTrustedDevicesToUI('modal');
-    });
-
     // 主题选择：两端面板共用绑定逻辑，变更即同步另一面板
     this._bindThemeControls('theme-modal', 'theme-popover');
     this._bindThemeControls('theme-popover', 'theme-modal');
@@ -475,44 +481,7 @@ export const SettingsMixin = {
     if (input) input.checked = true;
   },
 
-  syncTrustedDevicesToUI(target) {
-    const containerId = target === 'popover' ? 'popoverTrustedDevicesList' : 'trustedDevicesList';
-    const container = document.getElementById(containerId);
-    if (!container) return;
-
-    const devices = this.getTrustedDevicesList();
-
-    if (devices.length === 0) {
-      container.innerHTML = `<p class="${target === 'popover' ? 'settings-popover-empty' : 'trusted-empty'}" data-i18n="settings.noTrustedDevices">${i18n.t('settings.noTrustedDevices')}</p>`;
-      return;
-    }
-
-    container.innerHTML = devices.map(device => `
-      <div class="trusted-device-item" data-fingerprint="${device.fingerprint}">
-        <div class="trusted-device-info">
-          <span class="trusted-device-name">${ui.escapeHtml(device.name)}</span>
-          <span class="trusted-device-type">${ui.escapeHtml(device.browserInfo || '') || i18n.t('settings.unknownBrowser')}</span>
-        </div>
-        <button class="btn-untrust" data-fingerprint="${device.fingerprint}" title="${i18n.t('settings.untrust')}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M18 6L6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-    `).join('');
-
-    // 添加取消信任按钮事件
-    container.querySelectorAll('.btn-untrust').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        const fingerprint = btn.dataset.fingerprint;
-        const info = await this.removeTrustedDevice(fingerprint);
-        if (info) {
-          ui.showToast(i18n.t('toast.untrusted', { name: info.name }), 'info');
-        }
-        // 刷新两个列表
-        this.syncTrustedDevicesToUI('popover');
-        this.syncTrustedDevicesToUI('modal');
-      });
-    });
+  syncTrustedDevicesToUI(target = 'modal') {
+    this.renderTrustedDevicesList(target);
   },
 };

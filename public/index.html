@@ -93,7 +93,7 @@
               <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
             </svg>
           </button>
-          <div style="width: 1px; height: 16px; background: rgba(255,255,255,0.1); margin: 0 4px;"></div>
+          <div class="room-info-divider"></div>
           <button class="btn-icon" id="joinRoomBtn" data-i18n-title="header.joinRoom" title="加入其他房间">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round">
@@ -812,6 +812,15 @@
             <button class="btn btn-secondary" id="joinRoomCancel" data-i18n="common.cancel">取消</button>
             <button class="btn btn-primary" id="joinRoomConfirm" data-i18n="common.join">加入房间</button>
           </div>
+          <div class="join-room-secure-section">
+            <button class="btn btn-secondary join-room-create-secure-btn" id="joinModalCreateSecureBtn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <span data-i18n="room.createSecureBtn">创建加密房间</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1015,36 +1024,48 @@
     <!-- Mobile Quick Actions Panel -->
     <div class="mobile-quick-actions" id="mobileQuickActions">
       <div class="quick-action-header">
-        <span class="quick-action-title" id="quickActionTitle" data-i18n="quickActions.title">发送到...</span>
+        <div class="quick-action-header-left">
+          <button class="quick-action-back" id="quickActionBack" type="button" hidden aria-label="Back">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <span class="quick-action-title" id="quickActionTitle" data-i18n="quickActions.title">发送到...</span>
+        </div>
         <button class="quick-action-close" id="quickActionClose">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12" />
           </svg>
         </button>
       </div>
-      <button class="quick-action-btn" id="quickSendFile">
-        <div class="quick-action-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-          </svg>
-        </div>
-        <div class="quick-action-text">
-          <span class="quick-action-name" data-i18n="quickActions.sendFile">发送文件</span>
-          <span class="quick-action-desc" data-i18n="quickActions.sendFileDesc">选择文件发送给设备</span>
-        </div>
-      </button>
-      <button class="quick-action-btn" id="quickSendText">
-        <div class="quick-action-icon" style="background: linear-gradient(135deg, #a78bfa 0%, #f472b6 100%);">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-          </svg>
-        </div>
-        <div class="quick-action-text">
-          <span class="quick-action-name" data-i18n="quickActions.sendText">发送文字</span>
-          <span class="quick-action-desc" data-i18n="quickActions.sendTextDesc">发送文字消息或链接</span>
-        </div>
-      </button>
+      <div class="quick-send-actions" id="quickSendActions">
+        <button class="quick-action-btn" id="quickSendFile">
+          <div class="quick-action-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+            </svg>
+          </div>
+          <div class="quick-action-text">
+            <span class="quick-action-name" data-i18n="quickActions.sendFile">发送文件</span>
+            <span class="quick-action-desc" data-i18n="quickActions.sendFileDesc">选择文件发送给设备</span>
+          </div>
+        </button>
+        <button class="quick-action-btn" id="quickSendText">
+          <div class="quick-action-icon quick-action-icon-text">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
+            </svg>
+          </div>
+          <div class="quick-action-text">
+            <span class="quick-action-name" data-i18n="quickActions.sendText">发送文字</span>
+            <span class="quick-action-desc" data-i18n="quickActions.sendTextDesc">发送文字消息或链接</span>
+          </div>
+        </button>
+      </div>
+      <div class="quick-send-peer-picker" id="quickSendPeerPicker" hidden>
+        <div class="quick-peer-list" id="quickSendPeerList"></div>
+      </div>
     </div>
 
     <!-- Mobile Settings Panel -->
@@ -1118,42 +1139,6 @@
               </label>
             </div>
           </div>
-          <!-- Relay Fallback Setting -->
-          <div class="settings-section">
-            <div class="settings-row settings-toggle-row">
-              <div class="settings-toggle-info">
-                <label class="settings-label" data-i18n="settings.relayFallback.title">中继降级</label>
-                <p class="settings-hint" data-i18n="settings.relayFallback.description">P2P 连接失败时自动切换到中继传输</p>
-              </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="settingsRelayFallback" checked>
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-            <div class="settings-slider-row" id="relayTimeoutRow">
-              <label class="settings-sublabel" data-i18n="settings.relayFallback.timeout">降级超时</label>
-              <div class="settings-slider-container">
-                <input type="range" class="settings-slider" id="settingsRelayTimeoutSlider" min="1" max="60" value="5">
-                <div class="settings-input-group">
-                  <input type="number" class="settings-number-input" id="settingsRelayTimeout" min="1" max="60" value="5">
-                  <span class="settings-input-unit">s</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <!-- Connection Prewarm Setting -->
-          <div class="settings-section">
-            <div class="settings-row settings-toggle-row">
-              <div class="settings-toggle-info">
-                <label class="settings-label" data-i18n="settings.prewarm.title">连接预热</label>
-                <p class="settings-hint" data-i18n="settings.prewarm.description">设备发现时预先建立连接，加快首次传输速度</p>
-              </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="settingsPrewarm" checked>
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-          </div>
           <!-- Browser Notifications Setting -->
           <div class="settings-section">
             <div class="settings-row settings-toggle-row">
@@ -1175,6 +1160,56 @@
               <p class="trusted-empty" data-i18n="settings.noTrustedDevices">暂无信任的设备</p>
             </div>
           </div>
+          <!-- Advanced Settings Disclosure -->
+          <details class="settings-section settings-advanced" id="mobileAdvancedSection">
+            <summary class="settings-advanced-summary">
+              <div class="settings-toggle-info">
+                <span class="settings-label settings-advanced-title" data-i18n="settings.advanced.title">高级设置</span>
+                <p class="settings-hint" data-i18n="settings.advanced.description">中继降级与连接预热</p>
+              </div>
+              <svg class="settings-advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </summary>
+            <div class="settings-advanced-content">
+              <!-- Relay Fallback Setting -->
+              <div class="settings-advanced-item">
+                <div class="settings-row settings-toggle-row">
+                  <div class="settings-toggle-info">
+                    <label class="settings-label" data-i18n="settings.relayFallback.title">中继降级</label>
+                    <p class="settings-hint" data-i18n="settings.relayFallback.description">P2P 连接失败时自动切换到中继传输</p>
+                  </div>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="settingsRelayFallback" checked>
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+                <div class="settings-slider-row" id="relayTimeoutRow">
+                  <label class="settings-sublabel" data-i18n="settings.relayFallback.timeout">降级超时</label>
+                  <div class="settings-slider-container">
+                    <input type="range" class="settings-slider" id="settingsRelayTimeoutSlider" min="1" max="60" value="5">
+                    <div class="settings-input-group">
+                      <input type="number" class="settings-number-input" id="settingsRelayTimeout" min="1" max="60" value="5">
+                      <span class="settings-input-unit">s</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <!-- Connection Prewarm Setting -->
+              <div class="settings-advanced-item">
+                <div class="settings-row settings-toggle-row">
+                  <div class="settings-toggle-info">
+                    <label class="settings-label" data-i18n="settings.prewarm.title">连接预热</label>
+                    <p class="settings-hint" data-i18n="settings.prewarm.description">设备发现时预先建立连接，加快首次传输速度</p>
+                  </div>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="settingsPrewarm" checked>
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
     </div>
@@ -1228,43 +1263,6 @@
             </label>
           </div>
         </div>
-        <!-- Relay Fallback Setting -->
-        <div class="settings-popover-section">
-          <div class="settings-popover-row">
-            <div class="settings-popover-info">
-              <span class="settings-popover-label" data-i18n="settings.relayFallback.title">中继降级</span>
-              <span class="settings-popover-hint" data-i18n="settings.relayFallback.description">P2P
-                连接失败时自动切换到中继传输</span>
-            </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="popoverRelayFallback" checked>
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-          <div class="settings-popover-slider-row" id="popoverRelayTimeoutRow">
-            <span class="settings-popover-sublabel" data-i18n="settings.relayFallback.timeout">降级超时</span>
-            <div class="settings-popover-slider-container">
-              <input type="range" class="settings-popover-slider" id="popoverRelayTimeoutSlider" min="1" max="60" value="5">
-              <div class="settings-popover-input-group">
-                <input type="number" class="settings-popover-number-input" id="popoverRelayTimeout" min="1" max="60" value="5">
-                <span class="settings-popover-input-unit">s</span>
-              </div>
-            </div>
-          </div>
-        </div>
-        <!-- Connection Prewarm Setting -->
-        <div class="settings-popover-section">
-          <div class="settings-popover-row">
-            <div class="settings-popover-info">
-              <span class="settings-popover-label" data-i18n="settings.prewarm.title">连接预热</span>
-              <span class="settings-popover-hint" data-i18n="settings.prewarm.description">设备发现时预先建立连接</span>
-            </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="popoverPrewarm" checked>
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-        </div>
         <!-- Browser Notifications Setting -->
         <div class="settings-popover-section">
           <div class="settings-popover-row">
@@ -1282,11 +1280,63 @@
         <div class="settings-popover-section">
           <div class="settings-popover-section-header">
             <span class="settings-popover-label" data-i18n="settings.trustedDevices">信任的设备</span>
+            <span class="settings-popover-hint" data-i18n="settings.trustedDevicesHint">信任的设备发送文件时将自动接收</span>
           </div>
           <div class="settings-popover-trusted-list" id="popoverTrustedDevicesList">
             <p class="settings-popover-empty" data-i18n="settings.noTrustedDevices">暂无信任的设备</p>
           </div>
         </div>
+        <!-- Advanced Settings Disclosure -->
+        <details class="settings-popover-section settings-advanced" id="popoverAdvancedSection">
+          <summary class="settings-advanced-summary">
+            <div class="settings-popover-info">
+              <span class="settings-popover-label" data-i18n="settings.advanced.title">高级设置</span>
+              <span class="settings-popover-hint" data-i18n="settings.advanced.description">中继降级与连接预热</span>
+            </div>
+            <svg class="settings-advanced-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </summary>
+          <div class="settings-advanced-content">
+            <!-- Relay Fallback Setting -->
+            <div class="settings-advanced-item">
+              <div class="settings-popover-row">
+                <div class="settings-popover-info">
+                  <span class="settings-popover-label" data-i18n="settings.relayFallback.title">中继降级</span>
+                  <span class="settings-popover-hint" data-i18n="settings.relayFallback.description">P2P
+                    连接失败时自动切换到中继传输</span>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="popoverRelayFallback" checked>
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              <div class="settings-popover-slider-row" id="popoverRelayTimeoutRow">
+                <span class="settings-popover-sublabel" data-i18n="settings.relayFallback.timeout">降级超时</span>
+                <div class="settings-popover-slider-container">
+                  <input type="range" class="settings-popover-slider" id="popoverRelayTimeoutSlider" min="1" max="60" value="5">
+                  <div class="settings-popover-input-group">
+                    <input type="number" class="settings-popover-number-input" id="popoverRelayTimeout" min="1" max="60" value="5">
+                    <span class="settings-popover-input-unit">s</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <!-- Connection Prewarm Setting -->
+            <div class="settings-advanced-item">
+              <div class="settings-popover-row">
+                <div class="settings-popover-info">
+                  <span class="settings-popover-label" data-i18n="settings.prewarm.title">连接预热</span>
+                  <span class="settings-popover-hint" data-i18n="settings.prewarm.description">设备发现时预先建立连接</span>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="popoverPrewarm" checked>
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </details>
       </div>
     </div>
 
@@ -1325,6 +1375,16 @@
             </svg>
             <span data-i18n="share.copyLink">复制链接</span>
           </button>
+          <button class="share-action-btn share-action-btn-full" id="sharePopoverNative" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            </svg>
+            <span data-i18n="share.moreWays">更多方式</span>
+          </button>
         </div>
       </div>
     </div>
@@ -1351,10 +1411,17 @@
           </div>
           <p class="share-hint" data-i18n="share.hint">让其他设备加入此房间号即可互传文件</p>
           <div class="share-actions">
-            <button class="btn btn-primary" id="shareCopyLink">
+            <button class="btn btn-primary" id="shareCopyCode">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="9" y="9" width="13" height="13" rx="2" />
                 <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+              </svg>
+              <span data-i18n="share.copyCode">复制房间号</span>
+            </button>
+            <button class="btn btn-secondary" id="shareCopyLink">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
               </svg>
               <span data-i18n="share.copyLink">复制链接</span>
             </button>

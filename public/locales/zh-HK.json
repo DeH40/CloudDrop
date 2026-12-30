@@ -295,6 +295,10 @@
     "notifications": {
       "title": "瀏覽器通知",
       "description": "收到文件或訊息時顯示瀏覽器通知"
+    },
+    "advanced": {
+      "title": "進階設定",
+      "description": "中繼降級與連線預熱"
     }
   },
   "navigation": {
@@ -309,7 +313,8 @@
     "sendFile": "發送文件",
     "sendFileDesc": "選擇文件發送給設備",
     "sendText": "發送文字",
-    "sendTextDesc": "發送文字訊息或鏈接"
+    "sendTextDesc": "發送文字訊息或鏈接",
+    "selectPeer": "選擇接收裝置"
   },
   "fileTypes": {
     "image": "圖片",

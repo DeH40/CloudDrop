@@ -449,17 +449,17 @@ export const ChatMixin = {
 
   showTextInputForSend() {
     if (this.peers.size === 0) {
+      this.hideQuickActions?.();
       ui.showToast(i18n.t('toast.noDevices'), 'warning');
       return;
     }
 
     if (this.peers.size === 1) {
       const [, peer] = [...this.peers.entries()][0];
-      this.selectedPeer = peer;
-      document.getElementById('textInput').value = '';
-      ui.showModal('textModal');
+      this.hideQuickActions?.();
+      this.openChatPanel(peer);
     } else {
-      ui.showToast(i18n.t('toast.selectDeviceForText'), 'info');
+      this.showQuickSendPeerPicker('text');
     }
   },
 };

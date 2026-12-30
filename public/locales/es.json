@@ -297,6 +297,10 @@
     "notifications": {
       "title": "Notificaciones del navegador",
       "description": "Mostrar notificaciones del navegador al recibir archivos o mensajes"
+    },
+    "advanced": {
+      "title": "Avanzado",
+      "description": "Respaldo por retransmisión y precalentamiento de conexión"
     }
   },
   "navigation": {
@@ -311,7 +315,8 @@
     "sendFile": "Enviar archivo",
     "sendFileDesc": "Seleccionar archivo para enviar al dispositivo",
     "sendText": "Enviar texto",
-    "sendTextDesc": "Enviar mensaje de texto o enlace"
+    "sendTextDesc": "Enviar mensaje de texto o enlace",
+    "selectPeer": "Seleccionar destinatario"
   },
   "fileTypes": {
     "image": "Imagen",
