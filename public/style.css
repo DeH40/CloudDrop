@@ -113,6 +113,7 @@
   --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
     'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
     'Helvetica Neue', sans-serif;
+  --font-mono: 'SF Mono', 'Fira Code', ui-monospace, 'Cascadia Code', monospace;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-base: 1rem;
@@ -618,7 +619,7 @@ body::after {
 }
 
 .peer-browser {
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   color: var(--text-muted);
   opacity: 0.7;
   white-space: nowrap;
@@ -629,8 +630,9 @@ body::after {
 
 .peer-safety-code {
   display: none;
-  font-size: 10px;
-  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: var(--font-size-xs);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   letter-spacing: 1px;
   color: var(--text-muted);
   opacity: 0.85;
@@ -649,7 +651,7 @@ body::after {
 }
 
 .peer-key-warning {
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   color: #ff5252;
   margin-top: 2px;
   cursor: help;
@@ -662,13 +664,13 @@ body::after {
 
 .verify-device-name {
   font-weight: 600;
-  font-size: 16px;
+  font-size: var(--font-size-base);
   text-align: center;
   margin: 0 0 8px;
 }
 
 .verify-hint {
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   color: var(--text-muted);
   text-align: center;
   margin: 0 0 16px;
@@ -679,13 +681,13 @@ body::after {
 }
 
 .verify-label {
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   color: var(--text-muted);
   margin-bottom: 6px;
 }
 
 .verify-words {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   letter-spacing: 1px;
   line-height: 1.8;
@@ -693,8 +695,9 @@ body::after {
 }
 
 .verify-fingerprint {
-  font-family: 'SF Mono', 'Fira Code', monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
   word-break: break-all;
   line-height: 1.6;
   opacity: 0.9;
@@ -714,7 +717,7 @@ body::after {
 }
 
 .verify-warning {
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   color: var(--text-muted);
   text-align: center;
   margin: 0 0 14px;
@@ -848,8 +851,9 @@ body::after {
   padding: 0 5px;
   background: #ef4444;
   color: var(--text-on-accent);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   border-radius: 9px;
   display: flex;
   align-items: center;
@@ -1050,6 +1054,7 @@ body::after {
 
 .file-size {
   font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 
@@ -1090,6 +1095,7 @@ body::after {
   justify-content: space-between;
   align-items: center;
   font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 
@@ -1303,7 +1309,7 @@ body::after {
   gap: 4px;
   padding: 4px 10px;
   border-radius: var(--radius-full);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   font-weight: 500;
   flex-shrink: 0;
 }
@@ -1411,12 +1417,13 @@ body::after {
 
 .file-size-large {
   font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
   font-weight: 500;
 }
 
 .file-type-label {
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   padding: 2px 8px;
   background: var(--bg-glass);
   border-radius: var(--radius-sm);
@@ -1527,6 +1534,7 @@ body::after {
 
 .download-file-size {
   font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   margin: 0;
 }
@@ -1637,7 +1645,7 @@ body::after {
   background: var(--bg-secondary);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   white-space: nowrap;
   color: var(--text-secondary);
   margin-bottom: 4px;
@@ -1890,7 +1898,8 @@ body::after {
   font-size: var(--font-size-sm);
   font-weight: 600;
   color: var(--accent-primary);
-  font-family: monospace;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.05em;
 }
 
@@ -1958,8 +1967,9 @@ body::after {
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-size-lg);
+  font-variant-numeric: tabular-nums;
   text-align: center;
   text-transform: uppercase;
   letter-spacing: 0.15em;
@@ -2296,11 +2306,11 @@ body::after {
 
   .device-name {
     max-width: 60px;
-    font-size: 11px;
+    font-size: var(--font-size-xs);
   }
 
   .room-code {
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     letter-spacing: 0.08em;
   }
 
@@ -2322,7 +2332,7 @@ body::after {
   /* 连接状态 - 小圆点 */
   .connection-status {
     padding: 4px 8px;
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     flex-shrink: 0;
   }
 
@@ -2415,12 +2425,12 @@ body::after {
   }
 
   .peer-device {
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     margin-top: 2px;
   }
 
   .peer-browser {
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     margin-top: 2px;
   }
 
@@ -2615,7 +2625,7 @@ body::after {
 
   .chat-input {
     padding: var(--space-md);
-    font-size: 16px;
+    font-size: max(16px, var(--font-size-base));
     /* 防止 iOS 缩放 */
     min-height: 48px;
     border-radius: var(--radius-lg);
@@ -2659,7 +2669,7 @@ body::after {
   }
 
   .security-badge {
-    font-size: 10px;
+    font-size: var(--font-size-xs);
   }
 
   /* Drop zone 移动端 */
@@ -2696,11 +2706,11 @@ body::after {
 
   .device-name {
     max-width: 50px;
-    font-size: 10px;
+    font-size: var(--font-size-xs);
   }
 
   .room-code {
-    font-size: 10px;
+    font-size: var(--font-size-xs);
   }
 
   .peers-grid {
@@ -3231,7 +3241,8 @@ body::after {
 }
 
 .chat-time {
-  font-size: 11px;
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   margin-top: var(--space-xs);
 }
@@ -3824,7 +3835,7 @@ body::after {
 }
 
 .theme-toggle.compact .theme-option-label {
-  font-size: 10px;
+  font-size: var(--font-size-xs);
 }
 
 /* Hide desktop settings popover on mobile */
@@ -4123,9 +4134,10 @@ body::after {
 }
 
 .share-room-code-value {
-  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-size-2xl);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.15em;
   background: var(--accent-gradient);
   -webkit-background-clip: text;
@@ -4262,7 +4274,7 @@ body::after {
 }
 
 .mobile-nav-label {
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   font-weight: 500;
   letter-spacing: 0.02em;
 }
@@ -4568,9 +4580,10 @@ body::after {
   background: transparent;
   border: none;
   color: var(--text-primary);
-  font-family: 'SF Mono', 'Monaco', 'Inconsolata', monospace;
+  font-family: var(--font-mono);
   font-size: 1.2rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   text-align: center;
   text-transform: uppercase;
   caret-color: var(--accent-primary);
@@ -4624,7 +4637,7 @@ body::after {
 }
 
 .chat-empty-icon {
-  font-size: 48px;
+  font-size: 3rem;
   margin-bottom: var(--space-md);
   opacity: 0.5;
 }
@@ -4692,9 +4705,10 @@ body::after {
 }
 
 .settings-room {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-size-lg);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--accent-primary);
   letter-spacing: 0.1em;
 }
@@ -4779,7 +4793,7 @@ body::after {
 }
 
 .trusted-device-meta {
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   color: var(--text-muted);
 }
 
@@ -4824,9 +4838,10 @@ body::after {
 }
 
 .share-room-code {
-  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-family: var(--font-mono);
   font-size: 2.5rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.2em;
   background: var(--accent-gradient);
   -webkit-background-clip: text;
@@ -4974,7 +4989,7 @@ body::after {
 
   input[type="text"],
   textarea {
-    font-size: 16px !important;
+    font-size: max(16px, var(--font-size-base)) !important;
     /* Prevents iOS zoom */
   }
 }
@@ -5550,7 +5565,7 @@ html {
   }
 
   .language-flag {
-    font-size: 16px;
+    font-size: var(--font-size-base);
   }
 
   .language-menu-item {
