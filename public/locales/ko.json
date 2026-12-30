@@ -13,10 +13,8 @@
     "accept": "수락",
     "decline": "거절",
     "send": "전송",
-    "save": "저장",
     "copy": "복사",
     "copied": "복사됨",
-    "loading": "로딩 중...",
     "connecting": "연결 중...",
     "connected": "연결됨",
     "disconnected": "연결 끊김",
@@ -105,7 +103,6 @@
       "p2pTooltip": "기기 간 직접 P2P 연결로 서버 중계가 필요 없어 더 빠르고 지연 시간이 낮습니다",
       "relay": "중계 전송",
       "relayTooltip": "서버 중계를 통해 전송되며, 데이터는 여전히 종단간 암호화되어 안전하게 전송됩니다",
-      "connecting": "연결 중",
       "waiting": "확인 대기 중"
     },
     "connection": {
@@ -122,16 +119,11 @@
     "cancelTransfer": "전송 취소",
     "transferCancelled": "전송이 취소됨",
     "senderCancelled": "{{name}}님이 전송을 취소했습니다",
-    "transferComplete": "전송 완료",
     "releaseToDrop": "파일 또는 폴더를 놓아 전송",
     "fileCount": {
       "other": "파일 {{count}}개"
     },
-    "deviceCount": {
-      "other": "기기 {{count}}대"
-    },
     "transferIncomplete": "전송 실패: 파일이 불완전합니다. 다시 시도하세요",
-    "safetyCodeTitle": "보안 코드: 양쪽 기기에 같은 코드가 표시되면 연결이 변조되지 않은 것입니다",
     "safetyCodeClickHint": "클릭하여 전체 검증(단어 + QR + 전체 지문)",
     "safetyCodeUnavailable": "상대 키가 아직 준비되지 않았습니다",
     "keyChanged": "기기 키가 변경되었습니다",
@@ -336,10 +328,6 @@
   },
   "errors": {
     "connectionFailed": "연결 실패",
-    "transferFailed": "전송 실패",
-    "fileTooBig": "파일이 너무 큽니다",
-    "unsupportedBrowser": "지원되지 않는 브라우저",
-    "networkError": "네트워크 오류",
     "fileReadFailed": "파일 읽기 실패",
     "imageLoadFailed": "이미지 로드 실패",
     "messageTooLarge": "메시지가 크기 제한(256KB)을 초과하여 전송 실패",
