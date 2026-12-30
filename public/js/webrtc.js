@@ -19,6 +19,8 @@ import { i18n } from './i18n.js';
 // Destructure config for convenience
 const {
   CHUNK_SIZE,
+  BUFFER_HIGH_WATERMARK,
+  BUFFER_LOW_THRESHOLD,
   CONNECTION_TIMEOUT,
   FAST_FALLBACK_TIMEOUT,
   SLOW_CONNECTION_THRESHOLD,
@@ -38,42 +40,6 @@ const {
 // Keep text/image messages well under the 256KB server relay limit
 // (encrypted payload is base64-encoded again before hitting the wire)
 const MAX_TEXT_PAYLOAD = 200 * 1024;
-
-// =============================================================================
-// Safe Base64 encoding/decoding for large binary data (mobile compatible)
-// =============================================================================
-
-/**
- * Safely encode ArrayBuffer to base64 string (chunk-based for mobile compatibility)
- * @param {ArrayBuffer} buffer - Binary data to encode
- * @returns {string} Base64 encoded string
- */
-function arrayBufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer);
-  const CHUNK_SIZE = 8192; // Process in 8KB chunks to avoid call stack issues
-  let result = '';
-
-  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
-    const chunk = bytes.subarray(i, Math.min(i + CHUNK_SIZE, bytes.length));
-    result += String.fromCharCode.apply(null, chunk);
-  }
-
-  return btoa(result);
-}
-
-/**
- * Safely decode base64 string to Uint8Array
- * @param {string} base64 - Base64 encoded string
- * @returns {Uint8Array} Decoded binary data
- */
-function base64ToUint8Array(base64) {
-  const binaryString = atob(base64);
-  const bytes = new Uint8Array(binaryString.length);
-  for (let i = 0; i < binaryString.length; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
-  return bytes;
-}
 
 // Cache for ICE servers
 let cachedIceServers = null;
@@ -956,6 +922,7 @@ export class WebRTCManager {
   // Setup data channel
   setupDataChannel(peerId, channel) {
     channel.binaryType = 'arraybuffer';
+    channel.bufferedAmountLowThreshold = BUFFER_LOW_THRESHOLD;
     this.dataChannels.set(peerId, channel);
 
     channel.onopen = () => {
@@ -1063,7 +1030,7 @@ export class WebRTCManager {
         await pc.setLocalDescription({ type: 'rollback' });
       }
 
-      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      await pc.setRemoteDescription(data.sdp);
 
       // Flush pending candidates after setting remote description
       await this._flushPendingCandidates(peerId, pc);
@@ -1108,7 +1075,7 @@ export class WebRTCManager {
     }
 
     try {
-      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      await pc.setRemoteDescription(data.sdp);
 
       // Flush pending candidates after setting remote description
       await this._flushPendingCandidates(peerId, pc);
@@ -1420,6 +1387,9 @@ export class WebRTCManager {
     const transfer = this.activeTransfers.get(fileId);
     if (transfer) {
       transfer.cancelled = true;
+      if (transfer.abortBufferWait) {
+        transfer.abortBufferWait(new Error(ERROR_CODES.FILE_CANCELLED));
+      }
     }
 
     // Clean up incoming transfer state
@@ -1459,6 +1429,9 @@ export class WebRTCManager {
     const transfer = this.activeTransfers.get(fileId);
     if (transfer) {
       transfer.cancelled = true;
+      if (transfer.abortBufferWait) {
+        transfer.abortBufferWait(new Error(ERROR_CODES.FILE_CANCELLED));
+      }
     }
 
     // Clean up incoming transfer state
@@ -1507,11 +1480,91 @@ export class WebRTCManager {
   }
 
   /**
+   * Wait for RTCDataChannel send buffer to drain to bufferedAmountLowThreshold
+   * using event-driven `bufferedamountlow` instead of timer polling.
+   * Rejects immediately on transfer cancellation, channel close/error, or teardown.
+   * @param {RTCDataChannel} dc
+   * @param {string} fileId
+   * @returns {Promise<void>}
+   */
+  _waitForBufferDrain(dc, fileId) {
+    const transfer = this.activeTransfers.get(fileId);
+    if (!transfer || transfer.cancelled) {
+      return Promise.reject(new Error(ERROR_CODES.FILE_CANCELLED));
+    }
+
+    if (dc.readyState !== 'open') {
+      return Promise.reject(new Error(ERROR_CODES.TRANSFER_FAILED));
+    }
+
+    const lowThreshold = typeof dc.bufferedAmountLowThreshold === 'number'
+      ? dc.bufferedAmountLowThreshold
+      : BUFFER_LOW_THRESHOLD;
+
+    if (dc.bufferedAmount <= lowThreshold) {
+      return Promise.resolve();
+    }
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+
+      const cleanup = () => {
+        dc.removeEventListener('bufferedamountlow', onLow);
+        dc.removeEventListener('close', onCloseOrError);
+        dc.removeEventListener('error', onCloseOrError);
+        const currentTransfer = this.activeTransfers.get(fileId);
+        if (currentTransfer && currentTransfer.abortBufferWait === abort) {
+          currentTransfer.abortBufferWait = null;
+        }
+      };
+
+      const finishResolve = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+
+      const finishReject = (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      };
+
+      const onLow = () => finishResolve();
+      const onCloseOrError = () => finishReject(new Error(ERROR_CODES.TRANSFER_FAILED));
+      const abort = (err = new Error(ERROR_CODES.FILE_CANCELLED)) => finishReject(err);
+
+      transfer.abortBufferWait = abort;
+
+      dc.addEventListener('bufferedamountlow', onLow);
+      dc.addEventListener('close', onCloseOrError);
+      dc.addEventListener('error', onCloseOrError);
+
+      // Post-registration re-checks to prevent lost wakeups if state changed
+      // between the initial check and listener attachment.
+      if (dc.readyState !== 'open') {
+        finishReject(new Error(ERROR_CODES.TRANSFER_FAILED));
+        return;
+      }
+      const latestTransfer = this.activeTransfers.get(fileId);
+      if (!latestTransfer || latestTransfer.cancelled) {
+        finishReject(new Error(ERROR_CODES.FILE_CANCELLED));
+        return;
+      }
+      if (dc.bufferedAmount <= lowThreshold) {
+        finishResolve();
+      }
+    });
+  }
+
+  /**
    * Send file data via P2P (after confirmation)
    */
   async _sendFileDataViaP2P(peerId, file, fileId, dc) {
     // Register active transfer
-    this.activeTransfers.set(fileId, { peerId, direction: 'send', cancelled: false });
+    this.activeTransfers.set(fileId, { peerId, direction: 'send', cancelled: false, abortBufferWait: null });
 
     const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
 
@@ -1541,13 +1594,13 @@ export class WebRTCManager {
         const aad = `${fileId}:${chunkIndex}:${totalChunks}`;
         const encrypted = await cryptoManager.encryptChunk(peerId, buffer, aad);
 
-        while (dc.bufferedAmount > 1024 * 1024) {
-          // Check cancellation during buffer wait
-          const t = this.activeTransfers.get(fileId);
-          if (!t || t.cancelled) {
-            throw new Error(ERROR_CODES.FILE_CANCELLED);
-          }
-          await new Promise(r => setTimeout(r, 10));
+        while (dc.bufferedAmount > BUFFER_HIGH_WATERMARK) {
+          await this._waitForBufferDrain(dc, fileId);
+        }
+
+        const currentTransfer = this.activeTransfers.get(fileId);
+        if (!currentTransfer || currentTransfer.cancelled) {
+          throw new Error(ERROR_CODES.FILE_CANCELLED);
         }
 
         dc.send(encrypted);
@@ -1665,7 +1718,7 @@ export class WebRTCManager {
         const aad = `${fileId}:${chunkIndex}:${totalChunks}`;
         const encrypted = await cryptoManager.encryptChunk(peerId, buffer, aad);
 
-        const base64Data = arrayBufferToBase64(encrypted);
+        const base64Data = cryptoManager.arrayBufferToBase64(encrypted);
 
         // Track pending chunk
         transfer.pendingChunks.set(chunkIndex, {
@@ -2029,7 +2082,14 @@ export class WebRTCManager {
   async handleMessage(peerId, data) {
     if (this._destroyed) return;
     if (typeof data === 'string') {
-      const msg = JSON.parse(data);
+      let msg;
+      try {
+        msg = JSON.parse(data);
+      } catch (e) {
+        console.warn('[WebRTC] Failed to parse incoming message JSON:', e);
+        return;
+      }
+      if (!msg || typeof msg !== 'object') return;
 
       if (msg.type === 'file-start') {
         // 授权校验：只接受用户确认过的传输（防未确认推送/DoS），
@@ -2123,16 +2183,7 @@ export class WebRTCManager {
       } else if (msg.type === 'file-end-ack') {
         this._resolveFileEndAck(msg.fileId, msg.ok);
       } else if (msg.type === 'text') {
-        let content = msg.content;
-        if (msg.isEncrypted) {
-          try {
-            content = await cryptoManager.decryptText(peerId, msg.content);
-          } catch (e) {
-            console.error('[WebRTC] Failed to decrypt text message:', e);
-            content = i18n.t('chat.undecryptable');
-          }
-        }
-        if (this.onTextReceived) this.onTextReceived(peerId, content);
+        await this._handleEncryptedText(peerId, msg, 'chat.undecryptable');
       }
     } else {
       const transfer = this.incomingTransfers.get(peerId);
@@ -2174,6 +2225,7 @@ export class WebRTCManager {
   // Handle incoming relay data
   async handleRelayData(peerId, data) {
     if (this._destroyed) return;
+    if (!data || typeof data !== 'object') return;
     if (!this.relayMode.get(peerId)) {
       debugLog(`[WebRTC] Received relay data from ${peerId}, switching to relay mode`);
       this.relayMode.set(peerId, true);
@@ -2304,11 +2356,11 @@ export class WebRTCManager {
         }
 
         try {
-          const bytes = base64ToUint8Array(data.data);
+          const encryptedBuffer = cryptoManager.base64ToArrayBuffer(data.data);
 
           // AAD 绑定元数据：换序/替换分块会解密失败
           const aad = `${data.fileId}:${chunkIndex}:${transfer.totalChunks}`;
-          const decrypted = await cryptoManager.decryptChunk(peerId, bytes.buffer, aad);
+          const decrypted = await cryptoManager.decryptChunk(peerId, encryptedBuffer, aad);
 
           // Place chunk in correct position (IDB 落盘或内存数组)
           if (transfer.useIdb) {
@@ -2355,17 +2407,32 @@ export class WebRTCManager {
       // Handle ACK from receiver
       this.handleRelayAck(peerId, data);
     } else if (data.type === 'text') {
-      let content = data.content;
-      if (data.isEncrypted) {
-        try {
-          content = await cryptoManager.decryptText(peerId, data.content);
-        } catch (e) {
-          console.error('[WebRTC] Failed to decrypt relay text message:', e);
-          content = i18n.t('chat.undecryptableRelay');
-        }
-      }
-      if (this.onTextReceived) this.onTextReceived(peerId, content);
+      await this._handleEncryptedText(peerId, data, 'chat.undecryptableRelay');
     }
+  }
+
+  /**
+   * Validate and decrypt an incoming E2EE text message (shared by P2P and relay paths)
+   * @param {string} peerId - Source peer ID
+   * @param {object} payload - Incoming text frame
+   * @param {string} undecryptableKey - i18n key for decryption failures
+   */
+  async _handleEncryptedText(peerId, payload, undecryptableKey) {
+    if (!payload || payload.isEncrypted !== true || typeof payload.content !== 'string') {
+      console.warn(`[WebRTC] Dropped unencrypted or malformed text message from ${peerId}`);
+      return;
+    }
+
+    let content;
+    try {
+      content = await cryptoManager.decryptText(peerId, payload.content);
+    } catch (e) {
+      const context = undecryptableKey === 'chat.undecryptableRelay' ? 'relay text' : 'text';
+      console.error(`[WebRTC] Failed to decrypt ${context} message:`, e);
+      content = i18n.t(undecryptableKey);
+    }
+    if (this._destroyed) return;
+    if (this.onTextReceived) this.onTextReceived(peerId, content);
   }
 
   // Send text - automatically uses best available method
@@ -2925,6 +2992,11 @@ export class WebRTCManager {
 
     // Reject pending waiters (connection is going away)
     this._rejectPeerWaiters(peerId, new Error('Connection closed'));
+    for (const transfer of this.activeTransfers.values()) {
+      if (transfer.peerId === peerId && transfer.abortBufferWait) {
+        transfer.abortBufferWait(new Error(ERROR_CODES.TRANSFER_FAILED));
+      }
+    }
     this.messageQueues.delete(peerId);
 
     // Clear timers
@@ -2994,6 +3066,11 @@ export class WebRTCManager {
     }
     this.fileEndAckWaiters.clear();
     this._rejectAllWaiters(new Error('Manager destroyed'));
+    for (const transfer of this.activeTransfers.values()) {
+      if (transfer.abortBufferWait) {
+        transfer.abortBufferWait(new Error(ERROR_CODES.TRANSFER_FAILED));
+      }
+    }
 
     // 未决的文件确认请求全部终止
     for (const [fileId, pending] of this.pendingFileRequests.entries()) {

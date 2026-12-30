@@ -48,21 +48,26 @@ const {
 } = await import('../public/js/webrtc.js');
 
 // ---- Transpile and load src/index.ts for direct server handleIceServers tests ----
+function transpileToDataUrl(source) {
+  const outputText = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  return `data:text/javascript;base64,${Buffer.from(outputText, 'utf8').toString('base64')}`;
+}
+
+const roomSource = readFileSync(fileURLToPath(new URL('../src/room.ts', import.meta.url)), 'utf8');
+const roomDataUrl = transpileToDataUrl(roomSource);
+
 const indexTsPath = fileURLToPath(new URL('../src/index.ts', import.meta.url));
 const indexSource = readFileSync(indexTsPath, 'utf8').replace(
-  "import { Room } from './room';",
-  'class Room {}'
+  /from ['"]\.\/room['"]/g,
+  `from '${roomDataUrl}'`
 );
-const transpiledIndex = ts.transpileModule(indexSource, {
-  compilerOptions: {
-    module: ts.ModuleKind.ESNext,
-    target: ts.ScriptTarget.ES2022,
-  },
-}).outputText;
 
-const indexModule = await import(
-  `data:text/javascript;base64,${Buffer.from(transpiledIndex, 'utf8').toString('base64')}`
-);
+const indexModule = await import(transpileToDataUrl(indexSource));
 const { handleIceServers, getDefaultIceServers, orderIceServersTurnFirst } = indexModule;
 
 const DEFAULT_FIVE_STUN = [
