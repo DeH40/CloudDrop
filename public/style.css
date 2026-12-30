@@ -80,6 +80,10 @@
   --status-error: #f87171;
   --status-info: #60a5fa;
 
+  /* QR Surface Tokens */
+  --qr-bg: #ffffff;
+  --qr-hint-color: #475569;
+
   /* Spacing */
   --space-xs: 0.25rem;
   --space-sm: 0.5rem;
@@ -176,6 +180,9 @@
   --status-warning: #b45309; /* 4.64:1（原 #fbbf24 仅 1.54，近乎隐形） */
   --status-error: #c81e1e;   /* 5.30:1（原 #f87171 仅 2.55） */
   --status-info: #2563eb;    /* 4.77:1 */
+
+  --qr-bg: #f8fafc;
+  --qr-hint-color: #475569;
 
   --accent-glow: rgba(59, 130, 246, 0.25);
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
@@ -872,7 +879,7 @@ body::after {
 
 .peer-key-warning {
   font-size: 10px;
-  color: #ff5252;
+  color: var(--status-error);
   margin-top: 2px;
   cursor: help;
 }
@@ -1068,7 +1075,7 @@ body::after {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  background: #ef4444;
+  background: var(--btn-danger-gradient);
   color: var(--text-on-accent);
   font-size: 11px;
   font-weight: 600;
@@ -1076,7 +1083,7 @@ body::after {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--shadow-sm);
   animation: badgePulse 2s ease-in-out infinite;
 }
 
@@ -3898,7 +3905,7 @@ body::after {
 
 .settings-popover-body {
   padding: var(--space-md);
-  max-height: 400px;
+  max-height: min(80vh, 560px);
   overflow-y: auto;
 }
 
@@ -4057,6 +4064,89 @@ body::after {
   text-align: center;
   padding: var(--space-md);
   margin: 0;
+}
+
+/* ============================================
+   Advanced Settings Disclosure (Desktop & Mobile)
+   ============================================ */
+.settings-advanced {
+  margin-bottom: 0;
+}
+
+.settings-advanced-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.settings-advanced-summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-advanced-summary::marker {
+  content: '';
+}
+
+.settings-advanced-title {
+  margin-bottom: 0;
+}
+
+.settings-advanced-chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.settings-advanced[open] > .settings-advanced-summary .settings-advanced-chevron {
+  transform: rotate(180deg);
+}
+
+.settings-advanced-content {
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--alpha-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.settings-advanced-item + .settings-advanced-item {
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--alpha-6);
+}
+
+/* Header room-info divider */
+.room-info-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--alpha-10);
+  margin: 0 4px;
+}
+
+/* Join Room Modal - Create Encrypted Room CTA */
+.join-room-secure-section {
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--alpha-8);
+}
+
+.join-room-create-secure-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+}
+
+.join-room-create-secure-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* ============================================
@@ -4395,7 +4485,7 @@ body::after {
   flex-direction: column;
   align-items: center;
   padding: var(--space-lg);
-  background: white;
+  background: var(--qr-bg);
   border-radius: var(--radius-lg);
   margin-bottom: var(--space-lg);
 }
@@ -4407,12 +4497,12 @@ body::after {
 .share-qr-hint {
   margin-top: var(--space-sm);
   font-size: var(--font-size-xs);
-  color: #666;
+  color: var(--qr-hint-color);
 }
 
 :root[data-theme="light"] .share-qr-container {
-  background: #f8fafc;
-  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.25);
+  background: var(--qr-bg);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
 }
 
 .share-room-code-display {
@@ -4442,11 +4532,12 @@ body::after {
 
 .share-popover-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 
 .share-action-btn {
-  flex: 1;
+  flex: 1 1 calc(50% - var(--space-sm));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4463,6 +4554,14 @@ body::after {
   box-shadow: var(--glass-inner);
   backdrop-filter: blur(calc(var(--glass-blur) - 6px)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(calc(var(--glass-blur) - 6px)) saturate(var(--glass-saturation));
+}
+
+.share-action-btn-full {
+  flex-basis: 100%;
+}
+
+.share-action-btn[hidden] {
+  display: none;
 }
 
 .share-action-btn:hover {
@@ -4688,6 +4787,114 @@ body::after {
   border-bottom: 1px solid var(--alpha-8);
 }
 
+.quick-action-header-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.quick-action-back {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-glass);
+  border: none;
+  border-radius: 50%;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.quick-action-back[hidden] {
+  display: none;
+}
+
+.quick-action-back svg {
+  width: 14px;
+  height: 14px;
+}
+
+.quick-send-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.quick-send-actions[hidden],
+.quick-send-peer-picker[hidden] {
+  display: none;
+}
+
+.quick-peer-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.quick-peer-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--bg-glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: all var(--transition-fast);
+  box-shadow: var(--glass-inner);
+}
+
+.quick-peer-item:active {
+  transform: scale(0.98);
+  background: var(--bg-glass-hover);
+}
+
+.quick-peer-icon {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--btn-primary-gradient);
+  border-radius: 50%;
+  color: var(--text-on-accent);
+  flex-shrink: 0;
+}
+
+.quick-peer-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.quick-peer-details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.quick-peer-name {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-peer-meta {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .quick-action-title {
   font-size: var(--font-size-sm);
   font-weight: 500;
@@ -4742,6 +4949,10 @@ body::after {
   border-radius: var(--radius-md);
   color: var(--text-on-accent);
   flex-shrink: 0;
+}
+
+.quick-action-icon-text {
+  background: var(--accent-gradient);
 }
 
 .quick-action-icon svg {
@@ -5123,16 +5334,16 @@ body::after {
 }
 
 .share-room-display {
-  padding: var(--space-xl);
+  padding: var(--space-md) var(--space-lg);
   background: var(--bg-glass);
   border: 2px dashed rgba(96, 165, 250, 0.3);
   border-radius: var(--radius-xl);
-  margin-bottom: var(--space-lg);
+  margin-bottom: var(--space-md);
 }
 
 .share-room-code {
   font-family: 'SF Mono', 'Fira Code', monospace;
-  font-size: 2.5rem;
+  font-size: 2.25rem;
   font-weight: 700;
   letter-spacing: 0.2em;
   background: var(--accent-gradient);
@@ -5144,7 +5355,7 @@ body::after {
 .share-hint {
   font-size: var(--font-size-sm);
   color: var(--text-muted);
-  margin-bottom: var(--space-xl);
+  margin-bottom: var(--space-md);
 }
 
 .share-actions {
@@ -5165,10 +5376,10 @@ body::after {
 
 /* Mobile QR Code Container */
 .share-qr-container.mobile-qr {
-  padding: var(--space-lg);
-  background: white;
+  padding: var(--space-md);
+  background: var(--qr-bg);
   border-radius: var(--radius-lg);
-  margin-bottom: var(--space-lg);
+  margin-bottom: var(--space-md);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -5182,12 +5393,12 @@ body::after {
 .share-qr-container.mobile-qr .share-qr-hint {
   margin-top: var(--space-sm);
   font-size: var(--font-size-xs);
-  color: #666;
+  color: var(--qr-hint-color);
 }
 
 :root[data-theme="light"] .share-qr-container.mobile-qr {
-  background: #f8fafc;
-  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.25);
+  background: var(--qr-bg);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
 }
 
 /* ============================================

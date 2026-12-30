@@ -301,6 +301,10 @@
     "notifications": {
       "title": "Browser-Benachrichtigungen",
       "description": "Browser-Benachrichtigungen beim Empfang von Dateien oder Nachrichten anzeigen"
+    },
+    "advanced": {
+      "title": "Erweitert",
+      "description": "Relay-Fallback & Verbindungs-Vorwärmung"
     }
   },
   "navigation": {
@@ -316,7 +320,8 @@
     "sendFile": "Datei senden",
     "sendFileDesc": "Datei zum Senden an das Gerät auswählen",
     "sendText": "Text senden",
-    "sendTextDesc": "Textnachricht oder Link senden"
+    "sendTextDesc": "Textnachricht oder Link senden",
+    "selectPeer": "Empfänger auswählen"
   },
   "fileTypes": {
     "image": "Bild",

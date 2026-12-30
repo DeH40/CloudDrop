@@ -300,6 +300,10 @@
     "notifications": {
       "title": "浏览器通知",
       "description": "收到文件或消息时显示浏览器通知"
+    },
+    "advanced": {
+      "title": "高级设置",
+      "description": "中继降级与连接预热"
     }
   },
   "navigation": {
@@ -315,7 +319,8 @@
     "sendFile": "发送文件",
     "sendFileDesc": "选择文件发送给设备",
     "sendText": "发送文字",
-    "sendTextDesc": "发送文字消息或链接"
+    "sendTextDesc": "发送文字消息或链接",
+    "selectPeer": "选择接收设备"
   },
   "fileTypes": {
     "image": "图片",

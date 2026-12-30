@@ -300,6 +300,10 @@
     "notifications": {
       "title": "ブラウザ通知",
       "description": "ファイルやメッセージを受信したときにブラウザ通知を表示"
+    },
+    "advanced": {
+      "title": "詳細設定",
+      "description": "リレーフォールバックと接続プリウォーム"
     }
   },
   "navigation": {
@@ -315,7 +319,8 @@
     "sendFile": "ファイルを送信",
     "sendFileDesc": "デバイスに送信するファイルを選択",
     "sendText": "テキストを送信",
-    "sendTextDesc": "テキストメッセージまたはリンクを送信"
+    "sendTextDesc": "テキストメッセージまたはリンクを送信",
+    "selectPeer": "送信先デバイスを選択"
   },
   "fileTypes": {
     "image": "画像",

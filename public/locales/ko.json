@@ -300,6 +300,10 @@
     "notifications": {
       "title": "브라우저 알림",
       "description": "파일이나 메시지를 받을 때 브라우저 알림 표시"
+    },
+    "advanced": {
+      "title": "고급 설정",
+      "description": "릴레이 폴백 및 연결 사전 예열"
     }
   },
   "navigation": {
@@ -315,7 +319,8 @@
     "sendFile": "파일 전송",
     "sendFileDesc": "기기로 보낼 파일 선택",
     "sendText": "텍스트 전송",
-    "sendTextDesc": "텍스트 메시지 또는 링크 전송"
+    "sendTextDesc": "텍스트 메시지 또는 링크 전송",
+    "selectPeer": "받는 기기 선택"
   },
   "fileTypes": {
     "image": "이미지",
