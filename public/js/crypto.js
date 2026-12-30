@@ -768,13 +768,6 @@ export class CryptoManager {
   }
 
   /**
-   * Generate a random file ID
-   */
-  generateFileId() {
-    return crypto.randomUUID();
-  }
-
-  /**
    * Calculate SHA-256 hash of data (for integrity verification)
    * @param {BufferSource} data
    * @returns {Promise<string>} Hex-encoded hash
