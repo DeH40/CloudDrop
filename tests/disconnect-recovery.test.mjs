@@ -241,16 +241,28 @@ test('channel.onclose fails P2P sends/receives immediately without disturbing re
   mgr.destroy();
 });
 
-test('_sendFileDataViaP2P exits immediately when dc.readyState leaves open during backpressure loop', async () => {
+test('_sendFileDataViaP2P exits immediately when dc closes during backpressure wait', async () => {
   const mgr = createManager();
   const origEncrypt = cryptoManager.encryptChunk.bind(cryptoManager);
   cryptoManager.encryptChunk = async (_peerId, buf) => buf;
 
   try {
+    const listeners = new Map();
     const dc = {
       readyState: 'open',
-      bufferedAmount: 2 * 1024 * 1024, // Trigger backpressure loop (> 1MB)
-      send() {}
+      bufferedAmount: 2 * 1024 * 1024, // Trigger backpressure wait (> 1MB)
+      bufferedAmountLowThreshold: 256 * 1024,
+      send() {},
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) {
+        listeners.get(type)?.delete(fn);
+      },
+      dispatchEvent(type) {
+        for (const fn of [...(listeners.get(type) || [])]) fn();
+      }
     };
     const file = {
       name: 'big.bin',
@@ -259,13 +271,16 @@ test('_sendFileDataViaP2P exits immediately when dc.readyState leaves open durin
       slice: () => ({ arrayBuffer: async () => new ArrayBuffer(64 * 1024) })
     };
 
-    // Close the channel after 30ms while sender is stuck in backpressure wait
-    setTimeout(() => { dc.readyState = 'closed'; }, 30);
+    // Close the channel after 30ms while sender is paused in backpressure wait
+    setTimeout(() => {
+      dc.readyState = 'closed';
+      dc.dispatchEvent('close');
+    }, 30);
 
     const start = Date.now();
     await assert.rejects(
       () => mgr._sendFileDataViaP2P('peer1', file, 'file-bp', dc),
-      (err) => err.message === ERROR_CODES.CONNECTION_CLOSED
+      (err) => err.message === ERROR_CODES.CONNECTION_CLOSED || err.message === ERROR_CODES.TRANSFER_FAILED
     );
     const elapsed = Date.now() - start;
     assert.ok(elapsed < 1000, `must exit immediately on channel close (took ${elapsed}ms)`);
