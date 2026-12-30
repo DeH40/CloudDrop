@@ -125,6 +125,7 @@ interface PeerAttachment {
   authAttempts?: number; // Track failed attempts per connection
   clientBucket?: string; // 客户端网段桶（/24 或 /64 哈希），per-IP 爆破计数用
   joinedAt?: number; // 加入房间时间戳（设密在场要求）
+  isExplicitRoom?: boolean; // 是否通过显式 6 位房间号加入（自动分配房间禁止设密）
 }
 
 /**
@@ -254,12 +255,31 @@ export class Room {
       return;
     }
 
-    // 只允许首次设置；要求设置者已在房间内待满最短时间（提高抢注成本）
+    // 仅显式创建的自定义房间允许设置密码（自动分配的同网段房间禁止设密）
+    if (!attachment.isExplicitRoom) {
+      this.sendErrorFrame(ws, 'FORBIDDEN', '自动分配的房间不能设置密码，请创建自定义房间');
+      return;
+    }
+
+    // 只允许首次设置
     if (this.passwordHash !== null) {
       this.sendErrorFrame(ws, 'PASSWORD_ALREADY_SET', '房间密码已设置');
       return;
     }
 
+    // 仅允许房间内唯一在线成员设置密码（同时检查未发送 join 的已打开连接，防止静默踢人）
+    const hasOtherOpenSocket = this.state.getWebSockets().some(
+      (otherWs) =>
+        otherWs !== ws &&
+        otherWs.readyState !== WS_READY_STATE.CLOSING &&
+        otherWs.readyState !== WS_READY_STATE.CLOSED
+    );
+    if (this.getActivePeers().size > 1 || hasOtherOpenSocket) {
+      this.sendErrorFrame(ws, 'ROOM_OCCUPIED', '房间内已有其他设备，无法设置密码');
+      return;
+    }
+
+    // 要求设置者已在房间内待满最短时间（提高抢注成本）
     if (!attachment.joinedAt || (Date.now() - attachment.joinedAt) < Room.ROOM_CLAIM_MIN_PRESENCE) {
       this.sendErrorFrame(ws, 'FORBIDDEN', '需要先在房间内停留片刻才能设置密码');
       return;
@@ -306,8 +326,9 @@ export class Room {
       return new Response('Forbidden origin', { status: 403 });
     }
 
-    // Get room code from header (passed by index.ts)
+    // Get room code and room mode from server-controlled headers (passed by index.ts)
     const roomCode = request.headers.get('X-Room-Code') || '';
+    const isExplicitRoom = request.headers.get('X-Room-Explicit') === 'true';
 
     // Create WebSocket pair
     const pair = new WebSocketPair();
@@ -326,7 +347,8 @@ export class Room {
       isAuthenticated: this.passwordHash === null,
       authChallenge: nonce,
       authAttempts: 0,
-      clientBucket: this.sanitizeString(request.headers.get('X-Client-Bucket') || '', 64)
+      clientBucket: this.sanitizeString(request.headers.get('X-Client-Bucket') || '', 64),
+      isExplicitRoom,
     });
 
     // Initialize rate limiter for this connection
@@ -773,7 +795,7 @@ export class Room {
     );
     const validatedDeviceKey = isDuplicateDeviceKey ? '' : candidateDeviceKey;
 
-    // Create peer attachment data
+    // Create peer attachment data (preserve room mode and client bucket across join/hibernation)
     const attachment: PeerAttachment = {
       id: peerId,
       name: sanitizedName,
@@ -781,7 +803,9 @@ export class Room {
       browserInfo: this.sanitizeString(joinData.browserInfo, 100), // Limit browser info length
       deviceKey: validatedDeviceKey, // 设备身份公钥（SPKI base64）
       isAuthenticated: true, // If they reached here, they are authenticated (or no password required)
+      clientBucket: oldAttachment?.clientBucket,
       joinedAt: Date.now(),
+      isExplicitRoom: oldAttachment?.isExplicitRoom === true,
     };
 
     // 先更新附件，再同步缓存（休眠唤醒后缓存为 null 时从最新附件重建，

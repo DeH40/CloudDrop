@@ -172,6 +172,7 @@
     "creatingSecure": "Sicherer Raum wird erstellt…",
     "createSecureFailed": "Sicherer Raum konnte nicht erstellt werden",
     "alreadyTakenByOther": "Dieser Raum ist bereits verschlüsselt. Gib das Passwort ein, um beizutreten.",
+    "roomOccupied": "In diesem Raum befinden sich bereits andere Geräte. Wähle einen neuen Raumcode, um einen verschlüsselten Raum zu erstellen.",
     "createSuccess": "Verschlüsselter Raum erfolgreich erstellt",
     "secureSessionRestored": "Mit dem für diese Sitzung gespeicherten Passwort wieder im verschlüsselten Raum",
     "passwordError": "Passwort falsch",
