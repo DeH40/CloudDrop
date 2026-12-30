@@ -355,6 +355,16 @@
     "confirmTrust": "确认一致并信任",
     "trustedPinned": "已固定 {{name}} 的公钥，密钥不变无需重复验证"
   },
+  "recipientPicker": {
+    "title": "选择接收设备",
+    "filesReady": {
+      "other": "{{count}} 个文件待发送 · {{size}}"
+    },
+    "chooseForFile": "选择要发送文件的设备",
+    "chooseForText": "选择要发送文本的设备",
+    "dropTip": "提示：直接将文件拖拽到任意设备卡片上即可立即发送。",
+    "cancel": "取消"
+  },
   "stagedShare": {
     "ariaLabel": "待发送的文件",
     "title": {

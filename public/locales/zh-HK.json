@@ -355,6 +355,16 @@
     "confirmTrust": "確認一致並信任",
     "trustedPinned": "已固定 {{name}} 的公鑰"
   },
+  "recipientPicker": {
+    "title": "選擇接收裝置",
+    "filesReady": {
+      "other": "{{count}} 個檔案待傳送 · {{size}}"
+    },
+    "chooseForFile": "選擇要傳送檔案的裝置",
+    "chooseForText": "選擇要傳送文字的裝置",
+    "dropTip": "提示：直接將檔案拖曳至任意裝置卡片即可立即傳送。",
+    "cancel": "取消"
+  },
   "stagedShare": {
     "ariaLabel": "待傳送的檔案",
     "title": {

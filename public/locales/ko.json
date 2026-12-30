@@ -355,6 +355,16 @@
     "confirmTrust": "확인 및 신뢰",
     "trustedPinned": "{{name}}의 공개 키를 고정했습니다"
   },
+  "recipientPicker": {
+    "title": "받는 기기 선택",
+    "filesReady": {
+      "other": "{{count}}개 파일 전송 준비됨 · {{size}}"
+    },
+    "chooseForFile": "파일을 보낼 기기를 선택하세요",
+    "chooseForText": "텍스트를 보낼 기기를 선택하세요",
+    "dropTip": "팁: 기기 카드에 파일을 직접 드롭하면 즉시 전송됩니다.",
+    "cancel": "취소"
+  },
   "stagedShare": {
     "ariaLabel": "전송 준비된 파일",
     "title": {

@@ -502,7 +502,7 @@ export const ChatMixin = {
       document.getElementById('textInput').value = '';
       ui.showModal('textModal');
     } else {
-      ui.showToast(i18n.t('toast.selectDeviceForText'), 'info');
+      this.openRecipientPicker({ mode: 'text' });
     }
   },
 };

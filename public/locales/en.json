@@ -356,6 +356,17 @@
     "confirmTrust": "Confirm & Trust",
     "trustedPinned": "Pinned {{name}}'s public key - no need to re-verify unless the key changes"
   },
+  "recipientPicker": {
+    "title": "Select Recipient",
+    "filesReady": {
+      "one": "{{count}} file ready to send · {{size}}",
+      "other": "{{count}} files ready to send · {{size}}"
+    },
+    "chooseForFile": "Choose a device to send files to",
+    "chooseForText": "Choose a device to send text to",
+    "dropTip": "Tip: Drop files directly onto any device card to send immediately.",
+    "cancel": "Cancel"
+  },
   "stagedShare": {
     "ariaLabel": "Staged files ready to send",
     "title": {

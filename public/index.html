@@ -552,6 +552,31 @@
       </div>
     </div>
 
+    <!-- Recipient Picker Modal (multi-peer drop & mobile quick send) -->
+    <div class="modal" id="recipientPickerModal" role="dialog" aria-modal="true" aria-labelledby="recipientPickerTitle">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content recipient-picker-modal">
+        <div class="modal-header recipient-picker-header">
+          <div class="recipient-picker-heading">
+            <h3 class="modal-title" id="recipientPickerTitle" data-i18n="recipientPicker.title">Select Recipient</h3>
+            <div class="recipient-picker-summary" id="recipientPickerSummary"></div>
+          </div>
+          <button class="modal-close" id="recipientPickerClose" type="button" data-i18n-title="common.close" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="recipient-picker-list" id="recipientPickerList" role="list"></div>
+          <p class="recipient-picker-tip" id="recipientPickerTip" data-i18n="recipientPicker.dropTip">Tip: Drop files directly onto any device card to send immediately.</p>
+          <div class="recipient-picker-footer">
+            <button class="btn btn-secondary" id="recipientPickerCancel" type="button" data-i18n="recipientPicker.cancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Transfer Modal -->
     <div class="modal" id="transferModal">
       <div class="modal-backdrop"></div>
