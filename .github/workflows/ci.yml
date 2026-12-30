@@ -35,6 +35,9 @@ jobs:
       - name: Unit tests (node:test)
         run: npm test
 
+      - name: Worker bundle dry-run
+        run: npm run build:check
+
   smoke:
     name: Smoke Test
     runs-on: ubuntu-latest
