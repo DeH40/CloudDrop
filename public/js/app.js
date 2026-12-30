@@ -2297,15 +2297,6 @@ class CloudDrop {
       }
     });
 
-    // Received text modal
-    document.getElementById('receivedTextModalClose')?.addEventListener('click', () => ui.hideModal('receivedTextModal'));
-    document.getElementById('closeReceivedText')?.addEventListener('click', () => ui.hideModal('receivedTextModal'));
-    document.getElementById('copyText')?.addEventListener('click', () => {
-      const text = document.getElementById('receivedText').textContent;
-      navigator.clipboard.writeText(text);
-      ui.showToast(i18n.t('common.copied'), 'success');
-    });
-
     // File download modal
     document.getElementById('fileDownloadModalClose')?.addEventListener('click', () => this.cleanupDownloadModal());
     document.getElementById('downloadFileClose')?.addEventListener('click', () => this.cleanupDownloadModal());
