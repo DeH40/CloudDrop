@@ -28,16 +28,12 @@ class CloudDrop {
     this.webrtc = null;
     this.selectedPeer = null;
 
-    // Try to get saved name from localStorage, otherwise generate new one
-    const savedName = localStorage.getItem(STORAGE_KEYS.DEVICE_NAME);
-    this.deviceName = savedName || ui.generateDisplayName();
-    if (!savedName) {
-      localStorage.setItem(STORAGE_KEYS.DEVICE_NAME, this.deviceName);
-    }
+    // Keep any existing user-saved name; defer default generation until after i18n.init()
+    this.deviceName = localStorage.getItem(STORAGE_KEYS.DEVICE_NAME) || '';
 
     this.deviceType = ui.detectDeviceType();
     this.roomCode = null;
-    this.browserInfo = ui.getDetailedDeviceInfo();
+    this.browserInfo = '';
     this.messageHistory = new Map(); // peerId -> messages array
     this.renderedChatCounts = new Map(); // peerId -> 已渲染消息数（增量渲染）
     this.renderedChatPeer = null; // 当前已渲染的会话 peerId（切换检测）
@@ -522,11 +518,15 @@ class CloudDrop {
     // Initialize i18n first
     await i18n.init({ defaultLocale: 'zh' });
 
-    // i18n 加载后重新生成自动设备名（构造器里生成时翻译尚未加载，会拿到回退语言）
-    if (!localStorage.getItem(STORAGE_KEYS.DEVICE_NAME)) {
+    // i18n 加载后生成默认设备名与本地浏览器信息（保留用户已保存的设备名）
+    const savedName = localStorage.getItem(STORAGE_KEYS.DEVICE_NAME);
+    if (savedName) {
+      this.deviceName = savedName;
+    } else {
       this.deviceName = ui.generateDisplayName();
       localStorage.setItem(STORAGE_KEYS.DEVICE_NAME, this.deviceName);
     }
+    this.browserInfo = ui.getDetailedDeviceInfo();
 
     // Setup language switcher early so it's available during connection
     this.setupLanguageSwitcher();
@@ -813,6 +813,21 @@ class CloudDrop {
           ui.updateTransferModeIndicator(indicator.dataset.mode);
         }
       }
+      // 更新本地浏览器元数据文本
+      this.browserInfo = ui.getDetailedDeviceInfo();
+      // 更新所有已渲染 peer 卡片的设备类型标签与消息按钮提示
+      document.querySelectorAll('.peer-card[data-peer-id]').forEach(card => {
+        const peer = this.peers.get(card.dataset.peerId);
+        const deviceType = peer?.deviceType ?? card.dataset.deviceType;
+        const deviceEl = card.querySelector('.peer-device');
+        if (deviceEl) {
+          deviceEl.textContent = ui.getDeviceLabel(deviceType);
+        }
+        const actionBtn = card.querySelector('.peer-action-btn[data-action="message"]');
+        if (actionBtn) {
+          actionBtn.title = i18n.t('chat.placeholder');
+        }
+      });
       // 更新所有 peer 卡片的连接模式徽章（包括 connecting 状态）
       document.querySelectorAll('.connection-mode-badge').forEach(badge => {
         const mode = badge.dataset.mode;
