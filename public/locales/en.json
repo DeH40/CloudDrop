@@ -13,10 +13,8 @@
     "accept": "Accept",
     "decline": "Decline",
     "send": "Send",
-    "save": "Save",
     "copy": "Copy",
     "copied": "Copied",
-    "loading": "Loading...",
     "connecting": "Connecting...",
     "connected": "Connected",
     "disconnected": "Disconnected",
@@ -105,7 +103,6 @@
       "p2pTooltip": "Direct peer-to-peer connection between devices, no server relay needed, faster and lower latency",
       "relay": "Relay Transfer",
       "relayTooltip": "Transferred via server relay, data is still end-to-end encrypted for secure transmission",
-      "connecting": "Connecting",
       "waiting": "Waiting for confirmation"
     },
     "connection": {
@@ -123,16 +120,10 @@
     "transferCancelled": "Transfer cancelled",
     "senderCancelled": "{{name}} cancelled the transfer",
     "transferIncomplete": "Transfer failed: file incomplete, please retry",
-    "safetyCodeTitle": "Safety code: if both devices show the same code, the connection is not tampered with",
-    "transferComplete": "Transfer complete",
     "releaseToDrop": "Release to send file",
     "fileCount": {
       "one": "{{count}} file",
       "other": "{{count}} files"
-    },
-    "deviceCount": {
-      "one": "{{count}} device",
-      "other": "{{count}} devices"
     },
     "safetyCodeClickHint": "Click for full verification (words + QR + full fingerprint)",
     "safetyCodeUnavailable": "Peer key not ready yet, try again later",
@@ -335,10 +326,6 @@
   },
   "errors": {
     "connectionFailed": "Connection failed",
-    "transferFailed": "Transfer failed",
-    "fileTooBig": "File too large",
-    "unsupportedBrowser": "Browser not supported",
-    "networkError": "Network error",
     "fileReadFailed": "File read failed",
     "imageLoadFailed": "Image load failed",
     "messageTooLarge": "Message exceeds size limit (256KB), send failed",
