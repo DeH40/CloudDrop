@@ -67,7 +67,8 @@
     "hint": "여러 기기에서 사용할 때는 방 코드를 공유하여 모든 기기가 같은 방에 참가하도록 하세요",
     "shareRoomBtn": "방 코드 공유",
     "joinRoomBtn": "다른 방 참가",
-    "quickJoinLabel": "또는 방 코드 직접 입력"
+    "quickJoinLabel": "또는 방 코드 직접 입력",
+    "shareSectionTitle": "이 방 공유"
   },
   "security": {
     "title": "보안 우선, 프라이버시 보장",
@@ -96,7 +97,8 @@
       "zeroKnowledge": "제로 지식 아키텍처",
       "noRegistration": "가입 불필요",
       "noDataCollection": "데이터 수집 없음"
-    }
+    },
+    "detailsTrigger": "보안 세부정보"
   },
   "transfer": {
     "modes": {

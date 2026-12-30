@@ -67,7 +67,8 @@
     "hint": "Al usar entre dispositivos, comparte el código de sala para asegurar que todos los dispositivos se unan a la misma sala",
     "shareRoomBtn": "Compartir código de sala",
     "joinRoomBtn": "Unirse a otra sala",
-    "quickJoinLabel": "O ingresa el código de sala directamente"
+    "quickJoinLabel": "O ingresa el código de sala directamente",
+    "shareSectionTitle": "Compartir esta sala"
   },
   "security": {
     "title": "Seguridad primero, privacidad garantizada",
@@ -96,7 +97,8 @@
       "zeroKnowledge": "Arquitectura de conocimiento cero",
       "noRegistration": "Sin registro requerido",
       "noDataCollection": "Sin recolección de datos"
-    }
+    },
+    "detailsTrigger": "Detalles de seguridad"
   },
   "transfer": {
     "modes": {

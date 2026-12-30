@@ -1127,6 +1127,11 @@ export class CloudDrop {
         el.textContent = i18n.t('room.autoAssigning');
       }
     }
+
+    const emptyCodeEl = document.getElementById('emptyRoomCode');
+    if (emptyCodeEl) {
+      emptyCodeEl.textContent = this.roomCode || '------';
+    }
   }
 
   /**
@@ -2678,6 +2683,12 @@ export class CloudDrop {
     // Empty state actions
     this.setupEmptyStateActions();
 
+    // Security info modal
+    this.setupSecurityModal();
+
+    // Ensure header room badge visibility matches initial peers grid state
+    ui.updateEmptyState();
+
     // Edit device name
     document.getElementById('editDeviceName')?.addEventListener('click', () => {
       document.getElementById('nameInput').value = this.deviceName;
@@ -3322,6 +3333,28 @@ export class CloudDrop {
       this.showMobileShareModal();
     });
 
+    const copyRoomCodeFromEmpty = async () => {
+      if (!this.roomCode) return;
+      try {
+        await navigator.clipboard.writeText(this.roomCode);
+        this.triggerHaptic('light');
+        ui.showToast(i18n.t('share.roomCodeCopied'), 'success');
+        const label = document.getElementById('emptyCopyCodeLabel');
+        if (label) {
+          label.textContent = i18n.t('common.copied');
+          clearTimeout(this._emptyCopyTimer);
+          this._emptyCopyTimer = setTimeout(() => {
+            label.textContent = i18n.t('share.copyCode');
+          }, 2000);
+        }
+      } catch {
+        ui.showToast(i18n.t('toast.copyFailed'), 'error');
+      }
+    };
+
+    document.getElementById('emptyCopyCode')?.addEventListener('click', copyRoomCodeFromEmpty);
+    document.getElementById('emptyRoomCode')?.addEventListener('click', copyRoomCodeFromEmpty);
+
     document.getElementById('emptyJoinRoom')?.addEventListener('click', () => {
       this.triggerHaptic('light');
       document.getElementById('roomInput').value = '';
@@ -3330,6 +3363,88 @@ export class CloudDrop {
 
     // Quick join 6-digit input handling
     this.setupQuickJoinInputs();
+  }
+
+  // Security info modal setup (open, close, backdrop, Escape, focus trap, focus return)
+  setupSecurityModal() {
+    const triggerBtn = document.getElementById('openSecurityModal');
+    const closeBtn = document.getElementById('securityModalClose');
+    const confirmBtn = document.getElementById('securityModalConfirm');
+
+    ui.registerModal('securityModal', {
+      onDismiss: () => this.closeSecurityModal()
+    });
+
+    triggerBtn?.addEventListener('click', () => {
+      this.triggerHaptic('light');
+      this.openSecurityModal(triggerBtn);
+    });
+
+    closeBtn?.addEventListener('click', () => this.closeSecurityModal());
+    confirmBtn?.addEventListener('click', () => this.closeSecurityModal());
+  }
+
+  openSecurityModal(triggerEl = null) {
+    const modal = document.getElementById('securityModal');
+    if (!modal) return;
+
+    this._securityModalTrigger = triggerEl || document.activeElement;
+    ui.showModal('securityModal');
+
+    const focusableSelector = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const getFocusable = () => Array.from(modal.querySelectorAll(focusableSelector));
+
+    // Focus first focusable element inside the modal once visibility becomes active
+    const focusInitial = () => {
+      if (!modal.classList.contains('active')) return;
+      const initialFocus = document.getElementById('securityModalClose') || getFocusable()[0];
+      initialFocus?.focus();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(focusInitial);
+    } else {
+      focusInitial();
+    }
+
+    if (this._securityModalKeyHandler) {
+      document.removeEventListener('keydown', this._securityModalKeyHandler);
+    }
+
+    this._securityModalKeyHandler = (e) => {
+      if (e.key !== 'Tab' || !modal.classList.contains('active')) return;
+      const focusable = getFocusable();
+      if (focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (e.shiftKey) {
+        if (document.activeElement === first || !modal.contains(document.activeElement)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !modal.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', this._securityModalKeyHandler);
+  }
+
+  closeSecurityModal() {
+    if (this._securityModalKeyHandler) {
+      document.removeEventListener('keydown', this._securityModalKeyHandler);
+      this._securityModalKeyHandler = null;
+    }
+
+    ui.hideModal('securityModal');
+
+    const trigger = this._securityModalTrigger || document.getElementById('openSecurityModal');
+    this._securityModalTrigger = null;
+    if (trigger && typeof trigger.focus === 'function') {
+      trigger.focus();
+    }
   }
 
   // Setup 6-digit code input interactions

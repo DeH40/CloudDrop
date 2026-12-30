@@ -67,7 +67,8 @@
     "hint": "Lors de l'utilisation entre appareils, partagez le code de salle pour vous assurer que tous les appareils rejoignent la même salle",
     "shareRoomBtn": "Partager le code de salle",
     "joinRoomBtn": "Rejoindre une autre salle",
-    "quickJoinLabel": "Ou entrez le code de salle directement"
+    "quickJoinLabel": "Ou entrez le code de salle directement",
+    "shareSectionTitle": "Partager cette salle"
   },
   "security": {
     "title": "Sécurité avant tout, confidentialité garantie",
@@ -96,7 +97,8 @@
       "zeroKnowledge": "Architecture zéro connaissance",
       "noRegistration": "Aucune inscription requise",
       "noDataCollection": "Aucune collecte de données"
-    }
+    },
+    "detailsTrigger": "Détails de sécurité"
   },
   "transfer": {
     "modes": {

@@ -37,7 +37,7 @@ test('public/index.html has skip link as first child of body targeting #main-con
   assert.match(html, /<main\s+class="main"\s+id="main-content"\s+tabindex="-1">/);
 });
 
-test('public/index.html has exactly one h1 inside main, persistent peers h2, securitySection inside main, and no h4 skips', () => {
+test('public/index.html has exactly one h1 inside main, persistent peers h2, accessible securityModal, and no h4 skips', () => {
   const h1Matches = html.match(/<h1\b/g) || [];
   assert.equal(h1Matches.length, 1, 'Document should have exactly one h1');
 
@@ -51,10 +51,14 @@ test('public/index.html has exactly one h1 inside main, persistent peers h2, sec
   assert.match(mainContent, /<h1\s+class="sr-only"\s+data-i18n="accessibility\.mainHeading">/);
   assert.match(mainContent, /<h2\s+class="sr-only"\s+id="peersHeading"\s+data-i18n="accessibility\.peersHeading">/);
   assert.match(
-    mainContent,
-    /<section\s+class="security-section"\s+id="securitySection"\s+aria-labelledby="securityTitle">/
+    html,
+    /<footer\s+class="security-footer-bar">[\s\S]*?<button[^>]*id="openSecurityModal"[^>]*aria-haspopup="dialog"[^>]*aria-controls="securityModal"/
   );
-  assert.match(mainContent, /<h2\s+class="security-title"\s+id="securityTitle"/);
+  assert.match(
+    html,
+    /<div\s+class="modal"\s+id="securityModal"\s+role="dialog"\s+aria-modal="true"\s+aria-labelledby="securityModalTitle">/
+  );
+  assert.match(html, /<h2\s+class="modal-title"\s+id="securityModalTitle"/);
 
   // Verify heading order has no skipped levels (h1 -> h2 -> h3 only)
   const headingLevels = [...html.matchAll(/<h([1-6])\b/g)].map(m => Number(m[1]));

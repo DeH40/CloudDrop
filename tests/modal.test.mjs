@@ -60,6 +60,10 @@ function buildDom(modalIds) {
   for (const id of ['confirmIcon', 'confirmTitle', 'confirmMessage', 'confirmOk', 'confirmCancel']) {
     byId.set(id, new El(id, 'button'));
   }
+  // updateEmptyState 需要的元素
+  for (const id of ['peersGrid', 'emptyState', 'roomInfo']) {
+    byId.set(id, new El(id, 'div'));
+  }
 
   const docListeners = new Map();
   globalThis.document = {
@@ -77,7 +81,7 @@ function buildDom(modalIds) {
   return byId;
 }
 
-const MODALS = ['receiveModal', 'transferModal', 'fileDownloadModal', 'confirmDialog'];
+const MODALS = ['receiveModal', 'transferModal', 'fileDownloadModal', 'confirmDialog', 'securityModal'];
 const byId = buildDom(MODALS);
 const ui = await import('../public/js/ui.js');
 ui.setupModalCloseHandlers();
@@ -179,6 +183,47 @@ test('showConfirmDialog：Esc 必须 resolve(false) 而不是悬挂', async () =
     new Promise((r) => setTimeout(() => r('HUNG'), 200))
   ]);
   assert.equal(settled, false, 'Promise 必须 settle 为 false');
+  assert.equal(locked(), false);
+});
+
+test('updateEmptyState：无设备时隐藏顶部房间号胶囊，有设备时显示并隐藏空状态', () => {
+  const grid = byId.get('peersGrid');
+  const empty = byId.get('emptyState');
+  const roomInfo = byId.get('roomInfo');
+
+  grid.children = [];
+  ui.updateEmptyState();
+  assert.equal(empty.classList.contains('hidden'), false);
+  assert.equal(roomInfo.classList.contains('room-info-hidden'), true);
+
+  grid.children = [new El('peer-1')];
+  ui.updateEmptyState();
+  assert.equal(empty.classList.contains('hidden'), true);
+  assert.equal(roomInfo.classList.contains('room-info-hidden'), false);
+
+  grid.children = [];
+  ui.updateEmptyState();
+  assert.equal(empty.classList.contains('hidden'), false);
+  assert.equal(roomInfo.classList.contains('room-info-hidden'), true);
+});
+
+test('安全详情弹窗：遮罩点击与 Esc 均走注册关闭语义', () => {
+  reset();
+  let closed = 0;
+  ui.registerModal('securityModal', {
+    onDismiss: () => { closed++; ui.hideModal('securityModal'); }
+  });
+
+  ui.showModal('securityModal');
+  assert.equal(isOpen('securityModal'), true);
+  byId.get('securityModal').backdrop.click();
+  assert.equal(closed, 1);
+  assert.equal(isOpen('securityModal'), false);
+
+  ui.showModal('securityModal');
+  pressEsc();
+  assert.equal(closed, 2);
+  assert.equal(isOpen('securityModal'), false);
   assert.equal(locked(), false);
 });
 
