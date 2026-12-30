@@ -5,6 +5,7 @@ import { i18n } from './i18n.js';
 import * as ui from './ui.js';
 import { STORAGE_KEYS, DEFAULT_SETTINGS } from './config.js';
 import { cryptoManager } from './crypto.js';
+import { debugLog } from './logger.js';
 
 export const SettingsMixin = {
   loadSettings() {
@@ -182,7 +183,7 @@ export const SettingsMixin = {
       badge.title = i18n.t('settings.clickToUntrust');
       // CSS 悬浮提示原先把「取消信任」硬编码在 content 里，无法翻译
       badge.dataset.tooltip = i18n.t('settings.untrust');
-      badge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>`;
+      badge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>`;
 
       // Click to untrust
       badge.addEventListener('click', async (e) => {
@@ -250,7 +251,9 @@ export const SettingsMixin = {
       return;
     }
 
-    container.innerHTML = devices.map(device => `
+    container.innerHTML = devices.map(device => {
+      const untrustLabel = ui.escapeHtml(i18n.t('aria.untrustDevice', { name: device.name })).replace(/"/g, '&quot;');
+      return `
       <div class="trusted-device-item" data-fingerprint="${device.fingerprint}">
         <div class="trusted-device-info">
           <div class="trusted-device-icon">
@@ -261,13 +264,14 @@ export const SettingsMixin = {
             <div class="trusted-device-meta">${ui.escapeHtml(device.browserInfo || '') || i18n.t('settings.unknownBrowser')}</div>
           </div>
         </div>
-        <button class="btn-untrust" title="${i18n.t('settings.untrust')}" data-fingerprint="${device.fingerprint}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button class="btn-untrust" title="${untrustLabel}" aria-label="${untrustLabel}" data-fingerprint="${device.fingerprint}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M18 6L6 18M6 6l12 12"/>
           </svg>
         </button>
       </div>
-    `).join('');
+    `;
+    }).join('');
 
     // Add click handlers for untrust buttons
     container.querySelectorAll('.btn-untrust').forEach(btn => {

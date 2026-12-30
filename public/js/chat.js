@@ -300,9 +300,11 @@ export const ChatMixin = {
         // Copy button
         const copyBtn = document.createElement('button');
         copyBtn.className = 'chat-copy-btn';
-        copyBtn.title = i18n.t('chat.copyImage');
+        const copyImageLabel = i18n.t('chat.copyImage');
+        copyBtn.title = copyImageLabel;
+        copyBtn.setAttribute?.('aria-label', copyImageLabel);
         copyBtn.innerHTML = `
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <rect x="9" y="9" width="13" height="13" rx="2"/>
             <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
           </svg>
@@ -326,11 +328,12 @@ export const ChatMixin = {
       }
     } else {
       // Text message
+      const copyMessageLabel = ui.escapeHtml(i18n.t('chat.copyMessage')).replace(/"/g, '&quot;');
       msgEl.innerHTML = `
         <div class="chat-bubble-wrapper">
           <div class="chat-bubble">${ui.escapeHtml(msg.text)}</div>
-          <button class="chat-copy-btn" title="${i18n.t('chat.copyMessage')}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button class="chat-copy-btn" title="${copyMessageLabel}" aria-label="${copyMessageLabel}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <rect x="9" y="9" width="13" height="13" rx="2"/>
               <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
             </svg>

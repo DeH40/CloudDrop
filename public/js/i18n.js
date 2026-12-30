@@ -256,7 +256,6 @@ export class I18n {
       const key = element.getAttribute('data-i18n-aria-label');
       element.setAttribute('aria-label', this.t(key));
     });
-
     // Translate HTML content (for elements that need HTML)
     document.querySelectorAll('[data-i18n-html]').forEach(element => {
       const key = element.getAttribute('data-i18n-html');

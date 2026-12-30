@@ -368,5 +368,16 @@
     "skipToMain": "メインコンテンツへスキップ",
     "mainHeading": "CloudDrop - 安全なP2Pファイル共有",
     "peersHeading": "接続中のデバイス"
+  },
+  "aria": {
+    "switchLanguage": "言語を切り替え",
+    "showPassword": "パスワードを表示",
+    "hidePassword": "パスワードを非表示",
+    "sendMessage": "メッセージを送信",
+    "sendMessageToPeer": "{{name}} にメッセージを送信",
+    "untrustDevice": "{{name}} の信頼を解除",
+    "verifyQrCode": "デバイス確認用QRコード",
+    "shareRoomQrCode": "ルーム {{room}} に参加するQRコード",
+    "shareRoomQrCodeGeneric": "ルーム共有用QRコード"
   }
 }

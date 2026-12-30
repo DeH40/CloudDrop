@@ -368,5 +368,16 @@
     "skipToMain": "본문으로 건너뛰기",
     "mainHeading": "CloudDrop - 안전한 P2P 파일 공유",
     "peersHeading": "연결된 기기"
+  },
+  "aria": {
+    "switchLanguage": "언어 전환",
+    "showPassword": "비밀번호 표시",
+    "hidePassword": "비밀번호 숨기기",
+    "sendMessage": "메시지 보내기",
+    "sendMessageToPeer": "{{name}}에게 메시지 보내기",
+    "untrustDevice": "{{name}} 신뢰 해제",
+    "verifyQrCode": "기기 인증 QR 코드",
+    "shareRoomQrCode": "방 {{room}}에 참여하는 QR 코드",
+    "shareRoomQrCodeGeneric": "방 공유 QR 코드"
   }
 }

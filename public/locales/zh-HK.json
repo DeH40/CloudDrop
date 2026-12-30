@@ -368,5 +368,16 @@
     "skipToMain": "跳至主要內容",
     "mainHeading": "CloudDrop - 安全 P2P 文件分享",
     "peersHeading": "在線設備"
+  },
+  "aria": {
+    "switchLanguage": "切換語言",
+    "showPassword": "顯示密碼",
+    "hidePassword": "隱藏密碼",
+    "sendMessage": "傳送訊息",
+    "sendMessageToPeer": "向 {{name}} 傳送訊息",
+    "untrustDevice": "取消信任 {{name}}",
+    "verifyQrCode": "裝置驗證二維碼",
+    "shareRoomQrCode": "加入房間 {{room}} 的二維碼",
+    "shareRoomQrCodeGeneric": "分享房間二維碼"
   }
 }

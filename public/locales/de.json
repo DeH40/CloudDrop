@@ -370,5 +370,16 @@
     "skipToMain": "Zum Hauptinhalt springen",
     "mainHeading": "CloudDrop - Sichere P2P-Dateifreigabe",
     "peersHeading": "Verbundene Geräte"
+  },
+  "aria": {
+    "switchLanguage": "Sprache wechseln",
+    "showPassword": "Passwort anzeigen",
+    "hidePassword": "Passwort ausblenden",
+    "sendMessage": "Nachricht senden",
+    "sendMessageToPeer": "Nachricht an {{name}} senden",
+    "untrustDevice": "Vertrauen für {{name}} entziehen",
+    "verifyQrCode": "QR-Code zur Geräteverifizierung",
+    "shareRoomQrCode": "QR-Code zum Beitreten zu Raum {{room}}",
+    "shareRoomQrCodeGeneric": "QR-Code zum Teilen des Raums"
   }
 }
