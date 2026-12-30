@@ -130,13 +130,6 @@ export class CryptoManager {
   }
 
   /**
-   * 获取对端 ECDH 公钥（原始 base64，用于安全码计算）
-   */
-  getPeerPublicKey(peerId) {
-    return this.peerPublicKeys.get(peerId) || null;
-  }
-
-  /**
    * 快速提示码（8 位十六进制，32 bit）：主界面展示，仅用于发现普通连接错误，
    * 不是强安全验证。强验证请用 computeFullVerification。
    * 与完整验证使用同一摘要（ECDH + 持久身份），保证两处展示一致。
@@ -671,23 +664,6 @@ export class CryptoManager {
     return bytes.buffer;
   }
 
-  /**
-   * Generate a random file ID
-   */
-  generateFileId() {
-    return crypto.randomUUID();
-  }
-
-  /**
-   * Calculate SHA-256 hash of data (for integrity verification)
-   * @param {ArrayBuffer} data
-   * @returns {Promise<string>} Hex-encoded hash
-   */
-  async hash(data) {
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-  }
   /**
    * Calculate challenge response for replay protection
    * Response = SHA-256(passwordHash + nonce)

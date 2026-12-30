@@ -45,7 +45,6 @@ interface PeerAttachment {
   deviceType?: DeviceType;
   browserInfo?: string;
   deviceKey?: string; // 持久设备身份公钥（防伪造信任）
-  publicKey?: string;
   isAuthenticated?: boolean;
   authChallenge?: string;
   authAttempts?: number; // Track failed attempts per connection
