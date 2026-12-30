@@ -3,9 +3,9 @@
  */
 import { i18n } from './i18n.js';
 import * as ui from './ui.js';
-import { debugLog } from './logger.js';
 import { STORAGE_KEYS, DEFAULT_SETTINGS } from './config.js';
 import { cryptoManager } from './crypto.js';
+import { debugLog } from './logger.js';
 
 export const SettingsMixin = {
   loadSettings() {
@@ -116,12 +116,7 @@ export const SettingsMixin = {
     // 仅认可持久设备公钥的 SHA-256 指纹（256 位）：无 deviceKey /
     // 身份未持久化时返回 null，不提供可伪造的名称指纹回退
     if (peer.deviceKey && cryptoManager.isIdentityPersistent()) {
-      const hashBuffer = await crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(`key:${peer.deviceKey}`)
-      );
-      return Array.from(new Uint8Array(hashBuffer))
-        .map(b => b.toString(16).padStart(2, '0')).join('');
+      return cryptoManager.hash(new TextEncoder().encode(`key:${peer.deviceKey}`));
     }
     return null;
   },
@@ -200,13 +195,7 @@ export const SettingsMixin = {
         const peer = this.peers.get(peerId);
         if (!peer) return;
 
-        const confirmed = await ui.showConfirmDialog({
-          title: i18n.t('settings.untrust'),
-          message: i18n.t('settings.confirmUntrust', { name: ui.escapeHtml(peer.name) }),
-          confirmText: i18n.t('settings.untrust'),
-          cancelText: i18n.t('settings.keepTrust'),
-          type: 'warning'
-        });
+        const confirmed = await (this._confirmUntrustDevice || SettingsMixin._confirmUntrustDevice).call(this, peer.name);
 
         if (confirmed) {
           await this.untrustDevice(peer);
@@ -242,30 +231,35 @@ export const SettingsMixin = {
     return info;
   },
 
-  renderTrustedDevicesList(target = 'modal') {
-    const containerId = target === 'popover' ? 'popoverTrustedDevicesList' : 'trustedDevicesList';
+  _confirmUntrustDevice(name) {
+    return ui.showConfirmDialog({
+      title: i18n.t('settings.untrust'),
+      message: i18n.t('settings.confirmUntrust', { name: ui.escapeHtml(name) }),
+      confirmText: i18n.t('settings.untrust'),
+      cancelText: i18n.t('settings.keepTrust'),
+      type: 'warning'
+    });
+  },
+
+  _renderTrustedDevices(target = 'modal') {
+    const isPopover = target === 'popover';
+    const containerId = isPopover ? 'popoverTrustedDevicesList' : 'trustedDevicesList';
     const container = document.getElementById(containerId);
     if (!container) return;
 
     const devices = this.getTrustedDevicesList();
 
     if (devices.length === 0) {
-      const emptyClass = target === 'popover' ? 'settings-popover-empty' : 'trusted-empty';
+      const emptyClass = isPopover ? 'settings-popover-empty' : 'trusted-empty';
       container.innerHTML = `<p class="${emptyClass}" data-i18n="settings.noTrustedDevices">${i18n.t('settings.noTrustedDevices')}</p>`;
       return;
     }
-
-    const deviceTypeIcons = {
-      desktop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
-      mobile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>',
-      tablet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></svg>'
-    };
 
     container.innerHTML = devices.map(device => `
       <div class="trusted-device-item" data-fingerprint="${ui.escapeHtml(device.fingerprint)}">
         <div class="trusted-device-info">
           <div class="trusted-device-icon">
-            ${typeof device.deviceType === 'string' && Object.hasOwn(deviceTypeIcons, device.deviceType) ? deviceTypeIcons[device.deviceType] : deviceTypeIcons.desktop}
+            ${ui.deviceIcons[ui.normalizeDeviceType(device.deviceType)]}
           </div>
           <div class="trusted-device-details">
             <div class="trusted-device-name">${ui.escapeHtml(device.name)}</div>
@@ -283,30 +277,30 @@ export const SettingsMixin = {
     // Add click handlers for untrust buttons
     container.querySelectorAll('.btn-untrust').forEach(btn => {
       btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const fingerprint = e.currentTarget.dataset.fingerprint;
+        e?.stopPropagation?.();
+        const fingerprint = btn.dataset.fingerprint;
         const deviceInfo = this.trustedDevices.get(fingerprint);
 
         if (!deviceInfo) return;
 
-        const confirmed = await ui.showConfirmDialog({
-          title: i18n.t('settings.untrust'),
-          message: i18n.t('settings.confirmUntrust', { name: ui.escapeHtml(deviceInfo.name) }),
-          confirmText: i18n.t('settings.untrust'),
-          cancelText: i18n.t('settings.keepTrust'),
-          type: 'warning'
-        });
+        const confirmed = await (this._confirmUntrustDevice || SettingsMixin._confirmUntrustDevice).call(this, deviceInfo.name);
 
         if (confirmed) {
           const info = await this.removeTrustedDevice(fingerprint);
           if (info) {
             ui.showToast(i18n.t('toast.untrusted', { name: info.name }), 'info');
           }
-          this.renderTrustedDevicesList('popover');
-          this.renderTrustedDevicesList('modal');
+          // 刷新两个列表
+          const sync = this.syncTrustedDevicesToUI || SettingsMixin.syncTrustedDevicesToUI;
+          sync.call(this, 'popover');
+          sync.call(this, 'modal');
         }
       });
     });
+  },
+
+  renderTrustedDevicesList(target = 'modal') {
+    return (this._renderTrustedDevices || SettingsMixin._renderTrustedDevices).call(this, target);
   },
 
   setupSettingsPopover() {
@@ -340,6 +334,26 @@ export const SettingsMixin = {
         settingsPopover.classList.remove('active');
       }
     });
+  },
+
+  syncNotificationPermission() {
+    if (!this.settings.enableNotifications) {
+      return false;
+    }
+
+    if (typeof window === 'undefined' || !('Notification' in window) || !window.Notification) {
+      debugLog('[Settings] Browser does not support notifications, disabling setting');
+      this.updateSetting('enableNotifications', false);
+      return false;
+    }
+
+    if (window.Notification.permission !== 'granted') {
+      debugLog('[Settings] Notification permission not granted on startup, disabling setting');
+      this.updateSetting('enableNotifications', false);
+      return false;
+    }
+
+    return true;
   },
 
   setupSettingsControls() {
@@ -389,10 +403,27 @@ export const SettingsMixin = {
         const enabled = e.target.checked;
 
         if (requestPermission && enabled) {
-          const granted = await ui.requestNotificationPermission();
-          if (!granted) {
+          const status = await ui.requestNotificationPermission();
+          if (status !== 'granted') {
             e.target.checked = false;
-            ui.showToast(i18n.t('toast.notificationPermissionDenied') || '浏览器通知权限被拒绝', 'warning');
+            const other = document.getElementById(otherId);
+            if (other) other.checked = false;
+            if (this.settings[settingKey]) {
+              this.updateSetting(settingKey, false);
+            }
+
+            const translateWithFallback = (key, fallback) => {
+              const text = i18n.t(key);
+              return text && text !== key ? text : fallback;
+            };
+
+            const toastMessage = status === 'blocked'
+              ? translateWithFallback('toast.notificationPermissionBlocked', '浏览器已拦截通知权限，请在浏览器站点设置中重新开启')
+              : status === 'unsupported'
+                ? translateWithFallback('toast.notificationNotSupported', '当前浏览器不支持桌面通知')
+                : translateWithFallback('toast.notificationPermissionDenied', '浏览器通知权限被拒绝');
+
+            ui.showToast(toastMessage, 'warning');
             return;
           }
         }
@@ -482,6 +513,6 @@ export const SettingsMixin = {
   },
 
   syncTrustedDevicesToUI(target = 'modal') {
-    this.renderTrustedDevicesList(target);
+    return (this._renderTrustedDevices || SettingsMixin._renderTrustedDevices).call(this, target);
   },
 };

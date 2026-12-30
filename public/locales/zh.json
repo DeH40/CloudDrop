@@ -13,10 +13,8 @@
     "accept": "接受",
     "decline": "拒绝",
     "send": "发送",
-    "save": "保存",
     "copy": "复制",
     "copied": "已复制",
-    "loading": "加载中...",
     "connecting": "连接中...",
     "connected": "已连接",
     "disconnected": "已断开",
@@ -59,7 +57,9 @@
       "connected": "已连接到主服务器",
       "disconnected": "与主服务器断开连接",
       "connecting": "正在连接主服务器..."
-    }
+    },
+    "reconnect": "重连",
+    "reconnectTooltip": "立即重新连接服务器"
   },
   "emptyState": {
     "title": "等待设备加入",
@@ -105,7 +105,6 @@
       "p2pTooltip": "设备间直接点对点连接,无需经过服务器,传输速度更快、延迟更低",
       "relay": "中继传输",
       "relayTooltip": "通过服务器中继传输,数据仍然端到端加密,确保传输安全可靠",
-      "connecting": "正在连接",
       "waiting": "等待对方确认"
     },
     "connection": {
@@ -123,20 +122,23 @@
     "transferCancelled": "传输已取消",
     "senderCancelled": "{{name}} 已取消发送",
     "transferIncomplete": "传输失败：文件不完整，请重试",
-    "safetyCodeTitle": "安全码：两台设备显示一致即确认连接未被中间人篡改",
-    "transferComplete": "传输完成",
     "releaseToDrop": "释放以发送文件",
     "fileCount": {
       "other": "{{count}} 个文件"
-    },
-    "deviceCount": {
-      "other": "{{count}} 个设备"
     },
     "safetyCodeClickHint": "点击查看完整验证（安全词 + 二维码 + 完整指纹）",
     "safetyCodeUnavailable": "对方密钥尚未就绪，稍后再试",
     "keyChanged": "设备密钥已变化",
     "keyChangedTitle": "此设备的公钥与已信任记录不一致，可能是重装或设备被替换，请重新验证",
-    "keyChangedToast": "检测到 {{name}} 的密钥已变化，原信任已取消，请重新验证"
+    "keyChangedToast": "检测到 {{name}} 的密钥已变化，原信任已取消，请重新验证",
+    "failedTitle": "传输失败",
+    "retry": "重试",
+    "errors": {
+      "peerDisconnected": "对方设备已断开连接。",
+      "channelClosed": "直连通道意外关闭。",
+      "connectionLost": "连接已断开，请检查网络后重试。",
+      "timeout": "长时间未收到数据，传输已超时。"
+    }
   },
   "fileRequest": {
     "title": "收到文件",
@@ -237,7 +239,8 @@
   "download": {
     "title": "文件接收完成",
     "saveFile": "保存文件",
-    "saved": "已保存: {{name}}"
+    "saved": "已保存: {{name}}",
+    "shareFile": "分享"
   },
   "toast": {
     "peerJoined": "{{name}} 已加入",
@@ -260,7 +263,9 @@
     "shareNotSupported": "您的浏览器不支持分享功能",
     "shareFailed": "分享失败",
     "invalidRoomCode": "请输入完整的6位房间号",
-    "notificationPermissionDenied": "浏览器通知权限被拒绝"
+    "notificationPermissionDenied": "浏览器通知权限被拒绝",
+    "notificationPermissionBlocked": "浏览器已拦截通知权限，请在浏览器站点设置中重新开启",
+    "notificationNotSupported": "当前浏览器不支持桌面通知"
   },
   "settings": {
     "title": "设置",
@@ -306,7 +311,8 @@
     "room": "房间",
     "send": "发送",
     "share": "分享",
-    "settings": "设置"
+    "settings": "设置",
+    "mobileNavLabel": "主导航"
   },
   "quickActions": {
     "title": "发送到...",
@@ -333,10 +339,6 @@
   },
   "errors": {
     "connectionFailed": "连接失败",
-    "transferFailed": "传输失败",
-    "fileTooBig": "文件过大",
-    "unsupportedBrowser": "浏览器不支持",
-    "networkError": "网络错误",
     "fileReadFailed": "文件读取失败",
     "imageLoadFailed": "图片加载失败",
     "messageTooLarge": "消息超过大小限制(256KB)，发送失败",
@@ -357,5 +359,19 @@
     "warning": "确认一致后点击下方按钮固定该设备公钥。若以后密钥发生变化，将显示红色警告并自动取消信任。",
     "confirmTrust": "确认一致并信任",
     "trustedPinned": "已固定 {{name}} 的公钥，密钥不变无需重复验证"
+  },
+  "stagedShare": {
+    "ariaLabel": "待发送的文件",
+    "title": {
+      "other": "{{count}} 个文件待发送"
+    },
+    "subtitle": "{{size}} · 点击下方设备即可发送",
+    "clear": "清除",
+    "moreFiles": "还有 {{count}} 个"
+  },
+  "accessibility": {
+    "skipToMain": "跳至主要内容",
+    "mainHeading": "CloudDrop - 安全 P2P 文件共享",
+    "peersHeading": "在线设备"
   }
 }

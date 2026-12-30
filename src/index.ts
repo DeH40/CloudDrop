@@ -3,15 +3,17 @@
  * Routes requests to static assets or WebSocket signaling
  */
 
-import { Room } from './room';
+import { Room, isAllowedWebSocketOrigin } from './room';
 
-export { Room };
+export { Room, isAllowedWebSocketOrigin };
 
 export interface Env {
   ROOM: DurableObjectNamespace;
   // Cloudflare TURN credentials (set in wrangler.toml or dashboard)
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  // Optional comma-separated list of allowed WebSocket origins (exact match, no wildcards)
+  ALLOWED_ORIGINS?: string;
 }
 
 // =============================================================================
@@ -21,9 +23,109 @@ export interface Env {
 // =============================================================================
 let cachedIceServers: { iceServers: unknown[]; expiresAt: number } | null = null;
 
+const TURN_CREDENTIAL_TTL_SECONDS = 3600;       // 1 hour TURN credential lifetime
+const TURN_CACHE_TTL_MS = 45 * 60 * 1000;       // Cache credentials for 45 minutes
+const TURN_CACHE_MIN_REMAINING_MS = 15 * 60 * 1000; // Refresh when < 15 minutes remain
+
 const iceServersRequestLimits = new Map<string, { count: number; resetAt: number }>();
 const ICE_SERVERS_MAX_PER_IP = 10;         // 10 requests
 const ICE_SERVERS_WINDOW_MS = 60 * 1000;   // per minute, per IP
+
+function isSameHttpOrigin(originValue: string, expectedOrigin: string): boolean {
+  if (!originValue || originValue === '*' || expectedOrigin === 'null') {
+    return false;
+  }
+  try {
+    const parsed = new URL(originValue);
+    if (parsed.origin === 'null') {
+      return false;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    return parsed.origin === originValue && parsed.origin === expectedOrigin;
+  } catch {
+    return false;
+  }
+}
+
+function isSameHttpRefererOrigin(refererValue: string, expectedOrigin: string): boolean {
+  if (!refererValue || expectedOrigin === 'null') {
+    return false;
+  }
+  try {
+    const parsed = new URL(refererValue);
+    if (parsed.origin === 'null') {
+      return false;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    return parsed.origin === expectedOrigin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validate that an /api/ice-servers request comes from the same origin.
+ * Allows Fetch Metadata `Sec-Fetch-Site: same-origin` (provided any present Origin/Referer
+ * does not conflict), or matching Origin / Referer when Sec-Fetch-Site is absent.
+ */
+export function isAllowedIceServersRequest(request: Request, url: URL): boolean {
+  const expectedOrigin = url.origin;
+  if (expectedOrigin === 'null') {
+    return false;
+  }
+
+  const secFetchSite = request.headers.get('Sec-Fetch-Site');
+  const origin = request.headers.get('Origin');
+  const referer = request.headers.get('Referer');
+
+  if (secFetchSite !== null) {
+    if (secFetchSite.trim() !== 'same-origin') {
+      return false;
+    }
+    if (origin !== null && !isSameHttpOrigin(origin, expectedOrigin)) {
+      return false;
+    }
+    if (referer !== null && !isSameHttpRefererOrigin(referer, expectedOrigin)) {
+      return false;
+    }
+    return true;
+  }
+
+  if (origin !== null) {
+    if (!isSameHttpOrigin(origin, expectedOrigin)) {
+      return false;
+    }
+    if (referer !== null && !isSameHttpRefererOrigin(referer, expectedOrigin)) {
+      return false;
+    }
+    return true;
+  }
+
+  if (referer !== null) {
+    return isSameHttpRefererOrigin(referer, expectedOrigin);
+  }
+
+  return false;
+}
+
+function getRateLimitClientIP(request: Request): string | null {
+  const cfIP = request.headers.get('CF-Connecting-IP')?.trim();
+  if (cfIP) {
+    return cfIP;
+  }
+  const forwardedFor = request.headers.get('X-Forwarded-For');
+  if (forwardedFor) {
+    const firstIP = forwardedFor.split(',')[0]?.trim();
+    if (firstIP) {
+      return firstIP;
+    }
+  }
+  return null;
+}
 
 function isIceServersRateLimited(ip: string): boolean {
   const now = Date.now();
@@ -97,6 +199,10 @@ export default {
 async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
 
+  if (!isAllowedWebSocketOrigin(request, url, env)) {
+    return withSecurityHeaders(new Response('Forbidden origin', { status: 403 }));
+  }
+
   // Check for explicit room parameter first
   const explicitRoom = url.searchParams.get('room');
 
@@ -145,6 +251,25 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
  * Return ICE servers configuration with TURN credentials
  */
 async function handleIceServers(request: Request, env: Env): Promise<Response> {
+  const jsonHeaders = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'private, no-store',
+  };
+
+  if (request.method !== 'GET') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+      status: 405,
+      headers: { ...jsonHeaders, 'Allow': 'GET' },
+    });
+  }
+
+  if (!isAllowedIceServersRequest(request, new URL(request.url))) {
+    return new Response(JSON.stringify({ error: 'Forbidden' }), {
+      status: 403,
+      headers: jsonHeaders,
+    });
+  }
+
   // Default STUN-only configuration (fallback if TURN not configured)
   // Prioritize China-accessible servers, with global fallbacks
   const defaultIceServers = [
@@ -157,13 +282,12 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
     { urls: 'stun:stun.nextcloud.com:3478' },   // Nextcloud
   ];
 
-  const jsonHeaders = { 'Content-Type': 'application/json' };
-
   // If TURN credentials are configured, fetch dynamic credentials
   if (env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN) {
-    // Throttle by IP so TURN credentials can't be scraped for bandwidth abuse
-    const clientIP = request.headers.get('CF-Connecting-IP') || 'unknown';
-    if (isIceServersRateLimited(clientIP)) {
+    // Throttle by IP so TURN credentials can't be scraped for bandwidth abuse.
+    // Skip shared-key throttling when no client IP header is present (e.g. local dev).
+    const clientIP = getRateLimitClientIP(request);
+    if (clientIP && isIceServersRateLimited(clientIP)) {
       return new Response(JSON.stringify({ error: 'Too many requests' }), {
         status: 429,
         headers: jsonHeaders,
@@ -171,10 +295,10 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
     }
 
     try {
-      // Serve from cache while at least 1h of TTL remains (TTL is 24h)
-      if (cachedIceServers && cachedIceServers.expiresAt - Date.now() > 60 * 60 * 1000) {
+      // Serve from cache while at least 15m of cache lifetime remains (TTL is 1h, cached 45m)
+      if (cachedIceServers && cachedIceServers.expiresAt - Date.now() > TURN_CACHE_MIN_REMAINING_MS) {
         return new Response(JSON.stringify({ iceServers: cachedIceServers.iceServers }), {
-          headers: { ...jsonHeaders, 'Cache-Control': 'public, max-age=300' },
+          headers: jsonHeaders,
         });
       }
 
@@ -186,7 +310,7 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
             'Authorization': `Bearer ${env.TURN_KEY_API_TOKEN}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ ttl: 86400 }), // 24 hours
+          body: JSON.stringify({ ttl: TURN_CREDENTIAL_TTL_SECONDS }), // 1 hour
         }
       );
 
@@ -201,11 +325,11 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
           return s;
         });
 
-        // TTL 24h：缓存 23h，留 1h 余量；服务函数按"剩余 ≥1h"判有效
-        cachedIceServers = { iceServers: filteredServers, expiresAt: Date.now() + 23 * 60 * 60 * 1000 };
+        // TTL 1h：缓存 45m，剩余 <15m 时刷新（保证返回给客户端的凭据至少有 30m 有效期）
+        cachedIceServers = { iceServers: filteredServers, expiresAt: Date.now() + TURN_CACHE_TTL_MS };
 
         return new Response(JSON.stringify({ iceServers: filteredServers }), {
-          headers: { ...jsonHeaders, 'Cache-Control': 'public, max-age=300' },
+          headers: jsonHeaders,
         });
       }
     } catch (error) {

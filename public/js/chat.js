@@ -3,7 +3,6 @@
  */
 import { i18n } from './i18n.js';
 import * as ui from './ui.js';
-import { debugLog } from './logger.js';
 import { ERROR_CODES } from './config.js';
 
 export const ChatMixin = {
@@ -69,7 +68,7 @@ export const ChatMixin = {
     }
   },
 
-  async compressImage(file, maxWidth = 1200, quality = 0.8) {
+  async compressImage(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {

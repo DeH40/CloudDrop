@@ -13,10 +13,8 @@
     "accept": "接受",
     "decline": "拒絕",
     "send": "發送",
-    "save": "儲存",
     "copy": "複製",
     "copied": "已複製",
-    "loading": "載入中...",
     "connecting": "連接中...",
     "connected": "已連接",
     "disconnected": "已斷開",
@@ -59,7 +57,9 @@
       "connected": "已連接至主伺服器",
       "disconnected": "與主伺服器斷開連接",
       "connecting": "正在連接主伺服器..."
-    }
+    },
+    "reconnect": "重新連線",
+    "reconnectTooltip": "立即重新連線至伺服器"
   },
   "emptyState": {
     "title": "等待設備加入",
@@ -105,7 +105,6 @@
       "p2pTooltip": "設備間直接點對點連接，無需經過伺服器，傳輸速度更快、延遲更低",
       "relay": "中繼傳輸",
       "relayTooltip": "透過伺服器中繼傳輸，數據仍然端到端加密，確保傳輸安全可靠",
-      "connecting": "正在連接",
       "waiting": "等待對方確認"
     },
     "connection": {
@@ -122,21 +121,24 @@
     "cancelTransfer": "取消傳輸",
     "transferCancelled": "傳輸已取消",
     "senderCancelled": "{{name}} 已取消傳送",
-    "transferComplete": "傳輸完成",
     "releaseToDrop": "放開以發送文件",
     "fileCount": {
       "other": "{{count}} 個文件"
     },
-    "deviceCount": {
-      "other": "{{count}} 個設備"
-    },
     "transferIncomplete": "傳輸失敗：檔案不完整，請重試",
-    "safetyCodeTitle": "安全碼：兩台裝置顯示一致即確認連線未被中間人篡改",
     "safetyCodeClickHint": "點擊查看完整驗證（安全詞 + 二維碼 + 完整指紋）",
     "safetyCodeUnavailable": "對方密鑰尚未就緒，稍後再試",
     "keyChanged": "裝置密鑰已變更",
     "keyChangedTitle": "此裝置的公鑰與已信任記錄不一致，請重新驗證",
-    "keyChangedToast": "偵測到 {{name}} 的密鑰已變更，原信任已取消"
+    "keyChangedToast": "偵測到 {{name}} 的密鑰已變更，原信任已取消",
+    "failedTitle": "傳輸失敗",
+    "retry": "重試",
+    "errors": {
+      "peerDisconnected": "對方裝置已中斷連線。",
+      "channelClosed": "直連通道意外關閉。",
+      "connectionLost": "連線已中斷，請檢查網絡後重試。",
+      "timeout": "長時間未收到資料，傳輸已逾時。"
+    }
   },
   "fileRequest": {
     "title": "收到文件",
@@ -237,7 +239,8 @@
   "download": {
     "title": "文件接收完成",
     "saveFile": "儲存文件",
-    "saved": "已儲存: {{name}}"
+    "saved": "已儲存: {{name}}",
+    "shareFile": "分享"
   },
   "toast": {
     "peerJoined": "{{name}} 已加入",
@@ -260,6 +263,8 @@
     "shareFailed": "分享失敗",
     "invalidRoomCode": "請輸入完整的6位房間號",
     "notificationPermissionDenied": "瀏覽器通知權限被拒絕",
+    "notificationPermissionBlocked": "瀏覽器已封鎖通知權限，請在瀏覽器網站設定中重新開啟",
+    "notificationNotSupported": "目前瀏覽器不支援桌面通知",
     "filesSent": "已發送 {{count}} 個檔案"
   },
   "settings": {
@@ -306,7 +311,8 @@
     "room": "房間",
     "send": "發送",
     "share": "分享",
-    "settings": "設定"
+    "settings": "設定",
+    "mobileNavLabel": "主導航"
   },
   "quickActions": {
     "title": "發送到...",
@@ -333,10 +339,6 @@
   },
   "errors": {
     "connectionFailed": "連接失敗",
-    "transferFailed": "傳輸失敗",
-    "fileTooBig": "文件過大",
-    "unsupportedBrowser": "瀏覽器不支援",
-    "networkError": "網絡錯誤",
     "fileReadFailed": "文件讀取失敗",
     "imageLoadFailed": "圖片載入失敗",
     "messageTooLarge": "訊息超過大小限制(256KB)，發送失敗",
@@ -357,5 +359,19 @@
     "warning": "確認一致後固定該裝置公鑰。若密鑰變更，將顯示紅色警告並自動取消信任。",
     "confirmTrust": "確認一致並信任",
     "trustedPinned": "已固定 {{name}} 的公鑰"
+  },
+  "stagedShare": {
+    "ariaLabel": "待傳送的檔案",
+    "title": {
+      "other": "{{count}} 個檔案待傳送"
+    },
+    "subtitle": "{{size}} · 點擊下方裝置即可傳送",
+    "clear": "清除",
+    "moreFiles": "還有 {{count}} 個"
+  },
+  "accessibility": {
+    "skipToMain": "跳至主要內容",
+    "mainHeading": "CloudDrop - 安全 P2P 文件分享",
+    "peersHeading": "在線設備"
   }
 }
