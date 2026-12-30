@@ -78,7 +78,10 @@ export class Room {
   private static readonly RELAY_BYTES_PER_SEC = 2 * 1024 * 1024; // 2MB/s data budget for relay/ICE
   private static readonly RELAY_BURST_BYTES = 4 * 1024 * 1024; // 4MB burst allowance
   private static readonly MAX_PASSWORD_ATTEMPTS = 5; // 5 attempts per connection
-  private static readonly MAX_ROOM_AUTH_FAILURES = 50; // Global failures per room within window
+  private static readonly MAX_ROOM_AUTH_FAILURES = 50; // Soft global throttle threshold per room within window
+  private static readonly GLOBAL_AUTH_BASE_DELAY_MS = 250; // Initial delay once room-wide threshold is reached
+  private static readonly GLOBAL_AUTH_STEP_DELAY_MS = 100; // Additional delay per failure above threshold
+  private static readonly MAX_GLOBAL_AUTH_DELAY_MS = 2000; // Cap well below client 8s challenge timeout
   private static readonly MAX_IP_AUTH_FAILURES = 10; // Per network-bucket failures within window
   private static readonly AUTH_FAILURE_WINDOW = 10 * 60 * 1000; // 10 minutes
   private static readonly ROOM_CLAIM_MIN_PRESENCE = 3000; // 设密前需在房间内最短 3 秒
@@ -394,6 +397,52 @@ export class Room {
   }
 
   /**
+   * Compute bounded progressive throttle delay (ms) for room-wide auth failures.
+   * Stays well below the client's 8s challenge timeout so legitimate users on
+   * unaffected networks can always authenticate.
+   */
+  public static getGlobalAuthThrottleDelayMs(failureCount: number): number {
+    if (failureCount < Room.MAX_ROOM_AUTH_FAILURES) {
+      return 0;
+    }
+    const excess = failureCount - Room.MAX_ROOM_AUTH_FAILURES;
+    return Math.min(
+      Room.MAX_GLOBAL_AUTH_DELAY_MS,
+      Room.GLOBAL_AUTH_BASE_DELAY_MS + excess * Room.GLOBAL_AUTH_STEP_DELAY_MS
+    );
+  }
+
+  /**
+   * 读取房间全局认证失败计数（过期自动视为清零）
+   */
+  private async getGlobalAuthFailures(): Promise<{ count: number; windowStart: number }> {
+    const now = Date.now();
+    const stored = await this.state.storage.get<{ count: number; windowStart: number }>('authFailures');
+    if (stored && (now - stored.windowStart) < Room.AUTH_FAILURE_WINDOW) {
+      return stored;
+    }
+    return { count: 0, windowStart: now };
+  }
+
+  /**
+   * 递增房间全局认证失败计数（并发安全，窗口起点只在过期重建时更新）
+   */
+  private async incrementGlobalAuthFailures(): Promise<void> {
+    await this.state.blockConcurrencyWhile(async () => {
+      const now = Date.now();
+      const stored = await this.state.storage.get<{ count: number; windowStart: number }>('authFailures');
+      const failures = stored && (now - stored.windowStart) < Room.AUTH_FAILURE_WINDOW
+        ? stored
+        : { count: 0, windowStart: now };
+
+      // 失败窗口：只在窗口过期时重置起点；失败只累加计数。
+      // （若每次失败都重置 windowStart，攻击者每 9 分钟失败一次即可永久延长限速）
+      failures.count += 1;
+      await this.state.storage.put('authFailures', failures);
+    });
+  }
+
+  /**
    * 读取某网段桶的认证失败计数（过期自动视为清零）
    */
   private async getBucketAuthFailures(bucket: string): Promise<{ count: number; windowStart: number }> {
@@ -430,13 +479,15 @@ export class Room {
   }
 
   /**
-   * 认证成功后清除该网段桶的失败计数
+   * 认证成功后清除该网段桶的失败计数（不影响其他网段桶的封禁状态）
    */
   private async clearBucketAuthFailures(bucket: string): Promise<void> {
-    const all = await this.state.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket');
-    if (!all || !all[bucket]) return;
-    delete all[bucket];
-    await this.state.storage.put('authFailuresByBucket', all);
+    await this.state.blockConcurrencyWhile(async () => {
+      const all = await this.state.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket');
+      if (!all || !all[bucket]) return;
+      delete all[bucket];
+      await this.state.storage.put('authFailuresByBucket', all);
+    });
   }
 
   /**
@@ -516,22 +567,8 @@ export class Room {
       return;
     }
 
-    // Global room-level brute-force protection (survives reconnects - the
-    // per-connection counter alone is trivially bypassed by reconnecting)
-    const now = Date.now();
-    const storedFailures = await this.state.storage.get<{ count: number; windowStart: number }>('authFailures');
-    const failures = storedFailures && (now - storedFailures.windowStart) < Room.AUTH_FAILURE_WINDOW
-      ? storedFailures
-      : { count: 0, windowStart: now };
-
-    if (failures.count >= Room.MAX_ROOM_AUTH_FAILURES) {
-      this.sendErrorFrame(ws, 'RATE_LIMIT_EXCEEDED', '尝试次数过多，请稍后再试');
-      ws.close(4002, 'RATE_LIMIT_EXCEEDED');
-      return;
-    }
-
     // Per-network-bucket brute-force protection（CF-Connecting-IP 网段桶，
-    // 换连接/换 IPv6 临时地址都无法绕过；分布式换网段由全局计数兑底）
+    // 换连接/换 IPv6 临时地址都无法绕过）
     const clientBucket = currentAttachment?.clientBucket || '';
     if (clientBucket) {
       const bucketFailures = await this.getBucketAuthFailures(clientBucket);
@@ -542,7 +579,18 @@ export class Room {
       }
     }
 
-    const authData = msg.data as { response: string };
+    // Soft global room-level throttling: slow down distributed guessing across
+    // buckets without hard-locking legitimate users on unaffected networks.
+    const failures = await this.getGlobalAuthFailures();
+    const throttleDelayMs = Room.getGlobalAuthThrottleDelayMs(failures.count);
+    if (throttleDelayMs > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, throttleDelayMs));
+      if (ws.readyState !== WS_READY_STATE.OPEN) {
+        return;
+      }
+    }
+
+    const authData = msg.data as { response?: unknown };
     const expectedNonce = currentAttachment?.authChallenge;
 
     if (!expectedNonce || !this.passwordHash) {
@@ -557,15 +605,13 @@ export class Room {
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     const expectedResponse = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
     
-    if (authData && authData.response === expectedResponse) {
+    if (typeof authData?.response === 'string' && authData.response === expectedResponse) {
       // Authentication successful
-      
-      // Reset global failure counter
-      await this.state.storage.delete('authFailures');
 
-      // Reset per-bucket failure counter
-      if (currentAttachment?.clientBucket) {
-        await this.clearBucketAuthFailures(currentAttachment.clientBucket);
+      // Reset only the authenticating bucket's failure counter (do not clear
+      // other buckets' lockouts or the room-wide throttle counter)
+      if (clientBucket) {
+        await this.clearBucketAuthFailures(clientBucket);
       }
 
       // Clear challenge and set authenticated
@@ -587,14 +633,11 @@ export class Room {
       const newAttempts = attempts + 1;
       const newNonce = crypto.randomUUID();
 
-      // 失败窗口：只在窗口过期时重置起点；失败只累加计数。
-      // （若每次失败都重置 windowStart，攻击者每 9 分钟失败一次即可永久锁房）
-      failures.count += 1;
-      await this.state.storage.put('authFailures', failures);
+      await this.incrementGlobalAuthFailures();
 
       // Increment per-bucket failure counter
-      if (currentAttachment?.clientBucket) {
-        await this.incrementBucketAuthFailures(currentAttachment.clientBucket);
+      if (clientBucket) {
+        await this.incrementBucketAuthFailures(clientBucket);
       }
 
       ws.serializeAttachment({

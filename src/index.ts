@@ -119,9 +119,9 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   roomId = `room-${roomCode.toLowerCase()}`;
 
   // 客户端网段桶（IPv4 /24、IPv6 /64 哈希）：供房间内 per-IP 爆破计数。
-  // CF-Connecting-IP 由 Cloudflare 边缘注入，客户端无法伪造（CF- 前缀头被剥离）
-  const clientIP = request.headers.get('CF-Connecting-IP') || 'local-dev';
-  const ipBucket = await generateRoomId(clientIP);
+  // 仅信任 Cloudflare 边缘注入的 CF-Connecting-IP；缺失时不合并到共享 'local-dev' 桶，
+  // 避免非 Cloudflare 环境下 10 次失败锁死所有客户端，并清除客户端可能伪造的 X-Client-Bucket。
+  const ipBucket = await resolveClientBucket(request);
 
   // Get or create the room Durable Object
   const roomObjectId = env.ROOM.idFromName(roomId);
@@ -133,12 +133,40 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   // Pass room code via header so Room can include it in join response
   const headers = new Headers(request.headers);
   headers.set('X-Room-Code', roomCode);
-  headers.set('X-Client-Bucket', ipBucket);
+  if (ipBucket) {
+    headers.set('X-Client-Bucket', ipBucket);
+  } else {
+    headers.delete('X-Client-Bucket');
+  }
 
   return roomStub.fetch(new Request(wsUrl.toString(), {
     headers,
     method: request.method,
   }));
+}
+
+function isLoopbackIP(ip: string): boolean {
+  const lower = ip.toLowerCase();
+  return (
+    lower === '::1' ||
+    lower === 'localhost' ||
+    lower.startsWith('127.') ||
+    lower.startsWith('::ffff:127.')
+  );
+}
+
+/**
+ * Derive a per-network client bucket hash from CF-Connecting-IP.
+ * Returns null when CF-Connecting-IP is absent or loopback (e.g. local dev /
+ * non-Cloudflare environments) so unrelated clients are not merged into a
+ * single shared lockout bucket.
+ */
+export async function resolveClientBucket(request: Request): Promise<string | null> {
+  const cfConnectingIP = request.headers.get('CF-Connecting-IP')?.trim();
+  if (!cfConnectingIP || isLoopbackIP(cfConnectingIP)) {
+    return null;
+  }
+  return generateRoomId(cfConnectingIP);
 }
 
 /**
