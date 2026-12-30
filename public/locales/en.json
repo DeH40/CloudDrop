@@ -122,6 +122,9 @@
     "transferCancelled": "Transfer cancelled",
     "senderCancelled": "{{name}} cancelled the transfer",
     "transferIncomplete": "Transfer failed: file incomplete, please retry",
+    "fileIndex": "File {{current}} of {{total}}",
+    "batchProgress": "{{completed}} of {{total}} files transferred",
+    "preparingZip": "Preparing ZIP archive...",
     "releaseToDrop": "Release to send file",
     "fileCount": {
       "one": "{{count}} file",
@@ -143,6 +146,9 @@
   },
   "fileRequest": {
     "title": "File Received",
+    "batchTitle": "Files Incoming",
+    "batchFiles": "Files to receive ({{count}})",
+    "batchType": "Batch",
     "from": "From:",
     "securityNotice": "File encrypted in transit, secure and reliable",
     "alwaysAccept": "Always accept files from this device",
@@ -239,9 +245,18 @@
   },
   "download": {
     "title": "File Received",
+    "batchTitle": "Files Received",
     "saveFile": "Save File",
+    "saveZip": "Save ZIP Archive",
     "saved": "Saved: {{name}}",
-    "shareFile": "Share"
+    "shareFile": "Share",
+    "readyToSave": "Ready to save",
+    "includedFiles": "Included files ({{count}})",
+    "downloadItem": "Download {{name}}",
+    "batchSummary": "{{count}} files · {{size}} · Ready to save",
+    "batchSummaryFallback": "{{count}} files · {{size}} · Individual download",
+    "fallbackNoticeTooLarge": "This batch exceeds the browser ZIP memory limit. Save each file individually below.",
+    "fallbackNoticeError": "Could not build the ZIP archive in this browser. Save each file individually below."
   },
   "toast": {
     "peerJoined": "{{name}} joined",

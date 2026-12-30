@@ -86,6 +86,7 @@ export const ERROR_CODES = {
   FILE_CANCELLED: 'FILE_CANCELLED',
   MESSAGE_TOO_LARGE: 'MESSAGE_TOO_LARGE',
   TRANSFER_FAILED: 'TRANSFER_FAILED',
+  ZIP_TOO_LARGE: 'ZIP_TOO_LARGE',
   PEER_DISCONNECTED: 'PEER_DISCONNECTED',
   CONNECTION_CLOSED: 'CONNECTION_CLOSED',
   TRANSFER_TIMEOUT: 'TRANSFER_TIMEOUT',
@@ -99,6 +100,10 @@ export const MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024;
 // File Transfer Configuration
 // =============================================================================
 export const TRANSFER = {
+  // Client-side store-only ZIP memory safety thresholds
+  ZIP_MAX_BYTES: 200 * 1024 * 1024,        // 200 MB on desktop
+  ZIP_MAX_BYTES_MOBILE: 100 * 1024 * 1024, // 100 MB on mobile
+
   // Incoming transfer inactivity timeout (no chunks/file-end received)
   INACTIVITY_TIMEOUT: 30000, // 30 seconds
 };

@@ -565,6 +565,10 @@
           </button>
         </div>
         <div class="modal-body">
+          <div class="transfer-batch-meta hidden" id="transferBatchMeta">
+            <span class="transfer-batch-index" id="transferBatchIndex">-</span>
+            <span class="transfer-batch-bytes" id="transferBatchBytes">-</span>
+          </div>
           <div class="transfer-info">
             <span class="file-name" id="transferFileName">-</span>
             <span class="file-size" id="transferFileSize">-</span>
@@ -682,6 +686,14 @@
             </div>
           </div>
 
+          <!-- Batch Incoming File Preview List -->
+          <div class="receive-file-list hidden" id="receiveFileList">
+            <div class="receive-file-list-header">
+              <span id="receiveFileListTitle">待接收文件</span>
+            </div>
+            <ul class="receive-file-items" id="receiveFileItems"></ul>
+          </div>
+
           <!-- Security Notice -->
           <div class="receive-security-notice">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -745,21 +757,31 @@
       </div>
     </div>
 
-    <!-- File Download Modal (for mobile) -->
+    <!-- File Download Modal (Single & Batch ZIP) -->
     <div class="modal" id="fileDownloadModal">
       <div class="modal-backdrop"></div>
-      <div class="modal-content">
+      <div class="modal-content download-modal-content">
         <div class="modal-header">
-          <h3 class="modal-title" data-i18n="download.title">文件接收完成</h3>
-          <button class="modal-close" id="fileDownloadModalClose">
+          <div class="download-modal-title-group">
+            <span class="download-status-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+            </span>
+            <h3 class="modal-title" id="downloadModalTitle" data-i18n="download.title">文件接收完成</h3>
+            <span class="download-mode-badge hidden" id="downloadModeBadge" data-mode="p2p">P2P 直连</span>
+          </div>
+          <button class="modal-close" id="fileDownloadModalClose" data-i18n-title="common.close" title="关闭">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
         <div class="modal-body">
-          <div class="download-file-info">
-            <div class="download-file-icon">
+          <!-- Summary Card -->
+          <div class="download-file-info" id="downloadSummaryCard">
+            <div class="download-file-icon" id="downloadFileIcon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                 <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
                 <path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3" />
@@ -770,12 +792,46 @@
               <p class="download-file-size" id="downloadFileSize">-</p>
             </div>
           </div>
+
+          <!-- Completed Batch Progress Bar (Batch Only) -->
+          <div class="download-batch-progress hidden" id="downloadBatchProgress">
+            <div class="download-batch-progress-header">
+              <span id="downloadBatchProgressText">-</span>
+              <span class="download-batch-progress-percent">100%</span>
+            </div>
+            <div class="download-batch-progress-track">
+              <div class="download-batch-progress-fill"></div>
+            </div>
+          </div>
+
+          <!-- Fallback Warning Banner (Oversized or ZIP Assembly Failure) -->
+          <div class="download-fallback-notice hidden" id="downloadFallbackNotice" role="alert">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+            <span id="downloadFallbackText"></span>
+          </div>
+
+          <!-- Collapsible Included Files List (Batch Only) -->
+          <div class="download-files-section hidden" id="downloadFilesSection">
+            <button type="button" class="download-files-toggle" id="downloadFilesToggle" aria-expanded="true" aria-controls="downloadFilesList">
+              <span id="downloadFilesHeader">包含的文件</span>
+              <svg class="download-files-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <ul class="download-files-list" id="downloadFilesList"></ul>
+          </div>
+
+          <!-- Bottom Action Row -->
           <div class="download-actions">
             <a class="btn btn-primary download-btn" id="downloadFileBtn" href="#" download>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" />
               </svg>
-              <span data-i18n="download.saveFile">保存文件</span>
+              <span id="downloadFileBtnLabel" data-i18n="download.saveFile">保存文件</span>
             </a>
             <button class="btn btn-secondary download-btn share-file-btn" id="shareFileBtn" type="button" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -787,7 +843,7 @@
               </svg>
               <span data-i18n="download.shareFile">分享</span>
             </button>
-            <button class="btn btn-secondary" id="downloadFileClose" data-i18n="common.close">关闭</button>
+            <button class="btn btn-secondary download-close-btn" id="downloadFileClose" data-i18n="common.close">关闭</button>
           </div>
         </div>
       </div>
