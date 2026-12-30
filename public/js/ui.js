@@ -897,12 +897,6 @@ export function updateTransferModeIndicator(mode) {
   }
 }
 
-export function showSendingModal(fileName, fileSize, mode = 'p2p') {
-  document.getElementById('modalTitle').textContent = i18n.t('transfer.sending');
-  updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode });
-  showModal('transferModal');
-}
-
 export function showReceivingModal(fileName, fileSize, mode = 'p2p') {
   document.getElementById('modalTitle').textContent = i18n.t('transfer.receiving');
   updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode });
@@ -969,34 +963,6 @@ export function hideDropZone() { document.getElementById('dropZone')?.classList.
 // Check if mobile device
 export function isMobile() {
   return window.innerWidth <= 640 || /mobile|android|iphone|ipad/i.test(navigator.userAgent.toLowerCase());
-}
-
-// Check if touch device
-export function isTouchDevice() {
-  return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-}
-
-// Scroll to element smoothly
-export function scrollToElement(elementId, offset = 0) {
-  const element = document.getElementById(elementId);
-  if (element) {
-    const y = element.getBoundingClientRect().top + window.pageYOffset - offset;
-    window.scrollTo({ top: y, behavior: 'smooth' });
-  }
-}
-
-// Lock body scroll (useful for modals)
-export function lockBodyScroll() {
-  document.body.style.overflow = 'hidden';
-  document.body.style.position = 'fixed';
-  document.body.style.width = '100%';
-}
-
-// Unlock body scroll
-export function unlockBodyScroll() {
-  document.body.style.overflow = '';
-  document.body.style.position = '';
-  document.body.style.width = '';
 }
 
 // Persistent Toast (can be updated/removed manually)
@@ -1156,32 +1122,5 @@ export function showJoinRoomPasswordSection() {
 
   if (passwordInput) {
     passwordInput.focus();
-  }
-}
-
-/**
- * Hide password input section in join room modal
- */
-export function hideJoinRoomPasswordSection() {
-  const passwordSection = document.getElementById('joinRoomPasswordSection');
-  if (passwordSection) {
-    passwordSection.style.display = 'none';
-  }
-}
-
-/**
- * Update room lock icon display
- * @param {boolean} isSecure - Whether the room is password-protected
- */
-export function updateRoomSecurityBadge(isSecure) {
-  const lockIcon = document.getElementById('roomLockIcon');
-  if (lockIcon) {
-    if (isSecure) {
-      lockIcon.classList.add('locked');
-      lockIcon.title = '加密房间 - 已启用密码保护';
-    } else {
-      lockIcon.classList.remove('locked');
-      lockIcon.title = '点击创建加密房间';
-    }
   }
 }

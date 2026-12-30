@@ -119,7 +119,6 @@ interface PeerAttachment {
   deviceType?: DeviceType;
   browserInfo?: string;
   deviceKey?: string; // 持久设备身份公钥（防伪造信任）
-  publicKey?: string;
   isAuthenticated?: boolean;
   authChallenge?: string;
   authAttempts?: number; // Track failed attempts per connection
@@ -191,16 +190,8 @@ export class Room {
   async alarm(): Promise<void> {
     // Check if room has any AUTHENTICATED peers
     const activePeers = this.getActivePeers();
-    let hasAuthenticatedUsers = false;
-    
-    for (const { attachment } of activePeers.values()) {
-      if (attachment.isAuthenticated) {
-        hasAuthenticatedUsers = true;
-        break;
-      }
-    }
 
-    if (!hasAuthenticatedUsers && this.passwordHash) {
+    if (!this.hasAuthenticatedPeer(activePeers) && this.passwordHash) {
        // Room is empty (or only has unauthenticated ghosts) -> destroy it
        this.passwordHash = null;
        await this.state.storage.delete('passwordHash');
@@ -371,6 +362,18 @@ export class Room {
   }
 
   /**
+   * Check whether any active peer in the room is authenticated
+   */
+  private hasAuthenticatedPeer(activePeers: Map<string, { ws: WebSocket; attachment: PeerAttachment }>): boolean {
+    for (const { attachment } of activePeers.values()) {
+      if (attachment.isAuthenticated) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Get peer ID from WebSocket attachment
    */
   private getPeerIdFromWs(ws: WebSocket): string | undefined {
@@ -450,24 +453,18 @@ export class Room {
         case 'ice-candidate':
         case 'identity-challenge':
         case 'identity-response':
-          await this.handleSignaling(ws, msg);
+        case 'relay-data':
+        case 'key-exchange':
+        case 'file-request':
+        case 'file-response':
+        case 'file-cancel':
+          this.forwardToPeer(ws, msg);
           break;
         case 'set-password':
           await this.handleSetPasswordViaWs(ws, msg);
           break;
-        case 'relay-data':
-          await this.handleRelayData(ws, msg);
-          break;
-        case 'key-exchange':
-          await this.handleKeyExchange(ws, msg);
-          break;
         case 'name-changed':
           await this.handleNameChanged(ws, msg);
-          break;
-        case 'file-request':
-        case 'file-response':
-        case 'file-cancel':
-          await this.handleFileSignaling(ws, msg);
           break;
       }
     } catch (error) {
@@ -700,9 +697,9 @@ export class Room {
   }
 
   /**
-   * WebSocket close handler (Hibernation API)
+   * Clean up per-socket tracking maps, prune matching peerWsCache entry, and handle leave
    */
-  async webSocketClose(ws: WebSocket, _code: number, _reason: string, _wasClean: boolean): Promise<void> {
+  private async cleanupSocket(ws: WebSocket): Promise<void> {
     this.messageRateLimits.delete(ws);
     this.relayByteBudget.delete(ws);
     this.relayDropWarn.delete(ws);
@@ -719,15 +716,19 @@ export class Room {
   }
 
   /**
+   * WebSocket close handler (Hibernation API)
+   */
+  async webSocketClose(ws: WebSocket, _code: number, _reason: string, _wasClean: boolean): Promise<void> {
+    await this.cleanupSocket(ws);
+  }
+
+  /**
    * WebSocket error handler (Hibernation API)
    * 异常断线（网络中断/超时）可能只触发 error 不触发 close——同样广播
    * peer-left，避免幽灵设备卡片；用 WeakSet 去重防止 close+error 双广播。
    */
   async webSocketError(ws: WebSocket, _error: unknown): Promise<void> {
-    this.messageRateLimits.delete(ws);
-    this.relayByteBudget.delete(ws);
-    this.relayDropWarn.delete(ws);
-    await this.handleLeave(ws);
+    await this.cleanupSocket(ws);
   }
 
   /**
@@ -846,33 +847,10 @@ export class Room {
     // Actually handleLeave is called from webSocketClose/Error, so it should be fine or we check explicitly
     const activePeers = this.getActivePeers();
     // Note: The current WS is already in 'CLOSING' or 'CLOSED' state or about to be,
-    // but getActivePeers filters for OPEN. 
-    // However, to be safe, we check if count is 0.
-    
-    if (activePeers.size === 0 && this.passwordHash) {
-       // Room became empty, schedule destruction
-       await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
-    } else {
-       // Room is not empty, check if we have any authenticated users
-       // If only unauthenticated users remain, we might want to schedule alarm anyway?
-       // For simplicity, we rely on handleAuth clearing alarm.
-       // But if everyone leaves except one unauthenticated user, handleLeave logic above keeps alarm cleared?
-       // Wait, handleLeave checks activePeers.size. If activePeers > 0, we don't set alarm.
-       // This is fine. If users are stuck in unauthenticated state, they can't do anything.
-       // But we should probably check if *only* unauthenticated users remain.
-       
-       let hasAuthenticated = false;
-       for (const { attachment } of activePeers.values()) {
-         if (attachment.isAuthenticated) {
-           hasAuthenticated = true;
-           break;
-         }
-       }
-       
-       if (!hasAuthenticated && this.passwordHash) {
-          // No authenticated users left, start countdown
-          await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
-       }
+    // but getActivePeers filters for OPEN.
+    if (!this.hasAuthenticatedPeer(activePeers) && this.passwordHash) {
+      // Room became empty or no authenticated users left, start countdown
+      await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
     }
   }
 
@@ -898,9 +876,9 @@ export class Room {
   }
 
   /**
-   * Handle WebRTC signaling messages (offer/answer/ice-candidate)
+   * Forward a peer-to-peer message (signaling, relay, key exchange, or file control) to a target peer
    */
-  private async handleSignaling(ws: WebSocket, msg: SignalingMessage): Promise<void> {
+  private forwardToPeer(ws: WebSocket, msg: SignalingMessage): void {
     if (!msg.to) return;
 
     const fromPeerId = this.getPeerIdFromWs(ws);
@@ -914,65 +892,8 @@ export class Room {
       return;
     }
 
-    const targetWs = this.getPeerWs(msg.to);
-    if (!targetWs) return;
-
-    try {
-      targetWs.send(JSON.stringify({
-        type: msg.type,
-        from: fromPeerId,
-        data: msg.data,
-      }));
-    } catch (e) {
-      console.error(`[Room] Failed to send signaling to ${msg.to}:`, e);
-    }
-  }
-
-  /**
-   * Handle relay data messages (fallback when P2P fails)
-   * Forwards binary data chunks between peers via WebSocket
-   */
-  private async handleRelayData(ws: WebSocket, msg: SignalingMessage): Promise<void> {
-    if (!msg.to) return;
-
-    const fromPeerId = this.getPeerIdFromWs(ws);
-    if (!fromPeerId) return;
-
     this.sendToPeer(msg.to, {
-      type: 'relay-data',
-      from: fromPeerId,
-      data: msg.data,
-    });
-  }
-
-  /**
-   * Handle key exchange messages (for relay mode encryption)
-   */
-  private async handleKeyExchange(ws: WebSocket, msg: SignalingMessage): Promise<void> {
-    if (!msg.to) return;
-
-    const fromPeerId = this.getPeerIdFromWs(ws);
-    if (!fromPeerId) return;
-
-    this.sendToPeer(msg.to, {
-      type: 'key-exchange',
-      from: fromPeerId,
-      data: msg.data,
-    });
-  }
-
-  /**
-   * Handle file request/response signaling messages
-   * Used for file transfer confirmation flow
-   */
-  private async handleFileSignaling(ws: WebSocket, msg: SignalingMessage): Promise<void> {
-    if (!msg.to) return;
-
-    const fromPeerId = this.getPeerIdFromWs(ws);
-    if (!fromPeerId) return;
-
-    this.sendToPeer(msg.to, {
-      type: msg.type, // 'file-request' or 'file-response' or 'file-cancel'
+      type: msg.type,
       from: fromPeerId,
       data: msg.data,
     });
