@@ -1,16 +1,7 @@
 /**
- * CloudDrop - Unified Configuration
- * All application constants and settings in one place
+ * CloudDrop - Shared Configuration
+ * Shared configuration constants used across frontend modules
  */
-
-// =============================================================================
-// Application Info
-// =============================================================================
-export const APP = {
-  NAME: 'CloudDrop',
-  VERSION: '1.0.0',
-  GITHUB_URL: 'https://github.com/DeH40/cloudDrop',
-};
 
 // =============================================================================
 // LocalStorage Keys
@@ -38,7 +29,7 @@ export const DEFAULT_SETTINGS = {
   allowRelayFallback: true,      // 是否允许中继降级
   relayFallbackTimeout: 5,       // 中继降级超时（秒）
   enablePrewarm: true,           // 是否启用连接预热
-  enableNotifications: true,     // 是否启用浏览器通知（默认开启）
+  enableNotifications: false,    // 是否启用浏览器通知（默认关闭，用户主动开启时请求权限）
 };
 
 // =============================================================================
@@ -47,6 +38,10 @@ export const DEFAULT_SETTINGS = {
 export const WEBRTC = {
   // File transfer chunk size（63KB：加密+AES-GCM tag+IV 后仍低于 SCTP 64KiB 上限）
   CHUNK_SIZE: 63 * 1024,
+
+  // DataChannel backpressure watermarks (event-driven bufferedamountlow flow control)
+  BUFFER_HIGH_WATERMARK: 1024 * 1024, // 1 MB: pause sending when bufferedAmount exceeds this
+  BUFFER_LOW_THRESHOLD: 256 * 1024,   // 256 KB: resume sending when bufferedamountlow fires
 
   // Connection timeouts
   CONNECTION_TIMEOUT: 10000,        // 10 seconds ultimate timeout - only reached when
@@ -91,6 +86,9 @@ export const ERROR_CODES = {
   FILE_CANCELLED: 'FILE_CANCELLED',
   MESSAGE_TOO_LARGE: 'MESSAGE_TOO_LARGE',
   TRANSFER_FAILED: 'TRANSFER_FAILED',
+  PEER_DISCONNECTED: 'PEER_DISCONNECTED',
+  CONNECTION_CLOSED: 'CONNECTION_CLOSED',
+  TRANSFER_TIMEOUT: 'TRANSFER_TIMEOUT',
 };
 
 // 接收端安全上限：单文件最大 10GB，分块数上限与其对应
@@ -101,11 +99,8 @@ export const MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024;
 // File Transfer Configuration
 // =============================================================================
 export const TRANSFER = {
-  // File request timeout (waiting for recipient to accept)
-  REQUEST_TIMEOUT: 60000, // 60 seconds
-
-  // Progress update throttle
-  PROGRESS_THROTTLE: 100, // Update progress every 100ms max
+  // Incoming transfer inactivity timeout (no chunks/file-end received)
+  INACTIVITY_TIMEOUT: 30000, // 30 seconds
 };
 
 // =============================================================================
@@ -139,50 +134,14 @@ export const RELAY = {
 };
 
 // =============================================================================
-// UI Configuration
-// =============================================================================
-export const UI = {
-  // Toast notification duration
-  TOAST_DURATION: 3000,           // 3 seconds default
-  TOAST_DURATION_LONG: 5000,      // 5 seconds for important messages
-
-  // Animation durations (should match CSS variables)
-  TRANSITION_FAST: 150,
-  TRANSITION_NORMAL: 250,
-  TRANSITION_SLOW: 400,
-
-  // Mobile breakpoints
-  BREAKPOINT_MOBILE: 640,
-  BREAKPOINT_TABLET: 768,
-};
-
-// =============================================================================
 // Room Configuration
 // =============================================================================
 export const ROOM = {
   // Room code format - fixed 6 digits
   CODE_LENGTH: 6,
-  CODE_MIN_LENGTH: 6,  // Keep for backward compatibility
-  CODE_MAX_LENGTH: 6,  // Keep for backward compatibility
   CODE_PATTERN: /^[a-zA-Z0-9]{6}$/,
   CODE_CHARS: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', // Exclude ambiguous chars (0,O,1,I)
 
   // Password requirements
   PASSWORD_MIN_LENGTH: 6,
-};
-
-// =============================================================================
-// Crypto Configuration
-// =============================================================================
-export const CRYPTO = {
-  // ECDH curve for key exchange
-  ECDH_CURVE: 'P-256',
-
-  // AES configuration
-  AES_KEY_LENGTH: 256,
-  AES_MODE: 'AES-GCM',
-
-  // PBKDF2 configuration for password derivation
-  PBKDF2_ITERATIONS: 100000,
-  PBKDF2_HASH: 'SHA-256',
 };

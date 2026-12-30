@@ -255,7 +255,7 @@ export function updateReceiveModal({ senderName, senderDeviceType, senderBrowser
 /**
  * Get device label from device type
  */
-function getDeviceLabel(deviceType) {
+export function getDeviceLabel(deviceType) {
   const normalizedType = normalizeDeviceType(deviceType);
   const key = `deviceTypes.${normalizedType}`;
   return i18n.t(key);
@@ -281,24 +281,31 @@ export function triggerNotification(type = 'file') {
 
 /**
  * Request browser notification permission
- * @returns {Promise<boolean>} - Returns true if permission granted
+ * @returns {Promise<'granted' | 'denied' | 'blocked' | 'unsupported'>}
  */
 export async function requestNotificationPermission() {
-  if (!('Notification' in window)) {
+  if (typeof window === 'undefined' || !('Notification' in window) || !window.Notification) {
     debugLog('[UI] Browser does not support notifications');
-    return false;
+    return 'unsupported';
   }
 
-  if (Notification.permission === 'granted') {
-    return true;
+  const NotificationAPI = window.Notification;
+
+  if (NotificationAPI.permission === 'granted') {
+    return 'granted';
   }
 
-  if (Notification.permission !== 'denied') {
-    const permission = await Notification.requestPermission();
-    return permission === 'granted';
+  if (NotificationAPI.permission === 'denied') {
+    return 'blocked';
   }
 
-  return false;
+  try {
+    const permission = await NotificationAPI.requestPermission();
+    return permission === 'granted' ? 'granted' : 'denied';
+  } catch (e) {
+    debugLog('[UI] Failed to request notification permission:', e);
+    return 'denied';
+  }
 }
 
 /**
@@ -791,7 +798,66 @@ export function setupModalCloseHandlers() {
 }
 
 // Transfer progress
+export function resetTransferModalState() {
+  const modal = document.getElementById('transferModal');
+  if (modal) modal.classList.remove('is-error');
+  document.querySelector('.progress-container')?.classList.remove('is-error');
+
+  const errorBox = document.getElementById('transferError');
+  if (errorBox) errorBox.hidden = true;
+  const errorText = document.getElementById('transferErrorText');
+  if (errorText) errorText.textContent = '';
+
+  const cancelBtn = document.getElementById('cancelTransfer');
+  if (cancelBtn) cancelBtn.hidden = false;
+  const retryBtn = document.getElementById('retryTransfer');
+  if (retryBtn) retryBtn.hidden = true;
+  const closeBtn = document.getElementById('closeTransferError');
+  if (closeBtn) closeBtn.hidden = true;
+}
+
+export function showTransferError({ title, message, fileName, canRetry = false } = {}) {
+  const modal = document.getElementById('transferModal');
+  if (modal) modal.classList.add('is-error');
+
+  document.querySelector('.transfer-info')?.classList.remove('waiting');
+  const progressContainer = document.querySelector('.progress-container');
+  if (progressContainer) {
+    progressContainer.classList.remove('waiting');
+    progressContainer.classList.add('is-error');
+  }
+  document.querySelector('.transfer-stats')?.classList.remove('waiting');
+
+  const titleEl = document.getElementById('modalTitle');
+  if (titleEl) titleEl.textContent = title || i18n.t('transfer.failedTitle');
+
+  if (fileName) {
+    const fileNameEl = document.getElementById('transferFileName');
+    if (fileNameEl) fileNameEl.textContent = fileName;
+  }
+
+  const speedEl = document.getElementById('transferSpeed');
+  if (speedEl) speedEl.textContent = '-';
+
+  const errorBox = document.getElementById('transferError');
+  const errorText = document.getElementById('transferErrorText');
+  if (errorText) errorText.textContent = message || i18n.t('transfer.errors.connectionLost');
+  if (errorBox) errorBox.hidden = false;
+
+  const cancelBtn = document.getElementById('cancelTransfer');
+  if (cancelBtn) cancelBtn.hidden = true;
+  const retryBtn = document.getElementById('retryTransfer');
+  if (retryBtn) retryBtn.hidden = !canRetry;
+  const closeBtn = document.getElementById('closeTransferError');
+  if (closeBtn) closeBtn.hidden = false;
+
+  showModal('transferModal');
+}
+
 export function updateTransferProgress({ fileName, fileSize, percent, speed, mode }) {
+  // Ensure error state is cleared when progress updates arrive
+  resetTransferModalState();
+
   // Remove waiting state classes when actual transfer starts
   document.querySelector('.transfer-info')?.classList.remove('waiting');
   document.querySelector('.progress-container')?.classList.remove('waiting');
@@ -838,12 +904,6 @@ export function updateTransferModeIndicator(mode) {
   }
 }
 
-export function showSendingModal(fileName, fileSize, mode = 'p2p') {
-  document.getElementById('modalTitle').textContent = i18n.t('transfer.sending');
-  updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode });
-  showModal('transferModal');
-}
-
 export function showReceivingModal(fileName, fileSize, mode = 'p2p') {
   document.getElementById('modalTitle').textContent = i18n.t('transfer.receiving');
   updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode });
@@ -877,12 +937,24 @@ export function updateConnectionStatus(status) {
   if (el) {
     el.className = `connection-status ${status}`;
 
-    // 使用 i18n 获取翻译文本
-    const statusTextKey = `common.${status}`;
-    el.querySelector('.status-text').textContent = i18n.t(statusTextKey);
+    // 翻译尚未加载完时先保留已有文本，待 i18n.init 完成后统一重绘，避免闪现原始键名
+    if (i18n.isReady) {
+      // 使用 i18n 获取翻译文本
+      const statusTextKey = `common.${status}`;
+      const statusTextEl = el.querySelector('.status-text');
+      if (statusTextEl) {
+        statusTextEl.textContent = i18n.t(statusTextKey);
+      }
 
-    // 设置 hover 提示，说明是否已连接到主服务器
-    el.title = i18n.t(`header.connectionStatus.${status}`);
+      // 设置 hover 提示，说明是否已连接到主服务器
+      el.title = i18n.t(`header.connectionStatus.${status}`);
+    }
+  }
+
+  const reconnectBtn = document.getElementById('reconnectBtn');
+  if (reconnectBtn) {
+    reconnectBtn.hidden = status !== 'disconnected';
+    reconnectBtn.disabled = status === 'connecting';
   }
 }
 
@@ -898,34 +970,6 @@ export function hideDropZone() { document.getElementById('dropZone')?.classList.
 // Check if mobile device
 export function isMobile() {
   return window.innerWidth <= 640 || /mobile|android|iphone|ipad/i.test(navigator.userAgent.toLowerCase());
-}
-
-// Check if touch device
-export function isTouchDevice() {
-  return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-}
-
-// Scroll to element smoothly
-export function scrollToElement(elementId, offset = 0) {
-  const element = document.getElementById(elementId);
-  if (element) {
-    const y = element.getBoundingClientRect().top + window.pageYOffset - offset;
-    window.scrollTo({ top: y, behavior: 'smooth' });
-  }
-}
-
-// Lock body scroll (useful for modals)
-export function lockBodyScroll() {
-  document.body.style.overflow = 'hidden';
-  document.body.style.position = 'fixed';
-  document.body.style.width = '100%';
-}
-
-// Unlock body scroll
-export function unlockBodyScroll() {
-  document.body.style.overflow = '';
-  document.body.style.position = '';
-  document.body.style.width = '';
 }
 
 // Persistent Toast (can be updated/removed manually)
@@ -1085,32 +1129,5 @@ export function showJoinRoomPasswordSection() {
 
   if (passwordInput) {
     passwordInput.focus();
-  }
-}
-
-/**
- * Hide password input section in join room modal
- */
-export function hideJoinRoomPasswordSection() {
-  const passwordSection = document.getElementById('joinRoomPasswordSection');
-  if (passwordSection) {
-    passwordSection.style.display = 'none';
-  }
-}
-
-/**
- * Update room lock icon display
- * @param {boolean} isSecure - Whether the room is password-protected
- */
-export function updateRoomSecurityBadge(isSecure) {
-  const lockIcon = document.getElementById('roomLockIcon');
-  if (lockIcon) {
-    if (isSecure) {
-      lockIcon.classList.add('locked');
-      lockIcon.title = '加密房间 - 已启用密码保护';
-    } else {
-      lockIcon.classList.remove('locked');
-      lockIcon.title = '点击创建加密房间';
-    }
   }
 }

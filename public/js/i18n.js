@@ -11,6 +11,7 @@ export class I18n {
     this.fallbackLocale = 'zh';
     this.translations = {};
     this.supportedLocales = ['en', 'zh', 'zh-HK', 'ja', 'ko', 'es', 'fr', 'de', 'ar'];
+    this.isReady = false;
   }
 
   /**
@@ -21,6 +22,7 @@ export class I18n {
    * @param {Array<string>} options.supportedLocales - Supported locales
    */
   async init(options = {}) {
+    this.isReady = false;
     this.fallbackLocale = options.fallbackLocale || 'zh';
     this.supportedLocales = options.supportedLocales || this.supportedLocales;
 
@@ -29,6 +31,7 @@ export class I18n {
 
     // Load translation for current locale
     await this.loadLocale(this.locale);
+    this.isReady = true;
 
     // Apply translations to DOM
     this.translatePage();
@@ -54,7 +57,7 @@ export class I18n {
     }
 
     // 3. Check browser language
-    const browserLang = navigator.language || navigator.userLanguage;
+    const browserLang = navigator.language || '';
     const langCode = browserLang.split('-')[0].toLowerCase();
 
     // Map browser language codes to supported locales
@@ -242,13 +245,13 @@ export class I18n {
       element.setAttribute('data-tooltip', this.t(key));
     });
 
-    // Translate HTML content (for elements that need HTML)
-    document.querySelectorAll('[data-i18n-html]').forEach(element => {
-      const key = element.getAttribute('data-i18n-html');
-      element.innerHTML = this.t(key);
+    // Translate alt attributes (for images)
+    document.querySelectorAll('[data-i18n-alt]').forEach(element => {
+      const key = element.getAttribute('data-i18n-alt');
+      element.setAttribute('alt', this.t(key));
     });
 
-    // Translate aria-label attributes (with optional interpolation params)
+    // Translate aria-label attributes (for landmarks and accessible names, with optional interpolation params)
     document.querySelectorAll('[data-i18n-aria-label]').forEach(element => {
       const key = element.getAttribute('data-i18n-aria-label');
       if (!key) return;
@@ -262,6 +265,12 @@ export class I18n {
         }
       }
       element.setAttribute('aria-label', this.t(key, params));
+    });
+
+    // Translate HTML content (for elements that need HTML)
+    document.querySelectorAll('[data-i18n-html]').forEach(element => {
+      const key = element.getAttribute('data-i18n-html');
+      element.innerHTML = this.t(key);
     });
 
     // Update HTML lang attribute
@@ -477,37 +486,6 @@ export class I18n {
    */
   getCurrentLocale() {
     return this.locale;
-  }
-
-  /**
-   * Get locale display name
-   * @param {string} locale - Locale code
-   * @returns {string} Display name
-   */
-  getLocaleDisplayName(locale) {
-    const names = {
-      'en': 'English',
-      'zh': '简体中文',
-      'zh-HK': '繁體中文',
-      'ja': '日本語',
-      'ko': '한국어',
-      'es': 'Español',
-      'fr': 'Français',
-      'de': 'Deutsch',
-      'ar': 'العربية'
-    };
-    return names[locale] || locale;
-  }
-
-  /**
-   * Get all supported locales with display names
-   * @returns {Array<{code: string, name: string}>}
-   */
-  getSupportedLocales() {
-    return this.supportedLocales.map(code => ({
-      code,
-      name: this.getLocaleDisplayName(code)
-    }));
   }
 }
 
