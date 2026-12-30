@@ -431,7 +431,7 @@ test('concurrent wrong-password frames in same bucket have zero lost updates and
   );
 });
 
-test('concurrent wrong-password frames across buckets lock out at exactly 50 room attempts', async () => {
+test('concurrent wrong-password frames across buckets have zero lost updates and soft-throttle without hard room lockout', async () => {
   // 6 buckets x 10 sockets = 60 concurrent attempts
   const sockets = [];
   for (let b = 0; b < 6; b++) {
@@ -454,28 +454,22 @@ test('concurrent wrong-password frames across buckets lock out at exactly 50 roo
   const incorrectCount = sockets.filter(
     (ws) => ws.sent[0]?.error === 'PASSWORD_INCORRECT',
   ).length;
-  const rateLimitedSockets = sockets.filter(
-    (ws) => ws.sent[0]?.error === 'RATE_LIMIT_EXCEEDED',
-  );
-
   assert.equal(
     incorrectCount,
-    50,
-    'room should allow exactly 50 failed attempts',
+    60,
+    'each of the 6 buckets should allow 10 attempts without hard room lockout',
   );
   assert.equal(
-    rateLimitedSockets.length,
-    10,
-    'remaining 10 attempts should be locked out',
+    storageMap.get('authFailures').count,
+    60,
+    'all 60 concurrent failures should be counted with zero lost updates',
   );
-  for (const ws of rateLimitedSockets) {
-    assert.deepEqual(ws.closed[0], {
-      code: 4002,
-      reason: 'RATE_LIMIT_EXCEEDED',
-    });
+  for (let b = 0; b < 6; b++) {
+    assert.equal(
+      storageMap.get('authFailuresByBucket')[`bucket-${b}`].count,
+      10,
+    );
   }
-
-  assert.equal(storageMap.get('authFailures').count, 50);
 });
 
 test('serialized write chain prevents out-of-order storage writes from overwriting newer counter values', async () => {
@@ -657,7 +651,7 @@ test('windowStart is preserved within the 10-minute window and resets + prunes e
   }
 });
 
-test('successful authentication clears room counter and caller bucket counter in memory and storage', async () => {
+test('successful authentication clears only caller bucket counter in memory and storage', async () => {
   const wsA = createUnauthSocket('bucket-a');
   const wsB = createUnauthSocket('bucket-b');
   const { room, storageMap } = await createTestRoom({ sockets: [wsA, wsB] });
@@ -685,9 +679,9 @@ test('successful authentication clears room counter and caller bucket counter in
 
   assert.equal(wsA.sent.at(-1).type, 'auth-success');
   assert.equal(
-    storageMap.has('authFailures'),
-    false,
-    'room authFailures should be deleted from storage',
+    storageMap.get('authFailures').count,
+    2,
+    'room throttle counter should remain intact',
   );
   assert.equal(
     'bucket-a' in storageMap.get('authFailuresByBucket'),
@@ -706,7 +700,7 @@ test('successful authentication clears room counter and caller bucket counter in
     wsA2,
     JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
   );
-  assert.equal(storageMap.get('authFailures').count, 1);
+  assert.equal(storageMap.get('authFailures').count, 3);
   assert.equal(storageMap.get('authFailuresByBucket')['bucket-a'].count, 1);
 });
 

@@ -206,7 +206,10 @@ export class Room {
   private static readonly RELAY_BYTES_PER_SEC = 2 * 1024 * 1024; // 2MB/s data budget for relay/ICE
   private static readonly RELAY_BURST_BYTES = 4 * 1024 * 1024; // 4MB burst allowance
   private static readonly MAX_PASSWORD_ATTEMPTS = 5; // 5 attempts per connection
-  private static readonly MAX_ROOM_AUTH_FAILURES = 50; // Global failures per room within window
+  private static readonly MAX_ROOM_AUTH_FAILURES = 50; // Soft global throttle threshold per room within window
+  private static readonly GLOBAL_AUTH_BASE_DELAY_MS = 250; // Initial delay once room-wide threshold is reached
+  private static readonly GLOBAL_AUTH_STEP_DELAY_MS = 100; // Additional delay per failure above threshold
+  private static readonly MAX_GLOBAL_AUTH_DELAY_MS = 2000; // Cap well below client 8s challenge timeout
   private static readonly MAX_IP_AUTH_FAILURES = 10; // Per network-bucket failures within window
   private static readonly AUTH_FAILURE_WINDOW = 10 * 60 * 1000; // 10 minutes
   private static readonly ROOM_CLAIM_MIN_PRESENCE = 3000; // 设密前需在房间内最短 3 秒
@@ -796,6 +799,22 @@ export class Room {
   }
 
   /**
+   * Compute bounded progressive throttle delay (ms) for room-wide auth failures.
+   * Stays well below the client's 8s challenge timeout so legitimate users on
+   * unaffected networks can always authenticate.
+   */
+  public static getGlobalAuthThrottleDelayMs(failureCount: number): number {
+    if (failureCount < Room.MAX_ROOM_AUTH_FAILURES) {
+      return 0;
+    }
+    const excess = failureCount - Room.MAX_ROOM_AUTH_FAILURES;
+    return Math.min(
+      Room.MAX_GLOBAL_AUTH_DELAY_MS,
+      Room.GLOBAL_AUTH_BASE_DELAY_MS + excess * Room.GLOBAL_AUTH_STEP_DELAY_MS,
+    );
+  }
+
+  /**
    * 懒加载认证失败计数（每次休眠唤醒周期最多读取存储一次，并发共享同一加载 Promise，
    * 不使用 blockConcurrencyWhile，避免阻塞其他连接的中继/信令/HTTP 请求）
    */
@@ -882,12 +901,9 @@ export class Room {
   }
 
   /**
-   * 同步检查房间级和网段桶级认证失败是否已触发限流
+   * 同步检查网段桶级认证失败是否已触发硬限流
    */
   private isAuthRateLimited(clientBucket: string, now: number): boolean {
-    if (this.getRoomAuthFailures(now).count >= Room.MAX_ROOM_AUTH_FAILURES) {
-      return true;
-    }
     if (
       clientBucket &&
       this.getBucketAuthFailures(clientBucket, now).count >=
@@ -925,7 +941,7 @@ export class Room {
   }
 
   /**
-   * 认证成功后同步清除该网段桶的失败计数，返回持久化快照（若原本不存在则返回 null）
+   * 认证成功后同步清除该网段桶的失败计数（不影响其他网段桶的封禁状态），返回持久化快照（若原本不存在则返回 null）
    */
   private clearBucketAuthFailures(
     bucket: string,
@@ -1026,9 +1042,8 @@ export class Room {
     // Hydrate room & per-bucket auth failure counters once per wake cycle
     await this.ensureAuthFailuresLoaded();
 
-    // Global room-level and per-network-bucket brute-force protection (survives reconnects -
-    // the per-connection counter alone is trivially bypassed by reconnecting; CF-Connecting-IP
-    // 网段桶防换连接/换 IPv6 临时地址，分布式换网段由全局计数兜底)
+    // Per-network-bucket brute-force protection（CF-Connecting-IP 网段桶，
+    // 换连接/换 IPv6 临时地址都无法绕过）
     const clientBucket = currentAttachment?.clientBucket || '';
     if (this.isAuthRateLimited(clientBucket, Date.now())) {
       this.sendErrorFrame(
@@ -1040,7 +1055,21 @@ export class Room {
       return;
     }
 
-    const authData = msg.data as { response: string };
+    // Soft global room-level throttling: slow down distributed guessing across
+    // buckets without hard-locking legitimate users on unaffected networks.
+    const throttleDelayMs = Room.getGlobalAuthThrottleDelayMs(
+      this.getRoomAuthFailures(Date.now()).count,
+    );
+    if (throttleDelayMs > 0) {
+      await new Promise<void>((resolve) =>
+        setTimeout(resolve, throttleDelayMs),
+      );
+      if (ws.readyState !== WS_READY_STATE.OPEN) {
+        return;
+      }
+    }
+
+    const authData = msg.data as { response?: unknown };
     const expectedNonce = currentAttachment?.authChallenge;
 
     if (!expectedNonce || !this.passwordHash) {
@@ -1056,9 +1085,8 @@ export class Room {
     const expectedResponse = hashArray
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
-
     // Re-check limits synchronously in the same JS turn as counter mutations so
-    // concurrent auth frames racing across crypto.subtle.digest cannot bypass lockouts
+    // concurrent auth frames racing across throttle/digest cannot bypass bucket lockouts
     const now = Date.now();
     if (this.isAuthRateLimited(clientBucket, now)) {
       this.sendErrorFrame(
@@ -1070,24 +1098,21 @@ export class Room {
       return;
     }
 
-    if (authData && authData.response === expectedResponse) {
-      // Authentication successful - clear counters synchronously in memory
-      this.authFailuresCache = null;
+    if (
+      typeof authData?.response === 'string' &&
+      authData.response === expectedResponse
+    ) {
+      // Authentication successful - clear only the authenticating bucket's failure counter
+      // (do not clear other buckets' lockouts or the room-wide throttle counter)
       const bucketSnapshot = clientBucket
         ? this.clearBucketAuthFailures(clientBucket)
         : null;
 
-      await this.enqueueAuthFailurePersist(async () => {
-        const ops: Promise<unknown>[] = [
-          this.state.storage.delete('authFailures'),
-        ];
-        if (bucketSnapshot !== null) {
-          ops.push(
-            this.state.storage.put('authFailuresByBucket', bucketSnapshot),
-          );
-        }
-        await Promise.all(ops);
-      });
+      if (bucketSnapshot !== null) {
+        await this.enqueueAuthFailurePersist(async () => {
+          await this.state.storage.put('authFailuresByBucket', bucketSnapshot);
+        });
+      }
 
       // Clear challenge and set authenticated
       ws.serializeAttachment({
@@ -1114,7 +1139,7 @@ export class Room {
       const newNonce = crypto.randomUUID();
 
       // 失败窗口：只在窗口过期时重置起点；失败只累加计数。
-      // （若每次失败都重置 windowStart，攻击者每 9 分钟失败一次即可永久锁房）
+      // （若每次失败都重置 windowStart，攻击者每 9 分钟失败一次即可永久延长限速）
       // Room & bucket updates execute synchronously in a single JS turn to prevent lost updates
       const roomFailures = this.getRoomAuthFailures(now);
       roomFailures.count += 1;
