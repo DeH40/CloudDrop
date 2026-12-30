@@ -239,7 +239,8 @@
   "download": {
     "title": "Fichier reçu",
     "saveFile": "Enregistrer le fichier",
-    "saved": "Enregistré : {{name}}"
+    "saved": "Enregistré : {{name}}",
+    "shareFile": "Partager"
   },
   "toast": {
     "peerJoined": "{{name}} a rejoint",
@@ -354,5 +355,15 @@
     "warning": "Confirmez la correspondance puis épinglez la clé publique. En cas de changement, un avertissement rouge s'affichera.",
     "confirmTrust": "Confirmer et faire confiance",
     "trustedPinned": "Clé publique de {{name}} épinglée"
+  },
+  "stagedShare": {
+    "ariaLabel": "Fichiers prêts à être envoyés",
+    "title": {
+      "one": "{{count}} fichier prêt à envoyer",
+      "other": "{{count}} fichiers prêts à envoyer"
+    },
+    "subtitle": "{{size}} · Touchez un appareil ci-dessous pour envoyer",
+    "clear": "Effacer",
+    "moreFiles": "+{{count}} de plus"
   }
 }

@@ -300,6 +300,28 @@
 
     <!-- Main Content -->
     <main class="main">
+      <!-- Staged Share Target Files Banner -->
+      <section class="staged-files-banner" id="stagedFilesBanner" aria-live="polite" hidden>
+        <div class="staged-banner-accent">
+          <div class="staged-banner-header">
+            <div class="staged-banner-lead">
+              <div class="staged-banner-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="11" height="13" rx="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+              </div>
+              <div class="staged-banner-text">
+                <h2 class="staged-banner-title" id="stagedFilesTitle"></h2>
+                <p class="staged-banner-subtitle" id="stagedFilesSubtitle"></p>
+              </div>
+            </div>
+            <button class="staged-clear-btn" id="clearStagedFilesBtn" type="button" data-i18n="stagedShare.clear">清除</button>
+          </div>
+          <div class="staged-file-chips" id="stagedFilesChips"></div>
+        </div>
+      </section>
+
       <!-- Empty State -->
       <div class="empty-state" id="emptyState">
         <div class="empty-icon">
@@ -743,6 +765,16 @@
               </svg>
               <span data-i18n="download.saveFile">保存文件</span>
             </a>
+            <button class="btn btn-secondary download-btn share-file-btn" id="shareFileBtn" type="button" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+              </svg>
+              <span data-i18n="download.shareFile">分享</span>
+            </button>
             <button class="btn btn-secondary" id="downloadFileClose" data-i18n="common.close">关闭</button>
           </div>
         </div>

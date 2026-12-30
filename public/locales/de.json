@@ -239,7 +239,8 @@
   "download": {
     "title": "Datei empfangen",
     "saveFile": "Datei speichern",
-    "saved": "Gespeichert: {{name}}"
+    "saved": "Gespeichert: {{name}}",
+    "shareFile": "Teilen"
   },
   "toast": {
     "peerJoined": "{{name}} ist beigetreten",
@@ -354,5 +355,15 @@
     "warning": "Bestätigen Sie die Übereinstimmung und fixieren Sie den öffentlichen Schlüssel. Bei Änderungen erscheint eine rote Warnung.",
     "confirmTrust": "Bestätigen & vertrauen",
     "trustedPinned": "Öffentlicher Schlüssel von {{name}} fixiert"
+  },
+  "stagedShare": {
+    "ariaLabel": "Dateien zum Senden bereit",
+    "title": {
+      "one": "{{count}} Datei bereit zum Senden",
+      "other": "{{count}} Dateien bereit zum Senden"
+    },
+    "subtitle": "{{size}} · Unten auf ein Gerät tippen zum Senden",
+    "clear": "Leeren",
+    "moreFiles": "+{{count}} weitere"
   }
 }
