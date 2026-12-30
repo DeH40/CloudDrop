@@ -123,7 +123,9 @@ try {
 
   // 3. WebSocket join
   const room = 'SMOKE1';
-  ws = new WebSocket(`ws://localhost:${PORT}/ws?room=${room}`);
+  ws = new WebSocket(`ws://localhost:${PORT}/ws?room=${room}`, {
+    headers: { Origin: BASE },
+  });
   await waitWsOpen(ws);
   const joinedPromise = waitWsMessage(ws, 'joined');
   ws.send(JSON.stringify({ type: 'join', data: { name: 'smoke', deviceType: 'desktop', deviceKey: 'SMK' } }));
