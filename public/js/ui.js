@@ -800,8 +800,23 @@ export function setupModalCloseHandlers() {
 // Transfer progress
 export function resetTransferModalState() {
   const modal = document.getElementById('transferModal');
-  if (modal) modal.classList.remove('is-error');
+  if (modal) {
+    modal.classList.remove('transfer-modal--failed');
+    modal.classList.remove('is-error');
+  }
   document.querySelector('.progress-container')?.classList.remove('is-error');
+
+  const activeView = document.getElementById('transferActiveView');
+  if (activeView) activeView.hidden = false;
+
+  const failedView = document.getElementById('transferFailedView');
+  if (failedView) failedView.hidden = true;
+
+  const subtitleEl = document.getElementById('transferFailedSubtitle');
+  if (subtitleEl) subtitleEl.textContent = '';
+
+  const retryFailedBtn = document.getElementById('retryFailedTransfer');
+  if (retryFailedBtn) retryFailedBtn.hidden = false;
 
   const errorBox = document.getElementById('transferError');
   if (errorBox) errorBox.hidden = true;
@@ -816,9 +831,87 @@ export function resetTransferModalState() {
   if (closeBtn) closeBtn.hidden = true;
 }
 
+export function showTransferFailedModal({
+  fileName = '-',
+  fileSize = null,
+  percent = 0,
+  subtitle = '',
+  guidance = '',
+  canRetry = true
+} = {}) {
+  const modal = document.getElementById('transferModal');
+  if (modal) {
+    modal.classList.remove('is-error');
+    modal.classList.add('transfer-modal--failed');
+  }
+
+  const titleEl = document.getElementById('modalTitle');
+  if (titleEl) titleEl.textContent = i18n.t('transfer.failed.title');
+
+  const subtitleEl = document.getElementById('transferFailedSubtitle');
+  if (subtitleEl) subtitleEl.textContent = subtitle;
+
+  const calloutEl = document.getElementById('transferFailedCallout');
+  if (calloutEl) calloutEl.textContent = guidance;
+
+  const fileNameEl = document.getElementById('transferFailedFileName');
+  if (fileNameEl) fileNameEl.textContent = fileName;
+
+  const fileSizeEl = document.getElementById('transferFailedFileSize');
+  if (fileSizeEl) {
+    if (typeof fileSize === 'number' && Number.isFinite(fileSize) && fileSize >= 0) {
+      fileSizeEl.textContent = formatFileSize(fileSize);
+    } else if (typeof fileSize === 'string' && fileSize) {
+      fileSizeEl.textContent = fileSize;
+    } else {
+      fileSizeEl.textContent = '';
+    }
+  }
+
+  const fileIconEl = document.getElementById('transferFailedFileIcon');
+  if (fileIconEl) {
+    const fileType = getFileTypeInfo(fileName).type;
+    fileIconEl.innerHTML = fileTypeIcons[fileType] || fileTypeIcons.default;
+  }
+
+  const clampedPercent = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+  const progressTextEl = document.getElementById('transferFailedProgressText');
+  if (progressTextEl) {
+    progressTextEl.textContent = clampedPercent > 0
+      ? i18n.t('transfer.failed.pausedAt', { percent: clampedPercent })
+      : '';
+    progressTextEl.hidden = clampedPercent <= 0;
+  }
+
+  const progressBarEl = document.getElementById('transferFailedProgressBar');
+  if (progressBarEl) progressBarEl.style.width = `${clampedPercent}%`;
+
+  const activeView = document.getElementById('transferActiveView');
+  if (activeView) activeView.hidden = true;
+
+  const failedView = document.getElementById('transferFailedView');
+  if (failedView) failedView.hidden = false;
+
+  const retryBtn = document.getElementById('retryFailedTransfer');
+  if (retryBtn) {
+    retryBtn.hidden = !canRetry;
+    retryBtn.style.display = canRetry ? '' : 'none';
+  }
+
+  showModal('transferModal');
+}
+
 export function showTransferError({ title, message, fileName, canRetry = false } = {}) {
   const modal = document.getElementById('transferModal');
-  if (modal) modal.classList.add('is-error');
+  if (modal) {
+    modal.classList.remove('transfer-modal--failed');
+    modal.classList.add('is-error');
+  }
+
+  const activeView = document.getElementById('transferActiveView');
+  if (activeView) activeView.hidden = false;
+  const failedView = document.getElementById('transferFailedView');
+  if (failedView) failedView.hidden = true;
 
   document.querySelector('.transfer-info')?.classList.remove('waiting');
   const progressContainer = document.querySelector('.progress-container');
@@ -857,7 +950,6 @@ export function showTransferError({ title, message, fileName, canRetry = false }
 export function updateTransferProgress({ fileName, fileSize, percent, speed, mode }) {
   // Ensure error state is cleared when progress updates arrive
   resetTransferModalState();
-
   // Remove waiting state classes when actual transfer starts
   document.querySelector('.transfer-info')?.classList.remove('waiting');
   document.querySelector('.progress-container')?.classList.remove('waiting');
@@ -905,9 +997,102 @@ export function updateTransferModeIndicator(mode) {
 }
 
 export function showReceivingModal(fileName, fileSize, mode = 'p2p') {
+  resetTransferModalState();
   document.getElementById('modalTitle').textContent = i18n.t('transfer.receiving');
   updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode });
   showModal('transferModal');
+}
+
+// ============================================
+// Discovery Troubleshooting Slide-Over Drawer
+// ============================================
+const DRAWER_FOCUSABLE_SELECTOR = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+let troubleshootReturnFocusEl = null;
+let troubleshootKeydownHandler = null;
+
+export function isTroubleshootDrawerOpen() {
+  const drawer = document.getElementById('troubleshootDrawer');
+  return Boolean(drawer && drawer.classList.contains('active'));
+}
+
+export function openTroubleshootDrawer(triggerEl = null) {
+  const drawer = document.getElementById('troubleshootDrawer');
+  const backdrop = document.getElementById('troubleshootBackdrop');
+  if (!drawer) return;
+
+  troubleshootReturnFocusEl = triggerEl || document.activeElement || null;
+  drawer.classList.add('active');
+  drawer.setAttribute('aria-hidden', 'false');
+  if (backdrop) {
+    backdrop.classList.add('active');
+    backdrop.setAttribute('aria-hidden', 'false');
+  }
+
+  const getFocusable = () => Array.from(drawer.querySelectorAll(DRAWER_FOCUSABLE_SELECTOR))
+    .filter((el) => !el.hidden && el.getAttribute?.('aria-hidden') !== 'true');
+
+  if (troubleshootKeydownHandler) {
+    document.removeEventListener('keydown', troubleshootKeydownHandler, true);
+  }
+  troubleshootKeydownHandler = (e) => {
+    if (!isTroubleshootDrawerOpen()) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeTroubleshootDrawer();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const focusable = getFocusable();
+      if (focusable.length === 0) {
+        e.preventDefault();
+        drawer.focus?.();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || active === drawer || !focusable.includes(active)) {
+          e.preventDefault();
+          last.focus?.();
+        }
+      } else if (active === last || !focusable.includes(active)) {
+        e.preventDefault();
+        first.focus?.();
+      }
+    }
+  };
+  document.addEventListener('keydown', troubleshootKeydownHandler, true);
+
+  const focusable = getFocusable();
+  if (focusable.length > 0) {
+    focusable[0].focus?.();
+  } else {
+    drawer.focus?.();
+  }
+}
+
+export function closeTroubleshootDrawer({ restoreFocus = true } = {}) {
+  const drawer = document.getElementById('troubleshootDrawer');
+  const backdrop = document.getElementById('troubleshootBackdrop');
+  if (drawer) {
+    drawer.classList.remove('active');
+    drawer.setAttribute('aria-hidden', 'true');
+  }
+  if (backdrop) {
+    backdrop.classList.remove('active');
+    backdrop.setAttribute('aria-hidden', 'true');
+  }
+  if (troubleshootKeydownHandler) {
+    document.removeEventListener('keydown', troubleshootKeydownHandler, true);
+    troubleshootKeydownHandler = null;
+  }
+  const returnEl = troubleshootReturnFocusEl;
+  troubleshootReturnFocusEl = null;
+  if (restoreFocus && returnEl && typeof returnEl.focus === 'function') {
+    returnEl.focus();
+  }
 }
 
 // Toast notifications

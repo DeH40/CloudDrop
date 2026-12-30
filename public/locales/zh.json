@@ -67,7 +67,8 @@
     "hint": "跨设备时请分享房间号,确保所有设备加入同一房间",
     "shareRoomBtn": "分享房间号",
     "joinRoomBtn": "加入其他房间",
-    "quickJoinLabel": "或直接输入房间号加入"
+    "quickJoinLabel": "或直接输入房间号加入",
+    "deviceNotFound": "找不到设备？"
   },
   "security": {
     "title": "安全至上,隐私无忧",
@@ -138,6 +139,24 @@
       "channelClosed": "直连通道意外关闭。",
       "connectionLost": "连接已断开，请检查网络后重试。",
       "timeout": "长时间未收到数据，传输已超时。"
+    },
+    "failed": {
+      "title": "传输失败",
+      "retryBtn": "重试传输",
+      "dismissBtn": "关闭",
+      "pausedAt": "已暂停于 {{percent}}%",
+      "reasons": {
+        "declinedTitle": "对方已拒绝",
+        "declinedGuidance": "{{name}} 拒绝了文件接收请求。请确认对方准备就绪后重试。",
+        "timeoutTitle": "等待确认超时",
+        "timeoutGuidance": "{{name}} 未在规定时间内响应。请保持对方屏幕常亮后重试发送。",
+        "incompleteTitle": "文件分块不完整",
+        "incompleteGuidance": "传输完成前有分块丢失或校验失败。文件已保留，可直接重试发送。",
+        "tooLargeTitle": "文件超出大小限制",
+        "tooLargeGuidance": "该文件超出允许的最大传输大小，无法继续发送。",
+        "connectionLostTitle": "设备连接中断",
+        "connectionLostGuidance": "传输完成前连接意外断开。您的文件已保留，可直接点击重试。"
+      }
     }
   },
   "fileRequest": {
@@ -368,5 +387,26 @@
     "skipToMain": "跳至主要内容",
     "mainHeading": "CloudDrop - 安全 P2P 文件共享",
     "peersHeading": "在线设备"
+  },
+  "troubleshoot": {
+    "title": "找不到设备？",
+    "close": "关闭排查面板",
+    "shareRoomCode": "分享房间号",
+    "vpn": {
+      "title": "关闭 VPN 或代理",
+      "desc": "虚拟网卡或代理会改变出口 IP，可能阻止局域网自动发现。"
+    },
+    "subnet": {
+      "title": "检查 IPv4 / IPv6 网段",
+      "desc": "确保两台设备处于相同的局域网网段，避免一台走 IPv4 另一台走 IPv6。"
+    },
+    "apIsolation": {
+      "title": "Wi-Fi AP 隔离",
+      "desc": "访客 Wi-Fi 或企业网络通常会阻止设备间互相通信。"
+    },
+    "natRelay": {
+      "title": "NAT 受限或中继较慢",
+      "desc": "严格防火墙或蜂窝网络会降级为中继传输，可尝试手机热点或直接分享房间号。"
+    }
   }
 }

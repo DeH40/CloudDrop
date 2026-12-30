@@ -67,7 +67,8 @@
     "hint": "Al usar entre dispositivos, comparte el código de sala para asegurar que todos los dispositivos se unan a la misma sala",
     "shareRoomBtn": "Compartir código de sala",
     "joinRoomBtn": "Unirse a otra sala",
-    "quickJoinLabel": "O ingresa el código de sala directamente"
+    "quickJoinLabel": "O ingresa el código de sala directamente",
+    "deviceNotFound": "¿No encuentras el dispositivo?"
   },
   "security": {
     "title": "Seguridad primero, privacidad garantizada",
@@ -139,6 +140,24 @@
       "channelClosed": "La conexión directa se cerró inesperadamente.",
       "connectionLost": "Se perdió la conexión. Comprueba tu red e inténtalo de nuevo.",
       "timeout": "La transferencia agotó el tiempo de espera sin recibir datos."
+    },
+    "failed": {
+      "title": "Error en la transferencia",
+      "retryBtn": "Reintentar envío",
+      "dismissBtn": "Cerrar",
+      "pausedAt": "Pausado al {{percent}}%",
+      "reasons": {
+        "declinedTitle": "Transferencia rechazada",
+        "declinedGuidance": "{{name}} rechazó la solicitud de archivo. Pídele que la acepte y vuelve a intentarlo.",
+        "timeoutTitle": "Tiempo de espera agotado",
+        "timeoutGuidance": "{{name}} no respondió a tiempo. Mantén ambas pantallas activas e inténtalo de nuevo.",
+        "incompleteTitle": "Transferencia incompleta",
+        "incompleteGuidance": "Faltaron o se dañaron fragmentos antes de finalizar. Tu archivo sigue listo para reenviar.",
+        "tooLargeTitle": "El archivo supera el límite",
+        "tooLargeGuidance": "Este archivo supera el tamaño máximo permitido y no se puede enviar.",
+        "connectionLostTitle": "Conexión perdida con el par",
+        "connectionLostGuidance": "La conexión se interrumpió antes de terminar. Tu archivo sigue listo para enviar."
+      }
     }
   },
   "fileRequest": {
@@ -370,5 +389,26 @@
     "skipToMain": "Ir al contenido principal",
     "mainHeading": "CloudDrop - Compartir archivos P2P seguro",
     "peersHeading": "Dispositivos conectados"
+  },
+  "troubleshoot": {
+    "title": "¿No encuentras el dispositivo?",
+    "close": "Cerrar panel",
+    "shareRoomCode": "Compartir código de sala",
+    "vpn": {
+      "title": "Desactiva VPN o proxy",
+      "desc": "Los adaptadores virtuales pueden bloquear el descubrimiento local."
+    },
+    "subnet": {
+      "title": "Revisa la subred IPv4 / IPv6",
+      "desc": "Asegúrate de que ambos dispositivos compartan el mismo rango de red local."
+    },
+    "apIsolation": {
+      "title": "Aislamiento AP de Wi-Fi",
+      "desc": "Las redes Wi-Fi de invitados suelen bloquear el tráfico entre dispositivos."
+    },
+    "natRelay": {
+      "title": "NAT restrictivo o relé lento",
+      "desc": "Los firewalls estrictos o datos móviles pueden usar un relé más lento. Prueba con un punto de acceso o comparte el código."
+    }
   }
 }

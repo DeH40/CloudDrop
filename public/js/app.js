@@ -48,7 +48,9 @@ export class CloudDrop {
     this.pendingFileRequest = null; // Current pending file request waiting for user decision
     this.currentTransfer = null; // Current active transfer { peerId, fileId, fileName, direction, mode }
     this.pendingSend = null; // 本端已发出、正在等对方确认的发送 { peerId }
-    this.lastFailedTransfer = null; // 上次失败的发送 { peerId, files }（用于重试）
+    this.activeSendPayload = null; // Current outgoing send payload { peerId, peerName, file, files, fileName, fileSize }
+    this.lastFailedTransfer = null; // Retained failed transfer payload until retry, dismiss, or room switch
+    this.lastTransferPercent = 0; // Last observed progress percentage for failed-transfer summary
     this._transferErrorState = null; // 当前弹窗错误态信息（用于语言切换重渲染）
     this.pendingImage = null; // Pending image to send { dataUrl, file }
 
@@ -677,7 +679,8 @@ export class CloudDrop {
 
     ui.updateConnectionStatus('disconnected');
     // 房间进不去，旧链路和设备列表全部作废
-    this.webrtc?.closeAll();
+    this.clearFailedTransfer();
+    this.destroyWebRTC();
     this.peers.clear();
     this._resetVerifiedPeers();
     ui.clearPeersGrid(document.getElementById('peersGrid'));
@@ -894,7 +897,13 @@ export class CloudDrop {
     // 等待确认中 / 传输中不允许误触遮罩或 Esc 关闭，必须显式取消
     ui.registerModal('transferModal', {
       dismissible: () => !this.currentTransfer && !this.pendingSend,
-      onDismiss: () => this.cancelCurrentTransfer()
+      onDismiss: () => {
+        if (this.lastFailedTransfer || document.getElementById('transferModal')?.classList.contains('transfer-modal--failed')) {
+          this.dismissFailedTransfer();
+        } else {
+          this.cancelCurrentTransfer();
+        }
+      }
     });
 
     // 关掉下载弹窗必须释放 Blob URL 并推进下载队列
@@ -1086,12 +1095,15 @@ export class CloudDrop {
       // 更新传输模式指示器（如果可见）
       const transferModal = document.getElementById('transferModal');
       if (transferModal && transferModal.classList.contains('active')) {
-        const indicator = document.getElementById('transferModeIndicator');
-        if (indicator) {
-          ui.updateTransferModeIndicator(indicator.dataset.mode);
-        }
-        if (this._transferErrorState) {
+        if (this.lastFailedTransfer) {
+          this.renderFailedTransferCard(this.lastFailedTransfer);
+        } else if (this._transferErrorState) {
           this.showTransferFailureState(this._transferErrorState);
+        } else {
+          const indicator = document.getElementById('transferModeIndicator');
+          if (indicator) {
+            ui.updateTransferModeIndicator(indicator.dataset.mode);
+          }
         }
       }
       // 更新所有 peer 卡片的连接模式徽章（包括 connecting 状态）
@@ -1141,11 +1153,12 @@ export class CloudDrop {
       this.ws.close();
     }
 
-    // Clear peers
+    // Clear peers and tear down WebRTC connections on room switch
+    this.clearFailedTransfer();
+    this.destroyWebRTC();
     this.peers.clear();
     this._resetVerifiedPeers();
     ui.clearPeersGrid(document.getElementById('peersGrid'));
-    // 旧管理器由 connectWebSocket 内的 destroy() 完整清理
 
     // Update room code
     this.roomCode = newRoomCode;
@@ -1248,11 +1261,11 @@ export class CloudDrop {
         this.reconnectTimer = null;
       }
 
-      // Clear existing peers on reconnect to avoid duplicates
+      // Clear existing peer roster UI on reconnect to avoid duplicates,
+      // while preserving active WebRTCManager / DataChannel transfers.
       this.peers.clear();
       this._resetVerifiedPeers();
       ui.clearPeersGrid(document.getElementById('peersGrid'));
-      this.webrtc?.closeAll(); // Also close stale WebRTC connections
 
       // 三种状态分离：
       // - _setPasswordPending（创建流程）：先 join，再加入后经信令设密
@@ -1370,7 +1383,8 @@ export class CloudDrop {
         this.showLocalizedToast(event.code === 4001 ? 'room.passwordRequired' : 'room.passwordError', 'error');
         this.clearRoomPassword();
         // 关闭旧 P2P 连接并清空设备列表：房间已被锁定，旧链路全部作废
-        this.webrtc?.closeAll();
+        this.clearFailedTransfer();
+        this.destroyWebRTC();
         this.peers.clear();
         this._resetVerifiedPeers();
         ui.clearPeersGrid(document.getElementById('peersGrid'));
@@ -1424,14 +1438,34 @@ export class CloudDrop {
       ui.updateConnectionStatus('disconnected');
     };
 
-    // 替换旧管理器前完整清理，避免旧定时器/回调泄漏到新实例
+    // Decouple WebRTCManager lifecycle from WebSocket reconnects:
+    // update the signaling sender in place so active P2P DataChannels continue uninterrupted.
+    const signaling = {
+      send: (msg) => this.ws && this.ws.readyState === WebSocket.OPEN && this.ws.send(JSON.stringify(msg))
+    };
+
+    if (this.webrtc && !this.webrtc._destroyed) {
+      this.webrtc.setSignaling(signaling);
+    } else {
+      this.initWebRTC(signaling);
+    }
+  }
+
+  /**
+   * Explicitly tear down WebRTCManager (only on room switch, session leave, or auth failure).
+   */
+  destroyWebRTC() {
     if (this.webrtc) {
       this.webrtc.destroy();
+      this.webrtc = null;
     }
+  }
 
-    this.webrtc = new WebRTCManager({
-      send: (msg) => this.ws.readyState === WebSocket.OPEN && this.ws.send(JSON.stringify(msg))
-    }, {
+  /**
+   * Initialize WebRTCManager and bind callbacks.
+   */
+  initWebRTC(signaling) {
+    this.webrtc = new WebRTCManager(signaling, {
       getPeerDeviceKey: (peerId) => this.peers.get(peerId)?.deviceKey || null,
       getRoomCode: () => this.roomCode || null,
     });
@@ -1441,6 +1475,7 @@ export class CloudDrop {
 
     this.webrtc.onProgress = (p) => {
       const isRelayMode = this.webrtc.relayMode.get(p.peerId) || false;
+      this.lastTransferPercent = Number.isFinite(p.percent) ? p.percent : this.lastTransferPercent;
 
       // Update modal title to show actual transfer (in case it was "waiting for confirmation")
       const modalTitle = document.getElementById('modalTitle');
@@ -1577,15 +1612,9 @@ export class CloudDrop {
       this.currentTransfer = null;
     };
 
-    // Transfer failed callback (incomplete/corrupt data or disconnect - never deliver silently)
+    // Transfer failed callback (incomplete/corrupt data or disconnect - keep modal open with inline failure card)
     this.webrtc.onTransferFailed = (peerId, fileId, fileName, reason) => {
-      if (this.currentTransfer && this.currentTransfer.peerId === peerId) {
-        this.currentTransfer = null;
-      }
-      if (this.pendingSend && this.pendingSend.peerId === peerId) {
-        this.pendingSend = null;
-      }
-      this.showTransferFailureState({ peerId, fileName, reason: reason || 'incomplete' });
+      this.handleTransferFailed(peerId, fileId, fileName, reason);
     };
 
     // Peer ECDH key ready -> invalidate cached identity verification and update SAS safety code
@@ -1767,7 +1796,8 @@ export class CloudDrop {
         // 房间里其他人设置了密码：清理本地状态，作废旧 P2P 链路，
         // 提示重新输入密码加入
         this.clearRoomPassword();
-        this.webrtc?.closeAll();
+        this.clearFailedTransfer();
+        this.destroyWebRTC();
         this.peers.clear();
         this._resetVerifiedPeers();
         ui.clearPeersGrid(document.getElementById('peersGrid'));
@@ -1980,9 +2010,13 @@ export class CloudDrop {
 
     if (!this.currentTransfer) {
       this._transferErrorState = null;
-      this.lastFailedTransfer = null;
-      ui.resetTransferModalState();
-      ui.hideModal('transferModal');
+      if (this.lastFailedTransfer || document.getElementById('transferModal')?.classList.contains('transfer-modal--failed')) {
+        this.dismissFailedTransfer();
+      } else {
+        this.lastFailedTransfer = null;
+        ui.resetTransferModalState();
+        ui.hideModal('transferModal');
+      }
       return;
     }
 
@@ -2189,20 +2223,25 @@ export class CloudDrop {
     }
 
     // 多文件：一次确认框，确认后逐个传输
-    this.lastFailedTransfer = null;
-    this._transferErrorState = null;
+    const totalSize = files.reduce((sum, f) => sum + (f.size || 0), 0);
     const displayName = i18n.t('transfer.fileCount', { count: files.length });
+    const sendPayload = { peerId, peerName, file: null, files, fileName: displayName, fileSize: totalSize };
+    this.clearFailedTransfer();
+    this.activeSendPayload = sendPayload;
+    this.lastTransferPercent = 0;
     this.showWaitingForConfirmation(peerName, displayName, peerId);
 
     try {
       await this.webrtc.sendFiles(peerId, files);
+      this.activeSendPayload = null;
       ui.hideModal('transferModal');
       ui.showToast(i18n.t('toast.filesSent', { count: files.length }), 'success');
     } catch (e) {
       this.pendingSend = null;
       this.currentTransfer = null;
-      this.handleSendError(e, peerName, { peerId, files, fileName: displayName });
+      this.handleSendError(e, peerName, sendPayload);
     } finally {
+      this.activeSendPayload = null;
       this.pendingSend = null;
       this.currentTransfer = null;
     }
@@ -2212,6 +2251,10 @@ export class CloudDrop {
    * 单文件发送（原有确认流程）
    */
   async sendSingleFile(peerId, file, peerName) {
+    const sendPayload = { peerId, peerName, file, files: null, fileName: file.name, fileSize: file.size };
+    this.clearFailedTransfer();
+    this.activeSendPayload = sendPayload;
+    this.lastTransferPercent = 0;
     // Show waiting for confirmation
     this.lastFailedTransfer = null;
     this._transferErrorState = null;
@@ -2223,16 +2266,85 @@ export class CloudDrop {
       // onTransferStart callback will set this.currentTransfer
       await this.webrtc.sendFile(peerId, file);
 
+      this.activeSendPayload = null;
       ui.hideModal('transferModal');
       ui.showToast(i18n.t('toast.fileSent', { name: file.name }), 'success');
     } catch (e) {
       this.pendingSend = null;
       this.currentTransfer = null;
-      this.handleSendError(e, peerName, { peerId, files: [file], fileName: file.name });
+      this.handleSendError(e, peerName, sendPayload);
     } finally {
+      this.activeSendPayload = null;
       this.pendingSend = null;
       this.currentTransfer = null;
     }
+  }
+
+  /**
+   * Build localized subtitle & actionable guidance for a transfer failure.
+   */
+  getFailureDetails(errorCode, peerName, reason = '') {
+    if (errorCode === ERROR_CODES.FILE_DECLINED) {
+      return {
+        subtitle: i18n.t('transfer.failed.reasons.declinedTitle'),
+        guidance: i18n.t('transfer.failed.reasons.declinedGuidance', { name: peerName })
+      };
+    }
+    if (errorCode === ERROR_CODES.FILE_TIMEOUT || errorCode === ERROR_CODES.TRANSFER_TIMEOUT || reason === 'timeout') {
+      return {
+        subtitle: i18n.t('transfer.failed.reasons.timeoutTitle'),
+        guidance: reason === 'timeout' || errorCode === ERROR_CODES.TRANSFER_TIMEOUT
+          ? i18n.t('transfer.errors.timeout')
+          : i18n.t('transfer.failed.reasons.timeoutGuidance', { name: peerName })
+      };
+    }
+    if (errorCode === ERROR_CODES.MESSAGE_TOO_LARGE) {
+      return {
+        subtitle: i18n.t('transfer.failed.reasons.tooLargeTitle'),
+        guidance: i18n.t('transfer.failed.reasons.tooLargeGuidance')
+      };
+    }
+    if (reason === 'peer_disconnected' || errorCode === ERROR_CODES.PEER_DISCONNECTED) {
+      return {
+        subtitle: i18n.t('transfer.failed.reasons.connectionLostTitle'),
+        guidance: i18n.t('transfer.errors.peerDisconnected')
+      };
+    }
+    if (reason === 'channel_closed') {
+      return {
+        subtitle: i18n.t('transfer.failed.reasons.connectionLostTitle'),
+        guidance: i18n.t('transfer.errors.channelClosed')
+      };
+    }
+    if (reason === 'incomplete' || errorCode === ERROR_CODES.TRANSFER_FAILED) {
+      return {
+        subtitle: i18n.t('transfer.failed.reasons.incompleteTitle'),
+        guidance: i18n.t('transfer.failed.reasons.incompleteGuidance')
+      };
+    }
+    return {
+      subtitle: i18n.t('transfer.failed.reasons.connectionLostTitle'),
+      guidance: i18n.t('transfer.failed.reasons.connectionLostGuidance')
+    };
+  }
+
+  /**
+   * Render the inline failed-transfer state inside #transferModal.
+   */
+  renderFailedTransferCard(failedState) {
+    const { subtitle, guidance } = this.getFailureDetails(
+      failedState.errorCode,
+      failedState.peerName,
+      failedState.reason
+    );
+    ui.showTransferFailedModal({
+      fileName: failedState.fileName,
+      fileSize: failedState.fileSize,
+      percent: failedState.percent,
+      subtitle,
+      guidance,
+      canRetry: failedState.canRetry
+    });
   }
 
   /**
@@ -2280,11 +2392,40 @@ export class CloudDrop {
   }
 
   /**
+   * Handle WebRTC onTransferFailed (e.g. incomplete chunks or disconnect) inline inside #transferModal.
+   */
+  handleTransferFailed(peerId, fileId, fileName, reason) {
+    const peer = this.peers.get(peerId);
+    const peerName = peer?.name || this.activeSendPayload?.peerName || i18n.t('deviceTypes.unknown');
+    const isActiveSend = Boolean(this.activeSendPayload && this.activeSendPayload.peerId === peerId);
+    const hasFileRef = isActiveSend && Boolean(this.activeSendPayload.file || this.activeSendPayload.files?.length);
+
+    this.lastFailedTransfer = {
+      peerId,
+      peerName,
+      file: isActiveSend ? this.activeSendPayload.file : null,
+      files: isActiveSend ? this.activeSendPayload.files : null,
+      fileName: fileName || this.activeSendPayload?.fileName || '-',
+      fileSize: isActiveSend ? this.activeSendPayload.fileSize : null,
+      percent: this.lastTransferPercent,
+      errorCode: ERROR_CODES.TRANSFER_FAILED,
+      reason: reason || 'incomplete',
+      canRetry: hasFileRef && reason !== 'peer_disconnected'
+    };
+
+    this.pendingSend = null;
+    this.currentTransfer = null;
+    this._transferErrorState = null;
+    this.renderFailedTransferCard(this.lastFailedTransfer);
+  }
+
+  /**
    * 重试上次失败的发送任务
    */
   retryLastFailedTransfer() {
     const failed = this.lastFailedTransfer;
-    if (!failed || !failed.peerId || !failed.files?.length) {
+    const retryFiles = failed?.files?.length ? failed.files : (failed?.file ? [failed.file] : null);
+    if (!failed || !failed.peerId || !retryFiles) {
       this.cancelCurrentTransfer();
       return;
     }
@@ -2297,65 +2438,90 @@ export class CloudDrop {
     }
     this.lastFailedTransfer = null;
     this._transferErrorState = null;
-    this.sendFiles(failed.peerId, failed.files);
+    this.sendFiles(failed.peerId, retryFiles);
   }
 
   /**
    * 发送失败的统一错误分发（按错误码，与 i18n 解耦）
    */
-  handleSendError(e, peerName, context = {}) {
-    switch (e.message) {
-      case ERROR_CODES.FILE_DECLINED:
-        ui.hideModal('transferModal');
-        ui.showToast(i18n.t('toast.fileDeclined', { name: peerName }), 'warning');
-        break;
-      case ERROR_CODES.FILE_TIMEOUT:
-        ui.hideModal('transferModal');
-        ui.showToast(i18n.t('toast.fileTimeout'), 'warning');
-        break;
-      case ERROR_CODES.FILE_CANCELLED:
-        ui.hideModal('transferModal');
-        ui.showToast(i18n.t('transfer.transferCancelled'), 'info');
-        break;
-      case ERROR_CODES.MESSAGE_TOO_LARGE:
-        ui.hideModal('transferModal');
-        ui.showToast(i18n.t('errors.messageTooLarge'), 'error');
-        break;
-      case ERROR_CODES.PEER_DISCONNECTED:
-        this.showTransferFailureState({
-          peerId: context.peerId,
-          fileName: context.fileName,
-          reason: 'peer_disconnected'
-        });
-        break;
-      case ERROR_CODES.CONNECTION_CLOSED:
-        this.showTransferFailureState({
-          peerId: context.peerId,
-          fileName: context.fileName,
-          files: context.files,
-          reason: e.reason || 'channel_closed'
-        });
-        break;
-      case ERROR_CODES.TRANSFER_TIMEOUT:
-        this.showTransferFailureState({
-          peerId: context.peerId,
-          fileName: context.fileName,
-          files: context.files,
-          reason: 'timeout'
-        });
-        break;
-      case ERROR_CODES.TRANSFER_FAILED:
-        this.showTransferFailureState({
-          peerId: context.peerId,
-          fileName: context.fileName,
-          files: context.files,
-          reason: 'connection_closed'
-        });
-        break;
-      default:
-        ui.hideModal('transferModal');
-        ui.showToast(i18n.t('toast.sendFailed', { error: e.message }), 'error');
+  handleSendError(e, peerName, payload = null) {
+    const errorCode = e?.message || '';
+    if (errorCode === ERROR_CODES.FILE_CANCELLED) {
+      this.clearFailedTransfer();
+      ui.hideModal('transferModal');
+      ui.showToast(i18n.t('transfer.transferCancelled'), 'info');
+      return;
     }
+
+    const activePayload = payload || this.activeSendPayload;
+    const isTooLarge = errorCode === ERROR_CODES.MESSAGE_TOO_LARGE;
+    const isPeerDisconnected = errorCode === ERROR_CODES.PEER_DISCONNECTED;
+    const hasRetainedFiles = Boolean(activePayload && (activePayload.file || activePayload.files?.length));
+    const canRetry = !isTooLarge && !isPeerDisconnected && hasRetainedFiles;
+
+    let reason = '';
+    if (errorCode === ERROR_CODES.TRANSFER_FAILED) {
+      reason = 'incomplete';
+    } else if (errorCode === ERROR_CODES.PEER_DISCONNECTED) {
+      reason = 'peer_disconnected';
+    } else if (errorCode === ERROR_CODES.CONNECTION_CLOSED) {
+      reason = e?.reason || 'channel_closed';
+    } else if (errorCode === ERROR_CODES.TRANSFER_TIMEOUT) {
+      reason = 'timeout';
+    }
+
+    this.lastFailedTransfer = {
+      peerId: activePayload?.peerId || null,
+      peerName: peerName || activePayload?.peerName || i18n.t('deviceTypes.unknown'),
+      file: canRetry ? (activePayload?.file || null) : null,
+      files: canRetry ? (activePayload?.files || null) : null,
+      fileName: activePayload?.fileName || document.getElementById('transferFileName')?.textContent || '-',
+      fileSize: activePayload?.fileSize ?? null,
+      percent: this.lastTransferPercent,
+      errorCode,
+      reason,
+      canRetry
+    };
+
+    this.pendingSend = null;
+    this.currentTransfer = null;
+    this._transferErrorState = null;
+    this.renderFailedTransferCard(this.lastFailedTransfer);
+  }
+
+  /**
+   * Retry the last failed transfer using the retained File reference without re-opening the file picker.
+   */
+  async retryFailedTransfer() {
+    const failed = this.lastFailedTransfer;
+    if (!failed || !failed.canRetry || !failed.peerId) return;
+
+    const { peerId, peerName, file, files } = failed;
+    // Clear retained reference immediately before re-initiating send
+    this.clearFailedTransfer();
+
+    if (file) {
+      await this.sendSingleFile(peerId, file, peerName);
+    } else if (files && files.length > 0) {
+      await this.sendFiles(peerId, files);
+    }
+  }
+
+  /**
+   * Clear retained File references immediately to prevent memory leaks.
+   */
+  clearFailedTransfer() {
+    this.lastFailedTransfer = null;
+    this._transferErrorState = null;
+  }
+
+  /**
+   * Dismiss the inline failed-transfer card and release retained File references.
+   */
+  dismissFailedTransfer() {
+    this.clearFailedTransfer();
+    ui.resetTransferModalState();
+    ui.hideModal('transferModal');
   }
 
   /**
@@ -2506,6 +2672,8 @@ export class CloudDrop {
       ui.showToast(i18n.t('room.invalidCode'), 'error');
       return;
     }
+    this.clearFailedTransfer();
+    this.destroyWebRTC();
     // Navigate to new room
     const url = new URL(location.href);
     url.searchParams.set('room', code.toUpperCase());
@@ -2872,16 +3040,32 @@ export class CloudDrop {
       this.cancelCurrentTransfer();
     });
 
-    // Retry failed transfer button
+    // Failed transfer retry & dismiss buttons
+    document.getElementById('retryFailedTransfer')?.addEventListener('click', () => {
+      this.triggerHaptic('medium');
+      this.retryFailedTransfer();
+    });
+    document.getElementById('dismissFailedTransfer')?.addEventListener('click', () => {
+      this.triggerHaptic('light');
+      this.dismissFailedTransfer();
+    });
+
+    // Retry failed transfer button (disconnect recovery banner)
     document.getElementById('retryTransfer')?.addEventListener('click', () => {
       this.triggerHaptic('medium');
       this.retryLastFailedTransfer();
     });
 
-    // Close failed transfer button
+    // Close failed transfer button (disconnect recovery banner)
     document.getElementById('closeTransferError')?.addEventListener('click', () => {
       this.triggerHaptic('light');
       this.cancelCurrentTransfer();
+    });
+
+    // Tear down WebRTC connections when leaving the session
+    window.addEventListener('pagehide', () => {
+      this.clearFailedTransfer();
+      this.destroyWebRTC();
     });
     document.getElementById('receiveModalClose')?.addEventListener('click', () => {
       this.declineFileRequest();
@@ -3326,6 +3510,24 @@ export class CloudDrop {
       this.triggerHaptic('light');
       document.getElementById('roomInput').value = '';
       ui.showModal('joinRoomModal');
+    });
+
+    // Discovery troubleshooting drawer trigger and controls
+    const deviceNotFoundBtn = document.getElementById('deviceNotFoundBtn');
+    deviceNotFoundBtn?.addEventListener('click', () => {
+      this.triggerHaptic('light');
+      ui.openTroubleshootDrawer(deviceNotFoundBtn);
+    });
+    document.getElementById('closeTroubleshootDrawer')?.addEventListener('click', () => {
+      ui.closeTroubleshootDrawer();
+    });
+    document.getElementById('troubleshootBackdrop')?.addEventListener('click', () => {
+      ui.closeTroubleshootDrawer();
+    });
+    document.getElementById('troubleshootShareRoomBtn')?.addEventListener('click', () => {
+      this.triggerHaptic('light');
+      ui.closeTroubleshootDrawer({ restoreFocus: false });
+      this.showMobileShareModal();
     });
 
     // Quick join 6-digit input handling
