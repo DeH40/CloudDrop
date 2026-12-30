@@ -13,10 +13,8 @@
     "accept": "Accepter",
     "decline": "Refuser",
     "send": "Envoyer",
-    "save": "Enregistrer",
     "copy": "Copier",
     "copied": "Copié",
-    "loading": "Chargement...",
     "connecting": "Connexion...",
     "connected": "Connecté",
     "disconnected": "Déconnecté",
@@ -105,7 +103,6 @@
       "p2pTooltip": "Connexion P2P directe entre appareils, pas besoin de relais serveur, plus rapide et latence plus faible",
       "relay": "Transfert relais",
       "relayTooltip": "Transféré via relais serveur, les données sont toujours chiffrées de bout en bout pour une transmission sécurisée",
-      "connecting": "Connexion",
       "waiting": "En attente de confirmation"
     },
     "connection": {
@@ -122,18 +119,12 @@
     "cancelTransfer": "Annuler le transfert",
     "transferCancelled": "Transfert annulé",
     "senderCancelled": "{{name}} a annulé l’envoi",
-    "transferComplete": "Transfert terminé",
     "releaseToDrop": "Relâcher pour envoyer le fichier",
     "fileCount": {
       "one": "{{count}} fichier",
       "other": "{{count}} fichiers"
     },
-    "deviceCount": {
-      "one": "{{count}} appareil",
-      "other": "{{count}} appareils"
-    },
     "transferIncomplete": "Transfert échoué : fichier incomplet, veuillez réessayer",
-    "safetyCodeTitle": "Code de sécurité : si les deux appareils affichent le même code, la connexion n'est pas compromise",
     "safetyCodeClickHint": "Cliquer pour vérification complète (mots + QR + empreinte complète)",
     "safetyCodeUnavailable": "Clé du pair pas encore prête",
     "keyChanged": "Clé de l'appareil modifiée",
@@ -333,10 +324,6 @@
   },
   "errors": {
     "connectionFailed": "Échec de la connexion",
-    "transferFailed": "Échec du transfert",
-    "fileTooBig": "Fichier trop volumineux",
-    "unsupportedBrowser": "Navigateur non supporté",
-    "networkError": "Erreur réseau",
     "fileReadFailed": "Échec de la lecture du fichier",
     "imageLoadFailed": "Échec du chargement de l'image",
     "messageTooLarge": "Le message dépasse la limite de taille (256 Ko), envoi échoué",

@@ -11,6 +11,7 @@ export class I18n {
     this.fallbackLocale = 'zh';
     this.translations = {};
     this.supportedLocales = ['en', 'zh', 'zh-HK', 'ja', 'ko', 'es', 'fr', 'de', 'ar'];
+    this.isReady = false;
   }
 
   /**
@@ -21,6 +22,7 @@ export class I18n {
    * @param {Array<string>} options.supportedLocales - Supported locales
    */
   async init(options = {}) {
+    this.isReady = false;
     this.fallbackLocale = options.fallbackLocale || 'zh';
     this.supportedLocales = options.supportedLocales || this.supportedLocales;
 
@@ -33,6 +35,7 @@ export class I18n {
       loaders.push(this.loadLocale(this.fallbackLocale));
     }
     await Promise.all(loaders);
+    this.isReady = true;
 
     // Apply translations to DOM
     this.translatePage();
