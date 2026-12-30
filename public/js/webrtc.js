@@ -260,7 +260,6 @@ export class WebRTCManager {
     this.signaling = signaling;
     this.connections = new Map(); // peerId -> RTCPeerConnection
     this.dataChannels = new Map(); // peerId -> RTCDataChannel
-    this.pendingFiles = new Map(); // peerId -> { file, resolve, reject }
     this.incomingTransfers = new Map(); // peerId -> transfer state
     this.pendingConnections = new Map(); // peerId -> Promise
     this.pendingCandidates = new Map(); // peerId -> Array<RTCIceCandidate>
@@ -271,7 +270,6 @@ export class WebRTCManager {
 
     this.onFileReceived = null;
     this.onFileRequest = null; // Called when file request needs user confirmation
-    this.onFileRequestResponse = null; // Called when sender receives accept/decline
     this.onTransferStart = null; // Called when file transfer starts (with fileId)
     this.onProgress = null;
     this.onTextReceived = null;
@@ -1232,17 +1230,6 @@ export class WebRTCManager {
   }
 
   /**
-   * Handle incoming file request (called by app.js)
-   */
-  handleFileRequest(peerId, data) {
-    debugLog(`[WebRTC] Received file request from ${peerId}:`, data);
-    // This is now handled by signaling, forwarded to onFileRequest callback
-    if (this.onFileRequest) {
-      this.onFileRequest(peerId, data);
-    }
-  }
-
-  /**
    * Respond to a file request (called by app.js when user accepts/declines)
    * @param {string} peerId - Sender's peer ID
    * @param {string} fileId - File ID
@@ -1256,11 +1243,6 @@ export class WebRTCManager {
       to: peerId,
       data: { fileId, accepted: accept }
     });
-
-    if (accept) {
-      // Prepare to receive file - initialize transfer state
-      // The actual transfer state will be set when file-start arrives
-    }
   }
 
   /**
@@ -1302,11 +1284,6 @@ export class WebRTCManager {
 
     if (pending) {
       pending.resolve(data.accepted);
-    }
-
-    // Also notify via callback for UI updates
-    if (this.onFileRequestResponse) {
-      this.onFileRequestResponse(peerId, data.fileId, data.accepted);
     }
   }
 
@@ -1395,24 +1372,6 @@ export class WebRTCManager {
     if (this.onTransferCancelled) {
       this.onTransferCancelled(peerId, fileId, reason);
     }
-  }
-
-  /**
-   * Get current active transfer info
-   */
-  getActiveTransfer(peerId) {
-    // Find transfer involving this peer
-    for (const [fileId, transfer] of this.activeTransfers.entries()) {
-      if (transfer.peerId === peerId && !transfer.cancelled) {
-        return { fileId, ...transfer };
-      }
-    }
-    // Check incoming transfers
-    const incoming = this.incomingTransfers.get(peerId);
-    if (incoming && !incoming.cancelled) {
-      return { fileId: incoming.fileId, peerId, direction: 'receive', ...incoming };
-    }
-    return null;
   }
 
   /**
@@ -3030,7 +2989,6 @@ export class WebRTCManager {
     // Detach callbacks so late async completions are ignored
     this.onFileReceived = null;
     this.onFileRequest = null;
-    this.onFileRequestResponse = null;
     this.onTransferStart = null;
     this.onProgress = null;
     this.onTextReceived = null;
