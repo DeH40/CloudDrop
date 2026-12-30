@@ -86,11 +86,22 @@ export const ERROR_CODES = {
   FILE_CANCELLED: 'FILE_CANCELLED',
   MESSAGE_TOO_LARGE: 'MESSAGE_TOO_LARGE',
   TRANSFER_FAILED: 'TRANSFER_FAILED',
+  PEER_DISCONNECTED: 'PEER_DISCONNECTED',
+  CONNECTION_CLOSED: 'CONNECTION_CLOSED',
+  TRANSFER_TIMEOUT: 'TRANSFER_TIMEOUT',
 };
 
 // 接收端安全上限：单文件最大 10GB，分块数上限与其对应
 // （file-start 严格校验，防伪造 huge totalChunks 造成遍历/内存 DoS）
 export const MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024;
+
+// =============================================================================
+// File Transfer Configuration
+// =============================================================================
+export const TRANSFER = {
+  // Incoming transfer inactivity timeout (no chunks/file-end received)
+  INACTIVITY_TIMEOUT: 30000, // 30 seconds
+};
 
 // =============================================================================
 // Relay Transfer Reliability Configuration

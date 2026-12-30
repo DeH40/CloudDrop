@@ -57,7 +57,9 @@
       "connected": "Connected to server",
       "disconnected": "Disconnected from server",
       "connecting": "Connecting to server..."
-    }
+    },
+    "reconnect": "Reconnect",
+    "reconnectTooltip": "Reconnect to server immediately"
   },
   "emptyState": {
     "title": "Waiting for Devices",
@@ -129,7 +131,15 @@
     "safetyCodeUnavailable": "Peer key not ready yet, try again later",
     "keyChanged": "Device key changed",
     "keyChangedTitle": "This device's public key does not match the trusted record. It may have been reinstalled or replaced - please re-verify",
-    "keyChangedToast": "{{name}}'s key changed. Previous trust revoked, please re-verify"
+    "keyChangedToast": "{{name}}'s key changed. Previous trust revoked, please re-verify",
+    "failedTitle": "Transfer Failed",
+    "retry": "Retry",
+    "errors": {
+      "peerDisconnected": "The other device disconnected.",
+      "channelClosed": "Direct connection closed unexpectedly.",
+      "connectionLost": "Connection lost. Please check your network and try again.",
+      "timeout": "Transfer timed out because no data was received."
+    }
   },
   "fileRequest": {
     "title": "File Received",

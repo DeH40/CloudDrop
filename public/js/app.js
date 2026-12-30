@@ -45,8 +45,10 @@ export class CloudDrop {
     this.currentChatPeer = null; // Currently viewing chat history
     this.unreadMessages = new Map(); // peerId -> unread count
     this.pendingFileRequest = null; // Current pending file request waiting for user decision
-    this.currentTransfer = null; // Current active transfer { peerId, fileId, fileName, direction }
+    this.currentTransfer = null; // Current active transfer { peerId, fileId, fileName, direction, mode }
     this.pendingSend = null; // 本端已发出、正在等对方确认的发送 { peerId }
+    this.lastFailedTransfer = null; // 上次失败的发送 { peerId, files }（用于重试）
+    this._transferErrorState = null; // 当前弹窗错误态信息（用于语言切换重渲染）
     this.pendingImage = null; // Pending image to send { dataUrl, file }
 
     // Trusted devices - auto-accept files from these devices
@@ -985,6 +987,9 @@ export class CloudDrop {
         if (indicator) {
           ui.updateTransferModeIndicator(indicator.dataset.mode);
         }
+        if (this._transferErrorState) {
+          this.showTransferFailureState(this._transferErrorState);
+        }
       }
       // 更新所有 peer 卡片的连接模式徽章（包括 connecting 状态）
       document.querySelectorAll('.connection-mode-badge').forEach(badge => {
@@ -1084,6 +1089,31 @@ export class CloudDrop {
       this.reconnectTimer = null;
       this.connectWebSocket();
     }, 200);
+  }
+
+  /**
+   * 手动立即重连：取消退避计时器、重置退避计数并立刻发起 WebSocket 连接
+   */
+  manualReconnect() {
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.reconnectPending = false;
+    this.reconnectAttempts = 0;
+
+    if (this.ws) {
+      this.ws.onclose = null;
+      this.ws.onerror = null;
+      try { this.ws.close(); } catch (e) { /* ignore */ }
+    }
+
+    ui.updateConnectionStatus('connecting');
+    this.connectWebSocket();
   }
 
   connectWebSocket() {
@@ -1246,6 +1276,38 @@ export class CloudDrop {
         return;
       }
 
+      // Unexpected WebSocket disconnect:
+      // 1. Abort active relay transfers and pending file requests immediately
+      const hadPendingSend = Boolean(this.pendingSend);
+      const activeTransfer = this.currentTransfer;
+      const activeWasRelay = Boolean(
+        activeTransfer &&
+        (activeTransfer.mode === 'relay' || this.webrtc?.relayMode.get(activeTransfer.peerId))
+      );
+
+      // Pending incoming file-request confirmation depends on WebSocket signaling
+      if (this.pendingFileRequest) {
+        this.pendingFileRequest = null;
+        ui.hideModal('receiveModal');
+      }
+
+      if (hadPendingSend) {
+        this.pendingSend = null;
+      }
+      if (activeWasRelay) {
+        this.currentTransfer = null;
+      }
+
+      this.webrtc?.abortRelayTransfers('ws_disconnected');
+
+      if ((hadPendingSend || activeWasRelay) && !this._transferErrorState) {
+        this.showTransferFailureState({
+          peerId: activeTransfer?.peerId || null,
+          fileName: activeTransfer?.fileName || null,
+          reason: 'ws_disconnected'
+        });
+      }
+
       ui.updateConnectionStatus('disconnected');
       this.scheduleReconnect();
     };
@@ -1304,13 +1366,15 @@ export class CloudDrop {
       const transfer = this.webrtc.incomingTransfers.get(peerId);
       if (transfer && transfer.confirmed) {
         // 用实际传输的 fileId 更新 currentTransfer（批量场景取消按钮才能取消当前文件）
+        const isRelayMode = this.webrtc.relayMode.get(peerId) || false;
+        this._transferErrorState = null;
         this.currentTransfer = {
           peerId,
           fileId: transfer.fileId,
           fileName: transfer.name,
-          direction: 'receive'
+          direction: 'receive',
+          mode: isRelayMode ? 'relay' : 'p2p'
         };
-        const isRelayMode = this.webrtc.relayMode.get(peerId) || false;
         ui.showReceivingModal(info.name, info.size, isRelayMode ? 'relay' : 'p2p');
       }
     };
@@ -1374,7 +1438,9 @@ export class CloudDrop {
     this.webrtc.onTransferStart = ({ peerId, fileId, fileName, direction }) => {
       // 对方已确认，离开「等待确认」阶段：之后的取消要走真正的 cancelTransfer
       this.pendingSend = null;
-      this.currentTransfer = { peerId, fileId, fileName, direction };
+      this._transferErrorState = null;
+      const isRelayMode = this.webrtc.relayMode.get(peerId) || false;
+      this.currentTransfer = { peerId, fileId, fileName, direction, mode: isRelayMode ? 'relay' : 'p2p' };
     };
 
     // Transfer cancelled callback
@@ -1404,11 +1470,15 @@ export class CloudDrop {
       this.currentTransfer = null;
     };
 
-    // Transfer failed callback (incomplete/corrupt data - never deliver silently)
+    // Transfer failed callback (incomplete/corrupt data or disconnect - never deliver silently)
     this.webrtc.onTransferFailed = (peerId, fileId, fileName, reason) => {
-      ui.hideModal('transferModal');
-      ui.showToast(i18n.t('transfer.transferIncomplete', { name: fileName }), 'error');
-      this.currentTransfer = null;
+      if (this.currentTransfer && this.currentTransfer.peerId === peerId) {
+        this.currentTransfer = null;
+      }
+      if (this.pendingSend && this.pendingSend.peerId === peerId) {
+        this.pendingSend = null;
+      }
+      this.showTransferFailureState({ peerId, fileName, reason: reason || 'incomplete' });
     };
 
     // Peer ECDH key ready -> invalidate cached identity verification and update SAS safety code
@@ -1703,17 +1773,20 @@ export class CloudDrop {
       });
     }
 
+    const isRelayMode = data.transferMode === 'relay' || (isBatch && data.files[0]?.transferMode === 'relay');
+
     // Save current transfer state for cancellation
+    this._transferErrorState = null;
     this.currentTransfer = {
       peerId,
       fileId,
       fileName: isBatch ? i18n.t('transfer.fileCount', { count: data.files.length }) : data.name,
-      direction: 'receive'
+      direction: 'receive',
+      mode: isRelayMode ? 'relay' : 'p2p'
     };
 
     // Hide confirmation, show receiving progress
     ui.hideModal('receiveModal');
-    const isRelayMode = data.transferMode === 'relay' || (isBatch && data.files[0]?.transferMode === 'relay');
 
     if (isBatch) {
       // 批量：后续每个文件的 file-start 会自行建立传输状态（confirmed 直接开始）
@@ -1739,8 +1812,10 @@ export class CloudDrop {
       chunks: [],
       received: 0,
       startTime: Date.now(),
-      confirmed: true
+      confirmed: true,
+      mode: isRelayMode ? 'relay' : 'p2p'
     });
+    this.webrtc.startIncomingInactivityTimer(peerId);
 
     this.pendingFileRequest = null;
   }
@@ -1797,6 +1872,9 @@ export class CloudDrop {
     }
 
     if (!this.currentTransfer) {
+      this._transferErrorState = null;
+      this.lastFailedTransfer = null;
+      ui.resetTransferModalState();
       ui.hideModal('transferModal');
       return;
     }
@@ -1807,6 +1885,9 @@ export class CloudDrop {
     this.webrtc.cancelTransfer(fileId, peerId, 'user');
 
     // Hide modal and show feedback
+    this._transferErrorState = null;
+    this.lastFailedTransfer = null;
+    ui.resetTransferModalState();
     ui.hideModal('transferModal');
     ui.showToast(i18n.t('transfer.transferCancelled'), 'info');
 
@@ -1879,13 +1960,44 @@ export class CloudDrop {
 
   removePeer(peerId) {
     const peer = this.peers.get(peerId);
+    const peerName = peer?.name || i18n.t('deviceTypes.unknown');
     if (peer) ui.showToast(i18n.t('toast.peerLeft', { name: peer.name }), 'info');
     this.verifiedPeers.delete(peerId);
     this._clearPendingIdentityChallenges(peerId);
     this.peers.delete(peerId);
     ui.removePeerFromGrid(peerId, document.getElementById('peersGrid'));
     this.peerMsgQueues.delete(peerId);
-    this.webrtc.closeConnection(peerId);
+
+    // Close #receiveModal automatically if it belongs to the departed peer
+    if (this.pendingFileRequest && this.pendingFileRequest.peerId === peerId) {
+      this.pendingFileRequest = null;
+      ui.hideModal('receiveModal');
+    }
+
+    // Track whether this peer had an active transfer or confirmation wait
+    const transferForPeer = this.currentTransfer && this.currentTransfer.peerId === peerId
+      ? this.currentTransfer
+      : null;
+    const pendingForPeer = this.pendingSend && this.pendingSend.peerId === peerId;
+
+    if (transferForPeer) this.currentTransfer = null;
+    if (pendingForPeer) this.pendingSend = null;
+    if (this.lastFailedTransfer && this.lastFailedTransfer.peerId === peerId) {
+      this.lastFailedTransfer = null;
+    }
+
+    // Close WebRTC connection and abort all transfers, timers, waiters, and IDB chunks
+    this.webrtc?.closeConnection(peerId, false, 'peer_disconnected');
+
+    // Unlock #transferModal and show dismissible disconnect error state if still needed
+    if ((transferForPeer || pendingForPeer) && !this._transferErrorState) {
+      this.showTransferFailureState({
+        peerId,
+        peerName,
+        fileName: transferForPeer?.fileName || null,
+        reason: 'peer_disconnected'
+      });
+    }
   }
 
   updateDeviceNameDisplay() {
@@ -1961,14 +2073,19 @@ export class CloudDrop {
     }
 
     // 多文件：一次确认框，确认后逐个传输
-    this.showWaitingForConfirmation(peerName, i18n.t('transfer.fileCount', { count: files.length }), peerId);
+    this.lastFailedTransfer = null;
+    this._transferErrorState = null;
+    const displayName = i18n.t('transfer.fileCount', { count: files.length });
+    this.showWaitingForConfirmation(peerName, displayName, peerId);
 
     try {
       await this.webrtc.sendFiles(peerId, files);
       ui.hideModal('transferModal');
       ui.showToast(i18n.t('toast.filesSent', { count: files.length }), 'success');
     } catch (e) {
-      this.handleSendError(e, peerName);
+      this.pendingSend = null;
+      this.currentTransfer = null;
+      this.handleSendError(e, peerName, { peerId, files, fileName: displayName });
     } finally {
       this.pendingSend = null;
       this.currentTransfer = null;
@@ -1980,6 +2097,8 @@ export class CloudDrop {
    */
   async sendSingleFile(peerId, file, peerName) {
     // Show waiting for confirmation
+    this.lastFailedTransfer = null;
+    this._transferErrorState = null;
     this.showWaitingForConfirmation(peerName, file.name, peerId);
 
     try {
@@ -1991,7 +2110,9 @@ export class CloudDrop {
       ui.hideModal('transferModal');
       ui.showToast(i18n.t('toast.fileSent', { name: file.name }), 'success');
     } catch (e) {
-      this.handleSendError(e, peerName);
+      this.pendingSend = null;
+      this.currentTransfer = null;
+      this.handleSendError(e, peerName, { peerId, files: [file], fileName: file.name });
     } finally {
       this.pendingSend = null;
       this.currentTransfer = null;
@@ -1999,24 +2120,124 @@ export class CloudDrop {
   }
 
   /**
+   * 将失败原因映射为可读的本地化错误文案
+   */
+  getTransferErrorMessage(reason, fileName = '') {
+    switch (reason) {
+      case 'peer_disconnected':
+        return i18n.t('transfer.errors.peerDisconnected');
+      case 'channel_closed':
+        return i18n.t('transfer.errors.channelClosed');
+      case 'timeout':
+        return i18n.t('transfer.errors.timeout');
+      case 'incomplete':
+        return i18n.t('transfer.transferIncomplete', { name: fileName });
+      case 'ws_disconnected':
+      case 'connection_closed':
+      default:
+        return i18n.t('transfer.errors.connectionLost');
+    }
+  }
+
+  /**
+   * 在 #transferModal 中展示可关闭的失败状态，并在对端仍可达且为发送方时提供重试入口
+   */
+  showTransferFailureState({ peerId = null, fileName = null, reason = 'connection_closed', files = null } = {}) {
+    if (files && peerId) {
+      this.lastFailedTransfer = { peerId, files };
+    }
+    const canRetry = Boolean(
+      this.lastFailedTransfer &&
+      this.lastFailedTransfer.peerId &&
+      this.peers.has(this.lastFailedTransfer.peerId) &&
+      this.ws &&
+      this.ws.readyState === WebSocket.OPEN
+    );
+    this._transferErrorState = { peerId, fileName, reason };
+
+    ui.showTransferError({
+      title: i18n.t('transfer.failedTitle'),
+      message: this.getTransferErrorMessage(reason, fileName || ''),
+      fileName: fileName || undefined,
+      canRetry
+    });
+  }
+
+  /**
+   * 重试上次失败的发送任务
+   */
+  retryLastFailedTransfer() {
+    const failed = this.lastFailedTransfer;
+    if (!failed || !failed.peerId || !failed.files?.length) {
+      this.cancelCurrentTransfer();
+      return;
+    }
+    if (!this.peers.has(failed.peerId) || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      this.showTransferFailureState({
+        peerId: failed.peerId,
+        reason: this.peers.has(failed.peerId) ? 'ws_disconnected' : 'peer_disconnected'
+      });
+      return;
+    }
+    this.lastFailedTransfer = null;
+    this._transferErrorState = null;
+    this.sendFiles(failed.peerId, failed.files);
+  }
+
+  /**
    * 发送失败的统一错误分发（按错误码，与 i18n 解耦）
    */
-  handleSendError(e, peerName) {
-    ui.hideModal('transferModal');
+  handleSendError(e, peerName, context = {}) {
     switch (e.message) {
       case ERROR_CODES.FILE_DECLINED:
+        ui.hideModal('transferModal');
         ui.showToast(i18n.t('toast.fileDeclined', { name: peerName }), 'warning');
         break;
       case ERROR_CODES.FILE_TIMEOUT:
+        ui.hideModal('transferModal');
         ui.showToast(i18n.t('toast.fileTimeout'), 'warning');
         break;
       case ERROR_CODES.FILE_CANCELLED:
+        ui.hideModal('transferModal');
         ui.showToast(i18n.t('transfer.transferCancelled'), 'info');
         break;
       case ERROR_CODES.MESSAGE_TOO_LARGE:
+        ui.hideModal('transferModal');
         ui.showToast(i18n.t('errors.messageTooLarge'), 'error');
         break;
+      case ERROR_CODES.PEER_DISCONNECTED:
+        this.showTransferFailureState({
+          peerId: context.peerId,
+          fileName: context.fileName,
+          reason: 'peer_disconnected'
+        });
+        break;
+      case ERROR_CODES.CONNECTION_CLOSED:
+        this.showTransferFailureState({
+          peerId: context.peerId,
+          fileName: context.fileName,
+          files: context.files,
+          reason: e.reason || 'channel_closed'
+        });
+        break;
+      case ERROR_CODES.TRANSFER_TIMEOUT:
+        this.showTransferFailureState({
+          peerId: context.peerId,
+          fileName: context.fileName,
+          files: context.files,
+          reason: 'timeout'
+        });
+        break;
+      case ERROR_CODES.TRANSFER_FAILED:
+        this.showTransferFailureState({
+          peerId: context.peerId,
+          fileName: context.fileName,
+          files: context.files,
+          reason: 'connection_closed'
+        });
+        break;
       default:
+        ui.hideModal('transferModal');
         ui.showToast(i18n.t('toast.sendFailed', { error: e.message }), 'error');
     }
   }
@@ -2025,6 +2246,7 @@ export class CloudDrop {
    * Show modal indicating waiting for recipient to accept
    */
   showWaitingForConfirmation(peerName, fileName, peerId = null) {
+    ui.resetTransferModalState();
     // 记录「等待对方确认」状态：用于阻止误触关闭，并让取消能撤回请求
     this.pendingSend = peerId ? { peerId } : null;
 
@@ -2459,9 +2681,27 @@ export class CloudDrop {
       this.cancelCurrentTransfer();
     });
 
+    // Manual WebSocket reconnect button
+    document.getElementById('reconnectBtn')?.addEventListener('click', () => {
+      this.triggerHaptic('light');
+      this.manualReconnect();
+    });
+
     // Cancel transfer button
     document.getElementById('cancelTransfer')?.addEventListener('click', () => {
       this.triggerHaptic('medium');
+      this.cancelCurrentTransfer();
+    });
+
+    // Retry failed transfer button
+    document.getElementById('retryTransfer')?.addEventListener('click', () => {
+      this.triggerHaptic('medium');
+      this.retryLastFailedTransfer();
+    });
+
+    // Close failed transfer button
+    document.getElementById('closeTransferError')?.addEventListener('click', () => {
+      this.triggerHaptic('light');
       this.cancelCurrentTransfer();
     });
     document.getElementById('receiveModalClose')?.addEventListener('click', () => {

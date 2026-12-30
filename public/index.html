@@ -107,6 +107,14 @@
           <span class="status-dot"></span>
           <span class="status-text" data-i18n="common.connecting">连接中...</span>
         </span>
+        <button type="button" class="btn-reconnect" id="reconnectBtn" hidden data-i18n-title="header.reconnectTooltip" title="立即重新连接">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 4v6h-6" />
+            <path d="M1 20v-6h6" />
+            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+          </svg>
+          <span data-i18n="header.reconnect">重连</span>
+        </button>
         <!-- Language Switcher -->
         <div class="language-switcher" id="languageSwitcher">
           <button class="language-btn" id="languageBtn">
@@ -551,14 +559,34 @@
             </div>
             <span id="transferSpeed">- KB/s</span>
           </div>
-          <!-- Cancel Button -->
+          <!-- Transfer Error Banner (shown when transfer fails or peer disconnects) -->
+          <div class="transfer-error" id="transferError" role="alert" hidden>
+            <svg class="transfer-error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            <span class="transfer-error-text" id="transferErrorText"></span>
+          </div>
+          <!-- Transfer Actions -->
           <div class="transfer-actions">
-            <button class="btn btn-secondary btn-cancel-transfer" id="cancelTransfer">
+            <button type="button" class="btn btn-secondary btn-cancel-transfer" id="cancelTransfer">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="10" />
                 <path d="M15 9l-6 6M9 9l6 6" />
               </svg>
               <span data-i18n="transfer.cancelTransfer">取消传输</span>
+            </button>
+            <button type="button" class="btn btn-primary btn-retry-transfer" id="retryTransfer" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 4v6h-6" />
+                <path d="M1 20v-6h6" />
+                <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+              </svg>
+              <span data-i18n="transfer.retry">重试</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-close-transfer" id="closeTransferError" hidden>
+              <span data-i18n="common.close">关闭</span>
             </button>
           </div>
         </div>

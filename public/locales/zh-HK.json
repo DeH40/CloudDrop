@@ -57,7 +57,9 @@
       "connected": "已連接至主伺服器",
       "disconnected": "與主伺服器斷開連接",
       "connecting": "正在連接主伺服器..."
-    }
+    },
+    "reconnect": "重新連線",
+    "reconnectTooltip": "立即重新連線至伺服器"
   },
   "emptyState": {
     "title": "等待設備加入",
@@ -128,7 +130,15 @@
     "safetyCodeUnavailable": "對方密鑰尚未就緒，稍後再試",
     "keyChanged": "裝置密鑰已變更",
     "keyChangedTitle": "此裝置的公鑰與已信任記錄不一致，請重新驗證",
-    "keyChangedToast": "偵測到 {{name}} 的密鑰已變更，原信任已取消"
+    "keyChangedToast": "偵測到 {{name}} 的密鑰已變更，原信任已取消",
+    "failedTitle": "傳輸失敗",
+    "retry": "重試",
+    "errors": {
+      "peerDisconnected": "對方裝置已中斷連線。",
+      "channelClosed": "直連通道意外關閉。",
+      "connectionLost": "連線已中斷，請檢查網絡後重試。",
+      "timeout": "長時間未收到資料，傳輸已逾時。"
+    }
   },
   "fileRequest": {
     "title": "收到文件",

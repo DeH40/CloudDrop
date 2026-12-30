@@ -57,7 +57,9 @@
       "connected": "サーバーに接続済み",
       "disconnected": "サーバーから切断",
       "connecting": "サーバーに接続中..."
-    }
+    },
+    "reconnect": "再接続",
+    "reconnectTooltip": "サーバーに今すぐ再接続"
   },
   "emptyState": {
     "title": "デバイスを待機中",
@@ -128,7 +130,15 @@
     "safetyCodeUnavailable": "相手の鍵がまだ準備できていません",
     "keyChanged": "端末の鍵が変更されました",
     "keyChangedTitle": "端末の公開鍵が信頼済み記録と一致しません。再検証してください",
-    "keyChangedToast": "{{name}} の鍵が変更されました。以前の信頼は取り消されました"
+    "keyChangedToast": "{{name}} の鍵が変更されました。以前の信頼は取り消されました",
+    "failedTitle": "転送に失敗しました",
+    "retry": "再試行",
+    "errors": {
+      "peerDisconnected": "相手のデバイスが切断されました。",
+      "channelClosed": "直接接続が予期せず閉じられました。",
+      "connectionLost": "接続が切断されました。ネットワークを確認して再試行してください。",
+      "timeout": "データを受信できないため、転送がタイムアウトしました。"
+    }
   },
   "fileRequest": {
     "title": "ファイルを受信",

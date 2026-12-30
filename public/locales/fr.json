@@ -57,7 +57,9 @@
       "connected": "Connecté au serveur",
       "disconnected": "Déconnecté du serveur",
       "connecting": "Connexion au serveur..."
-    }
+    },
+    "reconnect": "Reconnecter",
+    "reconnectTooltip": "Se reconnecter immédiatement au serveur"
   },
   "emptyState": {
     "title": "En attente d'appareils",
@@ -129,7 +131,15 @@
     "safetyCodeUnavailable": "Clé du pair pas encore prête",
     "keyChanged": "Clé de l'appareil modifiée",
     "keyChangedTitle": "La clé publique ne correspond pas à l'enregistrement de confiance. Vérifiez à nouveau",
-    "keyChangedToast": "La clé de {{name}} a changé. Confiance précédente révoquée"
+    "keyChangedToast": "La clé de {{name}} a changé. Confiance précédente révoquée",
+    "failedTitle": "Échec du transfert",
+    "retry": "Réessayer",
+    "errors": {
+      "peerDisconnected": "L’autre appareil s’est déconnecté.",
+      "channelClosed": "La connexion directe s’est fermée de manière inattendue.",
+      "connectionLost": "Connexion perdue. Vérifiez votre réseau et réessayez.",
+      "timeout": "Le transfert a expiré faute de données reçues."
+    }
   },
   "fileRequest": {
     "title": "Fichier reçu",
