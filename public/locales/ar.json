@@ -121,7 +121,7 @@
     "cancelTransfer": "إلغاء النقل",
     "transferCancelled": "تم إلغاء النقل",
     "senderCancelled": "ألغى {{name}} الإرسال",
-    "releaseToDrop": "أفلت لإرسال الملف",
+    "releaseToDrop": "أفلت لإرسال الملفات أو المجلدات",
     "fileCount": {
       "one": "ملف واحد",
       "two": "ملفان",
@@ -134,6 +134,8 @@
     "keyChanged": "تم تغيير مفتاح الجهاز",
     "keyChangedTitle": "المفتاح العام لا يطابق سجل الثقة. يرجى إعادة التحقق",
     "keyChangedToast": "تغير مفتاح {{name}}. تم إلغاء الثقة السابقة",
+    "sendFolder": "إرسال مجلد",
+    "emptyFolder": "المجلد المحدد فارغ",
     "failedTitle": "فشل النقل",
     "retry": "إعادة المحاولة",
     "errors": {
@@ -148,7 +150,11 @@
     "from": "من:",
     "securityNotice": "الملف مشفر أثناء النقل، آمن وموثوق",
     "alwaysAccept": "قبول الملفات من هذا الجهاز دائماً",
-    "trustHint": "بعد الثقة، سيتم قبول الملفات من هذا الجهاز تلقائياً"
+    "trustHint": "بعد الثقة، سيتم قبول الملفات من هذا الجهاز تلقائياً",
+    "folderTitle": "تم استلام مجلد",
+    "folderContents": "محتويات المجلد",
+    "moreFiles": "+ {{count}} ملفات إضافية",
+    "moreFilesInSubfolders": "+ {{count}} ملفات إضافية في {{subfolders}} مجلدات فرعية"
   },
   "deviceName": {
     "editTitle": "تعديل اسم الجهاز",
@@ -266,9 +272,10 @@
     "shareFailed": "فشلت المشاركة",
     "invalidRoomCode": "يرجى إدخال رمز الغرفة الكامل من 6 أرقام",
     "notificationPermissionDenied": "تم رفض إذن الإشعارات في المتصفح",
+    "filesSent": "تم إرسال {{count}} ملفات",
+    "folderSent": "تم إرسال المجلد: {{name}} ({{count}} ملفات)",
     "notificationPermissionBlocked": "تم حظر الإشعارات في المتصفح. يرجى إعادة تفعيلها من إعدادات الموقع في المتصفح.",
-    "notificationNotSupported": "متصفحك لا يدعم الإشعارات",
-    "filesSent": "تم إرسال {{count}} ملفات"
+    "notificationNotSupported": "متصفحك لا يدعم الإشعارات"
   },
   "settings": {
     "title": "الإعدادات",
@@ -327,7 +334,8 @@
     "document": "مستند",
     "archive": "أرشيف",
     "code": "كود",
-    "file": "ملف"
+    "file": "ملف",
+    "folder": "مجلد"
   },
   "deviceTypes": {
     "desktop": "سطح المكتب",

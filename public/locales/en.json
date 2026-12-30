@@ -122,7 +122,7 @@
     "transferCancelled": "Transfer cancelled",
     "senderCancelled": "{{name}} cancelled the transfer",
     "transferIncomplete": "Transfer failed: file incomplete, please retry",
-    "releaseToDrop": "Release to send file",
+    "releaseToDrop": "Release to send files or folders",
     "fileCount": {
       "one": "{{count}} file",
       "other": "{{count}} files"
@@ -132,6 +132,8 @@
     "keyChanged": "Device key changed",
     "keyChangedTitle": "This device's public key does not match the trusted record. It may have been reinstalled or replaced - please re-verify",
     "keyChangedToast": "{{name}}'s key changed. Previous trust revoked, please re-verify",
+    "sendFolder": "Send folder",
+    "emptyFolder": "Selected folder is empty",
     "failedTitle": "Transfer Failed",
     "retry": "Retry",
     "errors": {
@@ -146,7 +148,11 @@
     "from": "From:",
     "securityNotice": "File encrypted in transit, secure and reliable",
     "alwaysAccept": "Always accept files from this device",
-    "trustHint": "Once trusted, files from this device will be automatically accepted"
+    "trustHint": "Once trusted, files from this device will be automatically accepted",
+    "folderTitle": "Folder Received",
+    "folderContents": "Folder contents",
+    "moreFiles": "+ {{count}} more files",
+    "moreFilesInSubfolders": "+ {{count}} more files in {{subfolders}} subfolders"
   },
   "deviceName": {
     "editTitle": "Edit Device Name",
@@ -265,6 +271,7 @@
     "shareFailed": "Share failed",
     "invalidRoomCode": "Please enter complete 6-digit room code",
     "notificationPermissionDenied": "Browser notification permission denied",
+    "folderSent": "Sent folder: {{name}} ({{count}} files)",
     "notificationPermissionBlocked": "Notifications are blocked. Please enable them in your browser site settings.",
     "notificationNotSupported": "Your browser does not support notifications"
   },
@@ -325,7 +332,8 @@
     "document": "Document",
     "archive": "Archive",
     "code": "Code",
-    "file": "File"
+    "file": "File",
+    "folder": "Folder"
   },
   "deviceTypes": {
     "desktop": "Desktop",

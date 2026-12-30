@@ -508,7 +508,7 @@
           <path d="M40 25V50M40 50L52 38M40 50L28 38" stroke="currentColor" stroke-width="3" stroke-linecap="round"
             stroke-linejoin="round" />
         </svg>
-        <p class="drop-text" data-i18n="transfer.releaseToDrop">释放以发送文件</p>
+        <p class="drop-text" data-i18n="transfer.releaseToDrop">释放以发送文件或文件夹</p>
       </div>
     </div>
 
@@ -639,7 +639,7 @@
       <div class="modal-backdrop"></div>
       <div class="modal-content receive-confirm-modal">
         <div class="modal-header">
-          <h3 class="modal-title" data-i18n="fileRequest.title">收到文件</h3>
+          <h3 class="modal-title" id="receiveModalTitle" data-i18n="fileRequest.title">收到文件</h3>
           <button class="modal-close" id="receiveModalClose">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
@@ -679,6 +679,20 @@
                 <span class="file-size-large" id="receiveFileSize">0 KB</span>
                 <span class="file-type-label" id="receiveFileType" data-i18n="fileTypes.file">文件</span>
               </div>
+            </div>
+          </div>
+
+          <!-- Folder Path Tree Preview (shown only for folder batches) -->
+          <div class="receive-folder-tree" id="receiveFolderTreeContainer" hidden>
+            <button type="button" class="folder-tree-toggle" id="receiveFolderTreeToggle" aria-expanded="true" aria-controls="receiveFolderTreeBody">
+              <span class="folder-tree-toggle-label" id="receiveFolderTreeLabel" data-i18n="fileRequest.folderContents">文件夹内容</span>
+              <svg class="folder-tree-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="folder-tree-body" id="receiveFolderTreeBody">
+              <div class="folder-tree-list" id="receiveFolderTreeList"></div>
+              <div class="folder-tree-more" id="receiveFolderTreeMore" hidden></div>
             </div>
           </div>
 

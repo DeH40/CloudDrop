@@ -5,6 +5,7 @@
 // Import i18n for dynamic content translation
 import { i18n } from './i18n.js';
 import { debugLog } from './logger.js';
+import { formatDisplayRelativePath, countSubfolders, sanitizeRelativePath } from './folder.js';
 
 // Export i18n for use in other modules
 export { i18n };
@@ -169,8 +170,11 @@ export const fileTypeIcons = {
   document: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>`,
   archive: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 8v13H3V8"/><path d="M23 3H1v5h22V3z"/><path d="M10 12h4"/></svg>`,
   code: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`,
+  folder: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>`,
   default: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`
 };
+
+const MAX_FOLDER_PREVIEW_ENTRIES = 50;
 
 /**
  * Get file type category and label from filename
@@ -201,7 +205,26 @@ export function getFileTypeInfo(filename) {
  * Update the receive confirmation modal with file and sender info
  * @param {Object} options - Options
  */
-export function updateReceiveModal({ senderName, senderDeviceType, senderBrowserInfo, fileName, fileSize, mode }) {
+export function updateReceiveModal({
+  senderName,
+  senderDeviceType,
+  senderBrowserInfo,
+  fileName,
+  fileSize,
+  mode,
+  isFolder = false,
+  rootFolder = null,
+  fileCount = 0,
+  folderEntries = null
+}) {
+  // Update modal title
+  const modalTitleEl = document.getElementById('receiveModalTitle');
+  if (modalTitleEl) {
+    modalTitleEl.textContent = isFolder
+      ? i18n.t('fileRequest.folderTitle')
+      : i18n.t('fileRequest.title');
+  }
+
   // Update sender info
   const senderNameEl = document.getElementById('senderName');
   const senderDeviceInfoEl = document.getElementById('senderDeviceInfo');
@@ -218,21 +241,119 @@ export function updateReceiveModal({ senderName, senderDeviceType, senderBrowser
       : deviceIcons.desktop;
   }
 
-  // Update file info
+  // Update file / folder summary info
   const fileNameEl = document.getElementById('receiveFileName');
   const fileSizeEl = document.getElementById('receiveFileSize');
   const fileTypeEl = document.getElementById('receiveFileType');
   const fileIconEl = document.getElementById('fileIconLarge');
 
-  if (fileNameEl) fileNameEl.textContent = fileName || i18n.t('fileTypes.file');
-  if (fileSizeEl) fileSizeEl.textContent = formatFileSize(fileSize || 0);
+  const entries = Array.isArray(folderEntries) ? folderEntries : [];
+  const totalCount = fileCount || entries.length;
 
-  const fileTypeInfo = getFileTypeInfo(fileName || '');
-  if (fileTypeEl) fileTypeEl.textContent = fileTypeInfo.label;
+  if (isFolder) {
+    const displayFolder = rootFolder || fileName || i18n.t('fileTypes.folder');
+    if (fileNameEl) fileNameEl.textContent = displayFolder;
+    if (fileSizeEl) {
+      const countText = i18n.t('transfer.fileCount', { count: totalCount });
+      fileSizeEl.textContent = `${countText} · ${formatFileSize(fileSize || 0)}`;
+    }
+    if (fileTypeEl) fileTypeEl.textContent = i18n.t('fileTypes.folder');
+    if (fileIconEl) {
+      fileIconEl.className = 'file-icon-large folder';
+      fileIconEl.innerHTML = fileTypeIcons.folder;
+    }
+  } else {
+    if (fileNameEl) fileNameEl.textContent = fileName || i18n.t('fileTypes.file');
+    if (fileSizeEl) fileSizeEl.textContent = formatFileSize(fileSize || 0);
 
-  if (fileIconEl) {
-    fileIconEl.className = `file-icon-large ${fileTypeInfo.type}`;
-    fileIconEl.innerHTML = fileTypeIcons[fileTypeInfo.type] || fileTypeIcons.default;
+    const fileTypeInfo = getFileTypeInfo(fileName || '');
+    if (fileTypeEl) fileTypeEl.textContent = fileTypeInfo.label;
+
+    if (fileIconEl) {
+      fileIconEl.className = `file-icon-large ${fileTypeInfo.type}`;
+      fileIconEl.innerHTML = fileTypeIcons[fileTypeInfo.type] || fileTypeIcons.default;
+    }
+  }
+
+  // Update collapsible folder path tree preview
+  const treeContainer = document.getElementById('receiveFolderTreeContainer');
+  const treeToggle = document.getElementById('receiveFolderTreeToggle');
+  const treeLabel = document.getElementById('receiveFolderTreeLabel');
+  const treeBody = document.getElementById('receiveFolderTreeBody');
+  const treeList = document.getElementById('receiveFolderTreeList');
+  const treeMore = document.getElementById('receiveFolderTreeMore');
+
+  if (treeContainer) {
+    if (isFolder && entries.length > 0) {
+      treeContainer.hidden = false;
+      treeContainer.classList.remove('collapsed');
+      if (treeToggle) treeToggle.setAttribute?.('aria-expanded', 'true');
+      if (treeBody) treeBody.hidden = false;
+      if (treeLabel) {
+        treeLabel.textContent = `${i18n.t('fileRequest.folderContents')} (${entries.length})`;
+      }
+
+      if (treeList) {
+        treeList.innerHTML = '';
+        const visibleEntries = entries.slice(0, MAX_FOLDER_PREVIEW_ENTRIES);
+
+        for (const entry of visibleEntries) {
+          const row = document.createElement('div');
+          row.className = 'folder-tree-item';
+
+          const left = document.createElement('div');
+          left.className = 'folder-tree-item-main';
+
+          const rawRel = entry.relativePath ? sanitizeRelativePath(entry.relativePath) : '';
+          const displayPath = rawRel
+            ? formatDisplayRelativePath(rawRel, rootFolder)
+            : sanitizeRelativePath(entry.name || '') || entry.name || i18n.t('fileTypes.file');
+
+          const typeInfo = getFileTypeInfo(displayPath);
+          const iconWrap = document.createElement('span');
+          iconWrap.className = `folder-tree-icon ${typeInfo.type}`;
+          iconWrap.innerHTML = fileTypeIcons[typeInfo.type] || fileTypeIcons.default;
+
+          const pathEl = document.createElement('span');
+          pathEl.className = 'folder-tree-path';
+          pathEl.textContent = displayPath;
+          pathEl.title = displayPath;
+
+          left.appendChild(iconWrap);
+          left.appendChild(pathEl);
+
+          const sizeEl = document.createElement('span');
+          sizeEl.className = 'folder-tree-size';
+          sizeEl.textContent = formatFileSize(entry.size || 0);
+
+          row.appendChild(left);
+          row.appendChild(sizeEl);
+          treeList.appendChild(row);
+        }
+      }
+
+      if (treeMore) {
+        const remaining = entries.length - MAX_FOLDER_PREVIEW_ENTRIES;
+        if (remaining > 0) {
+          const remainingEntries = entries.slice(MAX_FOLDER_PREVIEW_ENTRIES);
+          const subfolderCount = countSubfolders(remainingEntries, rootFolder);
+          treeMore.textContent = subfolderCount > 0
+            ? i18n.t('fileRequest.moreFilesInSubfolders', { count: remaining, subfolders: subfolderCount })
+            : i18n.t('fileRequest.moreFiles', { count: remaining });
+          treeMore.hidden = false;
+        } else {
+          treeMore.textContent = '';
+          treeMore.hidden = true;
+        }
+      }
+    } else {
+      treeContainer.hidden = true;
+      if (treeList) treeList.innerHTML = '';
+      if (treeMore) {
+        treeMore.textContent = '';
+        treeMore.hidden = true;
+      }
+    }
   }
 
   // Update transfer mode badge
@@ -418,12 +539,29 @@ export function createPeerCard(peer) {
   safetyCodeEl.className = 'peer-safety-code';
   safetyCodeEl.dataset.role = 'safety-code';
 
+  const actionsWrap = document.createElement('div');
+  actionsWrap.className = 'peer-card-actions';
+
+  const folderBtn = document.createElement('button');
+  folderBtn.type = 'button';
+  folderBtn.className = 'peer-action-btn peer-action-folder';
+  folderBtn.dataset.peerId = peer.id ?? '';
+  folderBtn.dataset.action = 'folder';
+  folderBtn.title = i18n.t('transfer.sendFolder');
+  folderBtn.setAttribute?.('aria-label', i18n.t('transfer.sendFolder'));
+  folderBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>';
+
   const actionBtn = document.createElement('button');
+  actionBtn.type = 'button';
   actionBtn.className = 'peer-action-btn';
   actionBtn.dataset.peerId = peer.id ?? '';
   actionBtn.dataset.action = 'message';
   actionBtn.title = i18n.t('chat.placeholder');
+  actionBtn.setAttribute?.('aria-label', i18n.t('chat.placeholder'));
   actionBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>';
+
+  actionsWrap.appendChild(folderBtn);
+  actionsWrap.appendChild(actionBtn);
 
   card.appendChild(avatar);
   card.appendChild(modeBadge);
@@ -431,7 +569,7 @@ export function createPeerCard(peer) {
   card.appendChild(deviceEl);
   card.appendChild(browserEl);
   card.appendChild(safetyCodeEl);
-  card.appendChild(actionBtn);
+  card.appendChild(actionsWrap);
 
   return card;
 }

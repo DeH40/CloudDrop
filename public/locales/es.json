@@ -121,7 +121,7 @@
     "cancelTransfer": "Cancelar transferencia",
     "transferCancelled": "Transferencia cancelada",
     "senderCancelled": "{{name}} canceló el envío",
-    "releaseToDrop": "Soltar para enviar archivo",
+    "releaseToDrop": "Suelta para enviar archivos o carpetas",
     "fileCount": {
       "one": "{{count}} archivo",
       "other": "{{count}} archivos"
@@ -132,6 +132,8 @@
     "keyChanged": "La clave del dispositivo cambió",
     "keyChangedTitle": "La clave pública no coincide con el registro de confianza. Verifica de nuevo",
     "keyChangedToast": "La clave de {{name}} cambió. Confianza anterior revocada",
+    "sendFolder": "Enviar carpeta",
+    "emptyFolder": "La carpeta seleccionada está vacía",
     "failedTitle": "Error en la transferencia",
     "retry": "Reintentar",
     "errors": {
@@ -146,7 +148,11 @@
     "from": "De:",
     "securityNotice": "Archivo cifrado en tránsito, seguro y confiable",
     "alwaysAccept": "Siempre aceptar archivos de este dispositivo",
-    "trustHint": "Una vez confiado, los archivos de este dispositivo serán aceptados automáticamente"
+    "trustHint": "Una vez confiado, los archivos de este dispositivo serán aceptados automáticamente",
+    "folderTitle": "Carpeta recibida",
+    "folderContents": "Contenido de la carpeta",
+    "moreFiles": "+ {{count}} archivos más",
+    "moreFilesInSubfolders": "+ {{count}} archivos más en {{subfolders}} subcarpetas"
   },
   "deviceName": {
     "editTitle": "Editar nombre del dispositivo",
@@ -264,9 +270,10 @@
     "shareFailed": "Compartir fallido",
     "invalidRoomCode": "Por favor ingrese el código de sala completo de 6 dígitos",
     "notificationPermissionDenied": "Permiso de notificación del navegador denegado",
+    "filesSent": "Se enviaron {{count}} archivos",
+    "folderSent": "Carpeta enviada: {{name}} ({{count}} archivos)",
     "notificationPermissionBlocked": "Las notificaciones están bloqueadas. Actívalas en la configuración de sitios de tu navegador.",
-    "notificationNotSupported": "Su navegador no admite notificaciones",
-    "filesSent": "Se enviaron {{count}} archivos"
+    "notificationNotSupported": "Su navegador no admite notificaciones"
   },
   "settings": {
     "title": "Configuración",
@@ -325,7 +332,8 @@
     "document": "Documento",
     "archive": "Archivo comprimido",
     "code": "Código",
-    "file": "Archivo"
+    "file": "Archivo",
+    "folder": "Carpeta"
   },
   "deviceTypes": {
     "desktop": "Escritorio",

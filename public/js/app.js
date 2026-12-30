@@ -10,6 +10,15 @@ import { i18n } from './i18n.js';
 import { debugLog } from './logger.js';
 import { ChatMixin } from './chat.js';
 import { SettingsMixin } from './settings.js';
+import {
+  extractDroppedFiles,
+  getFileRelativePath,
+  extractRootFolder,
+  sanitizeRelativePath,
+  sanitizeFolderName,
+  createStoreZip,
+  FolderBatchCollector
+} from './folder.js';
 import { shareStore } from './shareStore.js';
 
 // 服务端拒绝设密时回的错误码。收到即视为创建加密房间失败，
@@ -95,6 +104,9 @@ export class CloudDrop {
     // 下载弹窗队列（批量接收时逐个展示，避免 URL 被撤销覆盖）
     this.downloadQueue = [];
 
+    // 文件夹批量接收收集器（收齐后统一打包为无压缩 ZIP）
+    this.folderBatchCollector = new FolderBatchCollector();
+
     // PWA Share Target 暂存文件列表
     this.stagedFiles = [];
     this._pendingDownloadBlob = null;
@@ -173,9 +185,17 @@ export class CloudDrop {
           ui.updatePeerConnectionMode(peerId, modeBadge.dataset.mode);
         }
       }
+      const folderBtn = card.querySelector('.peer-action-btn[data-action="folder"]');
+      if (folderBtn) {
+        const sendFolderLabel = i18n.t('transfer.sendFolder');
+        folderBtn.title = sendFolderLabel;
+        folderBtn.setAttribute?.('aria-label', sendFolderLabel);
+      }
       const msgBtn = card.querySelector('.peer-action-btn[data-action="message"]');
       if (msgBtn) {
-        msgBtn.title = i18n.t('chat.placeholder');
+        const msgLabel = i18n.t('chat.placeholder');
+        msgBtn.title = msgLabel;
+        msgBtn.setAttribute?.('aria-label', msgLabel);
       }
     });
   }
@@ -1457,7 +1477,26 @@ export class CloudDrop {
       });
     };
 
-    this.webrtc.onFileReceived = (peerId, name, blob) => {
+    this.webrtc.onFileReceived = async (peerId, name, blob, fileId) => {
+      if (this.folderBatchCollector.hasFile(fileId)) {
+        const { done, batch } = this.folderBatchCollector.addReceivedFile(fileId, name, blob);
+        if (!done) {
+          // 还有文件夹内的后续文件正在传输，保持进度弹窗打开
+          return;
+        }
+        try {
+          const zipBlob = await createStoreZip(batch.receivedFiles);
+          ui.hideModal('transferModal');
+          this.showFileDownloadModal(`${batch.rootFolder}.zip`, zipBlob);
+        } catch (err) {
+          console.error('[App] Failed to assemble folder ZIP:', err);
+          ui.hideModal('transferModal');
+          ui.showToast(i18n.t('errors.transferFailed'), 'error');
+        }
+        this.currentTransfer = null;
+        return;
+      }
+
       ui.hideModal('transferModal');
 
       // Show download modal instead of auto-download (better mobile support)
@@ -1554,6 +1593,8 @@ export class CloudDrop {
     this.webrtc.onTransferCancelled = (peerId, fileId, reason) => {
       const peer = this.peers.get(peerId);
       this.pendingSend = null;
+      this.folderBatchCollector.cancelByFileId(fileId);
+      this.folderBatchCollector.cancelByPeer(peerId);
       ui.hideModal('transferModal');
 
       // 接收侧：发送方在我们还没点「接受/拒绝」时撤回了请求，
@@ -1579,6 +1620,7 @@ export class CloudDrop {
 
     // Transfer failed callback (incomplete/corrupt data or disconnect - never deliver silently)
     this.webrtc.onTransferFailed = (peerId, fileId, fileName, reason) => {
+      this.folderBatchCollector.cancelByFileId(fileId);
       if (this.currentTransfer && this.currentTransfer.peerId === peerId) {
         this.currentTransfer = null;
       }
@@ -1799,19 +1841,43 @@ export class CloudDrop {
    */
   async handleFileRequest(peerId, data) {
     const peer = this.peers.get(peerId);
-    const isRelayMode = data.transferMode === 'relay';
     const isBatch = Array.isArray(data.files) && data.files.length >= 1;
+    const isRelayMode = data.transferMode === 'relay' || (isBatch && data.files[0]?.transferMode === 'relay');
 
-    // 展示信息（批量：文件数+总大小）
-    const displayName = isBatch
-      ? i18n.t('transfer.fileCount', { count: data.files.length })
-      : data.name;
+    // Sanitize incoming relative paths and rootFolder on receiver
+    const sanitizedFiles = isBatch
+      ? data.files.map(f => ({
+        ...f,
+        relativePath: f.relativePath ? sanitizeRelativePath(f.relativePath) : ''
+      }))
+      : null;
+
+    const hasRelativePaths = Boolean(sanitizedFiles && sanitizedFiles.some(f => Boolean(f.relativePath)));
+    const sanitizedRootFolder = isBatch && (data.rootFolder || hasRelativePaths)
+      ? sanitizeFolderName(data.rootFolder || extractRootFolder(sanitizedFiles), 'folder')
+      : null;
+    const isFolder = Boolean(isBatch && (sanitizedRootFolder || hasRelativePaths));
+
+    // 展示信息（文件夹：根目录名；批量：文件数+总大小）
+    const displayName = isFolder
+      ? sanitizedRootFolder
+      : (isBatch
+        ? i18n.t('transfer.fileCount', { count: data.files.length })
+        : data.name);
     const displaySize = isBatch
       ? data.files.reduce((sum, f) => sum + (f.size || 0), 0)
       : data.size;
 
     // Store pending request info（并发请求时用局部引用避免串号）
-    const request = { peerId, fileId: isBatch ? data.batchId : data.fileId, data, isBatch };
+    const request = {
+      peerId,
+      fileId: isBatch ? data.batchId : data.fileId,
+      data,
+      isBatch,
+      isFolder,
+      rootFolder: sanitizedRootFolder,
+      sanitizedFiles
+    };
     this.pendingFileRequest = request;
 
     // Check if this device is trusted - auto-accept if so
@@ -1835,7 +1901,11 @@ export class CloudDrop {
       senderBrowserInfo: peer?.browserInfo,
       fileName: displayName,
       fileSize: displaySize,
-      mode: isRelayMode ? 'relay' : 'p2p'
+      mode: isRelayMode ? 'relay' : 'p2p',
+      isFolder,
+      rootFolder: sanitizedRootFolder,
+      fileCount: isBatch ? data.files.length : 1,
+      folderEntries: isFolder ? sanitizedFiles : null
     });
 
     // Trigger notification (vibration)
@@ -1861,7 +1931,7 @@ export class CloudDrop {
   acceptFileRequest(request = this.pendingFileRequest) {
     if (!request) return;
 
-    const { peerId, fileId, data, isBatch } = request;
+    const { peerId, fileId, data, isBatch, isFolder, rootFolder, sanitizedFiles } = request;
 
     // Send acceptance
     this.webrtc.respondToFileRequest(peerId, fileId, true);
@@ -1870,6 +1940,14 @@ export class CloudDrop {
     if (isBatch) {
       for (const f of data.files) {
         this.webrtc.authorizeIncomingTransfer(peerId, f.fileId, f);
+      }
+      if (isFolder) {
+        this.folderBatchCollector.registerBatch({
+          batchId: fileId,
+          peerId,
+          rootFolder: rootFolder || 'folder',
+          files: sanitizedFiles || data.files
+        });
       }
     } else {
       this.webrtc.authorizeIncomingTransfer(peerId, fileId, {
@@ -1887,7 +1965,9 @@ export class CloudDrop {
     this.currentTransfer = {
       peerId,
       fileId,
-      fileName: isBatch ? i18n.t('transfer.fileCount', { count: data.files.length }) : data.name,
+      fileName: isFolder
+        ? rootFolder
+        : (isBatch ? i18n.t('transfer.fileCount', { count: data.files.length }) : data.name),
       direction: 'receive',
       mode: isRelayMode ? 'relay' : 'p2p'
     };
@@ -1898,8 +1978,11 @@ export class CloudDrop {
     if (isBatch) {
       // 批量：后续每个文件的 file-start 会自行建立传输状态（confirmed 直接开始）
       const totalSize = data.files.reduce((sum, f) => sum + (f.size || 0), 0);
+      const receivingLabel = isFolder
+        ? `${rootFolder} (${i18n.t('transfer.fileCount', { count: data.files.length })})`
+        : i18n.t('transfer.fileCount', { count: data.files.length });
       ui.showReceivingModal(
-        i18n.t('transfer.fileCount', { count: data.files.length }),
+        receivingLabel,
         totalSize,
         isRelayMode ? 'relay' : 'p2p'
       );
@@ -1989,6 +2072,7 @@ export class CloudDrop {
     const { peerId, fileId, fileName, direction } = this.currentTransfer;
 
     // Cancel the transfer via WebRTC
+    this.folderBatchCollector.cancelByFileId(fileId);
     this.webrtc.cancelTransfer(fileId, peerId, 'user');
 
     // Hide modal and show feedback
@@ -2074,6 +2158,7 @@ export class CloudDrop {
     this.peers.delete(peerId);
     ui.removePeerFromGrid(peerId, document.getElementById('peersGrid'));
     this.peerMsgQueues.delete(peerId);
+    this.folderBatchCollector.cancelByPeer(peerId);
 
     // Close #receiveModal automatically if it belongs to the departed peer
     if (this.pendingFileRequest && this.pendingFileRequest.peerId === peerId) {
@@ -2147,6 +2232,27 @@ export class CloudDrop {
   }
 
   onPeerClick(peer, e) {
+    // If folder button was clicked, open directory picker
+    if (e && e.target.closest('[data-action="folder"]')) {
+      if (e.stopPropagation) e.stopPropagation();
+      this.selectedPeer = peer;
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.multiple = true;
+      input.webkitdirectory = true;
+      input.setAttribute('webkitdirectory', '');
+      input.onchange = () => {
+        const picked = Array.from(input.files || []);
+        if (picked.length === 0) {
+          ui.showToast(i18n.t('transfer.emptyFolder'), 'warning');
+          return;
+        }
+        this.sendFiles(peer.id, picked);
+      };
+      input.click();
+      return;
+    }
+
     // If message button was clicked, open chat panel
     if (e && e.target.closest('[data-action="message"]')) {
       if (e.stopPropagation) e.stopPropagation();
@@ -2183,21 +2289,31 @@ export class CloudDrop {
 
     if (!files || files.length === 0) return;
 
-    if (files.length === 1) {
+    const rootFolder = extractRootFolder(files);
+    const isFolderBatch = Boolean(rootFolder || files.some(f => Boolean(getFileRelativePath(f))));
+
+    if (files.length === 1 && !isFolderBatch) {
       await this.sendSingleFile(peerId, files[0], peerName);
       return;
     }
 
-    // 多文件：一次确认框，确认后逐个传输
+    // 多文件或文件夹：一次确认框，确认后逐个传输
     this.lastFailedTransfer = null;
     this._transferErrorState = null;
-    const displayName = i18n.t('transfer.fileCount', { count: files.length });
+    const countLabel = i18n.t('transfer.fileCount', { count: files.length });
+    const displayName = isFolderBatch && rootFolder
+      ? `${rootFolder} (${countLabel})`
+      : countLabel;
     this.showWaitingForConfirmation(peerName, displayName, peerId);
 
     try {
       await this.webrtc.sendFiles(peerId, files);
       ui.hideModal('transferModal');
-      ui.showToast(i18n.t('toast.filesSent', { count: files.length }), 'success');
+      if (isFolderBatch && rootFolder) {
+        ui.showToast(i18n.t('toast.folderSent', { name: rootFolder, count: files.length }), 'success');
+      } else {
+        ui.showToast(i18n.t('toast.filesSent', { count: files.length }), 'success');
+      }
     } catch (e) {
       this.pendingSend = null;
       this.currentTransfer = null;
@@ -2656,15 +2772,21 @@ export class CloudDrop {
 
     app.addEventListener('dragover', (e) => e.preventDefault());
 
-    app.addEventListener('drop', (e) => {
+    app.addEventListener('drop', async (e) => {
       e.preventDefault();
       dragCounter = 0;
       ui.hideDropZone();
-      const files = Array.from(e.dataTransfer.files);
-      if (files.length && this.peers.size === 1) {
+      const { files, hadDirectory } = await extractDroppedFiles(e.dataTransfer);
+      if (files.length === 0) {
+        if (hadDirectory) {
+          ui.showToast(i18n.t('transfer.emptyFolder'), 'warning');
+        }
+        return;
+      }
+      if (this.peers.size === 1) {
         const [peerId] = this.peers.keys();
         this.sendFiles(peerId, files);
-      } else if (files.length && this.peers.size > 1) {
+      } else if (this.peers.size > 1) {
         ui.showToast(i18n.t('toast.selectDevice'), 'warning');
       }
     });
@@ -2897,6 +3019,15 @@ export class CloudDrop {
     document.getElementById('receiveAlwaysAccept')?.addEventListener('click', () => {
       this.triggerHaptic('medium');
       this.acceptAndTrustDevice();
+    });
+    document.getElementById('receiveFolderTreeToggle')?.addEventListener('click', () => {
+      const container = document.getElementById('receiveFolderTreeContainer');
+      const toggle = document.getElementById('receiveFolderTreeToggle');
+      const body = document.getElementById('receiveFolderTreeBody');
+      if (!container || !toggle || !body) return;
+      const isCollapsed = container.classList.toggle('collapsed');
+      toggle.setAttribute('aria-expanded', String(!isCollapsed));
+      body.hidden = isCollapsed;
     });
 
     // Text modal
