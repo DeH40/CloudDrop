@@ -94,7 +94,7 @@
               <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
             </svg>
           </button>
-          <div style="width: 1px; height: 16px; background: rgba(255,255,255,0.1); margin: 0 4px;"></div>
+          <div class="header-divider" aria-hidden="true"></div>
           <button class="btn-icon" id="joinRoomBtn" data-i18n-title="header.joinRoom" title="加入其他房间">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round">
@@ -315,8 +315,8 @@
             <path d="M42 76H78" stroke="url(#emptyGradient)" stroke-width="3" stroke-linecap="round" />
             <defs>
               <linearGradient id="emptyGradient" x1="10" y1="10" x2="110" y2="110" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#60a5fa" />
-                <stop offset="1" stop-color="#a78bfa" />
+                <stop class="svg-gradient-stop-start" />
+                <stop offset="1" class="svg-gradient-stop-end" />
               </linearGradient>
             </defs>
           </svg>
@@ -380,8 +380,8 @@
             <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round" />
             <defs>
               <linearGradient id="securityGradient" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#60a5fa" />
-                <stop offset="1" stop-color="#a78bfa" />
+                <stop class="svg-gradient-stop-start" />
+                <stop offset="1" class="svg-gradient-stop-end" />
               </linearGradient>
             </defs>
           </svg>
@@ -819,8 +819,8 @@
               <path d="M9 12l2 2 4-4" />
               <defs>
                 <linearGradient id="secureGradient" x1="4" y1="2" x2="20" y2="22">
-                  <stop stop-color="#60a5fa" />
-                  <stop offset="1" stop-color="#a78bfa" />
+                  <stop class="svg-gradient-stop-start" />
+                  <stop offset="1" class="svg-gradient-stop-end" />
                 </linearGradient>
               </defs>
             </svg>
@@ -1019,7 +1019,7 @@
         </div>
       </button>
       <button class="quick-action-btn" id="quickSendText">
-        <div class="quick-action-icon" style="background: linear-gradient(135deg, #a78bfa 0%, #f472b6 100%);">
+        <div class="quick-action-icon quick-action-icon-text">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
           </svg>
