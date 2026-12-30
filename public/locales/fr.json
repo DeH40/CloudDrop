@@ -59,7 +59,8 @@
       "connected": "Connecté au serveur",
       "disconnected": "Déconnecté du serveur",
       "connecting": "Connexion au serveur..."
-    }
+    },
+    "pairDevice": "Associer"
   },
   "emptyState": {
     "title": "En attente d'appareils",
@@ -304,7 +305,8 @@
     "room": "Salle",
     "send": "Envoyer",
     "share": "Partager",
-    "settings": "Paramètres"
+    "settings": "Paramètres",
+    "pair": "Associer"
   },
   "quickActions": {
     "title": "Envoyer à...",
@@ -354,5 +356,39 @@
     "warning": "Confirmez la correspondance puis épinglez la clé publique. En cas de changement, un avertissement rouge s'affichera.",
     "confirmTrust": "Confirmer et faire confiance",
     "trustedPinned": "Clé publique de {{name}} épinglée"
+  },
+  "pairing": {
+    "title": "Associer un appareil",
+    "showCode": "Afficher le code",
+    "enterCode": "Saisir le code",
+    "scanSubtitle": "Scannez le QR code sur un autre appareil pour l'associer durablement entre réseaux",
+    "enterSubtitle": "Saisissez le code d'association à 6 chiffres affiché sur l'autre appareil.",
+    "copyCode": "Copier le code",
+    "codeCopied": "Code d'association copié",
+    "newCode": "Nouveau code",
+    "expiresIn": "Expire dans {{time}}",
+    "codeExpired": "Code expiré — cliquez sur Nouveau code",
+    "connectDevice": "Connecter l'appareil",
+    "waitingConfirmation": "En attente de confirmation sur l'autre appareil...",
+    "invalidCodeFormat": "Veuillez saisir un code d'association valide à 6 chiffres",
+    "codeInvalid": "Code d'association introuvable ou déjà utilisé",
+    "incomingRequest": "Demande d'association",
+    "confirmPair": "Confirmer l'association",
+    "pairedSuccess": "Associé à {{name}}",
+    "rejected": "La demande d'association a été refusée",
+    "failed": "Échec de l'association, veuillez réessayer",
+    "pairedDevices": "Appareils associés",
+    "pairedDevicesHint": "Découverte automatique entre réseaux, conservée après redémarrage du navigateur",
+    "pairedDevicesCount": "Appareils associés ({{count}})",
+    "noPairedDevices": "Aucun appareil associé",
+    "autoAccept": "Auto-accepter",
+    "autoAcceptHint": "Accepter automatiquement les fichiers de cet appareil après vérification d'identité",
+    "unpair": "Dissocier",
+    "confirmUnpair": "Voulez-vous vraiment dissocier « <strong>{{name}}</strong> » ?<br><br><span style=\"color: var(--text-muted)\">Le secret partagé sera supprimé de cet appareil et l'autre appareil sera notifié.</span>",
+    "unpaired": "{{name}} dissocié",
+    "remoteUnpaired": "{{name}} a dissocié cet appareil",
+    "pairedBadge": "Associé",
+    "pairedBadgeTitle": "Appareil associé durablement — découvert automatiquement via un salon privé",
+    "limitReached": "Limite maximale de {{max}} appareils associés atteinte."
   }
 }

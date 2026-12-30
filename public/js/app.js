@@ -10,6 +10,7 @@ import { i18n } from './i18n.js';
 import { debugLog } from './logger.js';
 import { ChatMixin } from './chat.js';
 import { SettingsMixin } from './settings.js';
+import { PairingMixin } from './pairing.js';
 
 // 服务端拒绝设密时回的错误码。收到即视为创建加密房间失败，
 // 直接结束等待，不必干等 set-password-result 超时
@@ -24,6 +25,10 @@ class CloudDrop {
   constructor() {
     this.peerId = null;
     this.peers = new Map();
+    this.roomPeers = new Map(); // roomKey ('local' | 'pair:<hash>') -> Map<rawPeerId, peer>
+    this.peerTransport = new Map(); // peerId -> { ws, roomKey, source, secretHash, myPeerId }
+    this.pairedDevices = new Map(); // secretHash -> PairedDeviceRecord (loaded from IndexedDB)
+    this.pairedSockets = new Map(); // secretHash -> paired room WS connection state
     this.ws = null;
     this.webrtc = null;
     this.selectedPeer = null;
@@ -162,6 +167,20 @@ class CloudDrop {
    * @param {object} peer - 设备信息（需包含 deviceKey）
    * @returns {Promise<boolean>}
    */
+  /**
+   * Route a signaling message to the WebSocket where target peerId is connected
+   * (supports both local subnet room and parallel paired secret rooms).
+   */
+  sendSignalingToPeer(peerId, msg) {
+    const transport = peerId ? this.peerTransport.get(peerId) : null;
+    const targetWs = transport?.ws || this.ws;
+    if (targetWs && targetWs.readyState === WebSocket.OPEN) {
+      targetWs.send(JSON.stringify(msg));
+      return true;
+    }
+    return false;
+  }
+
   async verifyPeerIdentity(peer) {
     if (!peer.deviceKey) return false; // 旧客户端无密钥：无法证明身份，不自动接收
     if (this.verifiedPeers.has(peer.id)) return true;
@@ -177,13 +196,12 @@ class CloudDrop {
 
       this.identityChallenges.set(nonce, { resolve, timeout, peerId: peer.id });
 
-      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.ws.send(JSON.stringify({
-          type: 'identity-challenge',
-          to: peer.id,
-          data: { nonce }
-        }));
-      } else {
+      const sent = this.sendSignalingToPeer(peer.id, {
+        type: 'identity-challenge',
+        to: peer.id,
+        data: { nonce }
+      });
+      if (!sent) {
         clearTimeout(timeout);
         this.identityChallenges.delete(nonce);
         resolve(false);
@@ -203,13 +221,11 @@ class CloudDrop {
 
     try {
       const signature = await cryptoManager.signIdentityChallenge(payload);
-      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.ws.send(JSON.stringify({
-          type: 'identity-response',
-          to: fromPeerId,
-          data: { nonce, signature }
-        }));
-      }
+      this.sendSignalingToPeer(fromPeerId, {
+        type: 'identity-response',
+        to: fromPeerId,
+        data: { nonce, signature }
+      });
     } catch (e) {
       console.warn('[App] 身份签名失败:', e);
     }
@@ -505,10 +521,8 @@ class CloudDrop {
     }
 
     ui.updateConnectionStatus('disconnected');
-    // 房间进不去，旧链路和设备列表全部作废
-    this.webrtc?.closeAll();
-    this.peers.clear();
-    ui.clearPeersGrid(document.getElementById('peersGrid'));
+    // 房间进不去，清理本地房间的旧链路和设备列表（保留已配对设备连接）
+    this.clearRoomPeers('local');
 
     if (this.roomCode) {
       ui.showJoinRoomModal(this.roomCode, true);
@@ -532,6 +546,10 @@ class CloudDrop {
     this.setupLanguageSwitcher();
 
     await cryptoManager.generateKeyPair();
+    // Load persistent paired devices from IndexedDB
+    await this.loadPairedDevices();
+    this.ensureWebRTC();
+
     // Check URL for room code - only use explicit room parameter
     // If no room param, let server assign room based on IP
     const params = new URLSearchParams(location.search);
@@ -554,6 +572,8 @@ class CloudDrop {
         // 两条启动路径都需要完整的 UI 初始化（历史 bug：此处提前 return
         // 导致设备名显示 -、ESC 失效、移动端键盘适配失效）
         await this.bootstrapUI();
+        this.connectAllPairedRooms();
+        this.checkPairingUrlParam();
         return;
       }
     } else {
@@ -563,8 +583,10 @@ class CloudDrop {
 
     this.updateRoomDisplay();
     this.connectWebSocket();
+    this.connectAllPairedRooms();
     this.setupEventListeners();
     await this.bootstrapUI();
+    this.checkPairingUrlParam();
   }
 
   /**
@@ -821,6 +843,7 @@ class CloudDrop {
           ui.updatePeerConnectionMode(card.dataset.peerId, mode);
         }
       });
+      this.renderPairedDevicesLists?.();
     });
   }
 
@@ -856,10 +879,8 @@ class CloudDrop {
       this.ws.close();
     }
 
-    // Clear peers
-    this.peers.clear();
-    ui.clearPeersGrid(document.getElementById('peersGrid'));
-    // 旧管理器由 connectWebSocket 内的 destroy() 完整清理
+    // Clear local room peers (preserve active paired-room peers)
+    this.clearRoomPeers('local');
 
     // Update room code
     this.roomCode = newRoomCode;
@@ -903,7 +924,9 @@ class CloudDrop {
    * 页面恢复可见：若有挂起的重连，立即执行
    */
   handleVisibilityChange() {
-    if (document.hidden || !this.reconnectPending) return;
+    if (document.hidden) return;
+    this.resumePairedReconnects?.();
+    if (!this.reconnectPending) return;
     this.reconnectPending = false;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = setTimeout(() => {
@@ -913,6 +936,8 @@ class CloudDrop {
   }
 
   connectWebSocket() {
+    this.ensureWebRTC();
+
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     // If roomCode is set, use it; otherwise let server assign based on IP
     const wsUrl = this.roomCode
@@ -937,10 +962,8 @@ class CloudDrop {
         this.reconnectTimer = null;
       }
 
-      // Clear existing peers on reconnect to avoid duplicates
-      this.peers.clear();
-      ui.clearPeersGrid(document.getElementById('peersGrid'));
-      this.webrtc?.closeAll(); // Also close stale WebRTC connections
+      // Clear existing local-room peers on reconnect to avoid duplicates (keep paired peers intact)
+      this.clearRoomPeers('local');
 
       // 三种状态分离：
       // - _setPasswordPending（创建流程）：先 join，再加入后经信令设密
@@ -1031,7 +1054,12 @@ class CloudDrop {
         return;
       }
 
-      this.handleSignaling(message);
+      this.handleRoomSignaling(message, {
+        roomKey: 'local',
+        ws: this.ws,
+        source: 'local',
+        secretHash: null,
+      });
     };
 
     this.ws.onclose = (event) => {
@@ -1057,10 +1085,8 @@ class CloudDrop {
         ui.updateConnectionStatus('disconnected');
         ui.showToast(event.code === 4001 ? i18n.t('room.passwordRequired') : i18n.t('room.passwordError'), 'error');
         this.clearRoomPassword();
-        // 关闭旧 P2P 连接并清空设备列表：房间已被锁定，旧链路全部作废
-        this.webrtc?.closeAll();
-        this.peers.clear();
-        ui.clearPeersGrid(document.getElementById('peersGrid'));
+        // 关闭本地房间旧 P2P 连接并清空本地房间设备列表（保留已配对设备）
+        this.clearRoomPeers('local');
         // Show join room modal again with password input
         // 4001/4002 都意味着「需要密码」，必须把密码输入区一起打开，
         // 否则弹出的框只有房间号，用户无从重新认证
@@ -1078,14 +1104,17 @@ class CloudDrop {
       console.error('[WebSocket] Error:', event);
       ui.updateConnectionStatus('disconnected');
     };
+  }
 
-    // 替换旧管理器前完整清理，避免旧定时器/回调泄漏到新实例
-    if (this.webrtc) {
-      this.webrtc.destroy();
-    }
+  /**
+   * Lazily initialize the shared WebRTCManager once so local-room reconnects
+   * do not tear down active paired-room connections.
+   */
+  ensureWebRTC() {
+    if (this.webrtc) return;
 
     this.webrtc = new WebRTCManager({
-      send: (msg) => this.ws.readyState === WebSocket.OPEN && this.ws.send(JSON.stringify(msg))
+      send: (msg) => this.sendSignalingToPeer(msg.to, msg)
     });
 
     // 应用用户设置到 WebRTC
@@ -1306,7 +1335,18 @@ class CloudDrop {
   }
 
   handleSignaling(msg) {
-    debugLog('[Signaling] Received:', msg.type, msg);
+    this.handleRoomSignaling(msg, {
+      roomKey: 'local',
+      ws: this.ws,
+      source: 'local',
+      secretHash: null,
+    });
+  }
+
+  handleRoomSignaling(msg, ctx) {
+    debugLog('[Signaling] Received:', ctx.roomKey, msg.type, msg);
+    const isPairedRoom = ctx.source === 'paired';
+
     switch (msg.type) {
       case 'auth-success':
         // 密码已被服务端验证通过，此刻才值得记住（错密码不会写进会话缓存）
@@ -1323,6 +1363,11 @@ class CloudDrop {
         this.sendJoinMessage();
         break;
       case 'joined':
+        if (isPairedRoom) {
+          if (ctx.conn) ctx.conn.peerId = msg.peerId;
+          msg.peers?.forEach(p => this.onRoomPeerJoined(p, ctx));
+          break;
+        }
         this.peerId = msg.peerId;
         // Joined successfully - cancel any secure-join timeout
         if (this._secureJoinTimeout) {
@@ -1350,10 +1395,10 @@ class CloudDrop {
           this.updateRoomDisplay();
           debugLog('[Signaling] Room code:', this.roomCode);
         }
-        msg.peers?.forEach(p => this.addPeer(p));
+        msg.peers?.forEach(p => this.onRoomPeerJoined(p, ctx));
 
         // Show room info hint if no peers (help users understand they need to share room code)
-        if (!msg.peers || msg.peers.length === 0) {
+        if ((!msg.peers || msg.peers.length === 0) && this.peers.size === 0) {
           // Check if this is an auto-assigned room (no explicit room in URL)
           const params = new URLSearchParams(location.search);
           const hasExplicitRoom = params.has('room');
@@ -1364,12 +1409,15 @@ class CloudDrop {
           }
         }
         break;
-      case 'peer-joined':
-        this.addPeer(msg.data);
-        ui.showToast(i18n.t('toast.peerJoined', { name: msg.data.name }), 'info');
+      case 'peer-joined': {
+        const added = this.onRoomPeerJoined(msg.data, ctx);
+        if (added) {
+          ui.showToast(i18n.t('toast.peerJoined', { name: msg.data.name }), 'info');
+        }
         break;
+      }
       case 'peer-left':
-        this.removePeer(msg.data.id);
+        this.onRoomPeerLeft(msg.data.id, ctx.roomKey);
         break;
       case 'offer':
         this.webrtc.handleOffer(msg.from, msg.data);
@@ -1399,12 +1447,10 @@ class CloudDrop {
         }
         break;
       case 'room-locked':
-        // 房间里其他人设置了密码：清理本地状态，作废旧 P2P 链路，
-        // 提示重新输入密码加入
+        // 房间里其他人设置了密码：清理本地房间状态，作废本地旧 P2P 链路，
+        // 提示重新输入密码加入（保留已配对设备连接）
         this.clearRoomPassword();
-        this.webrtc?.closeAll();
-        this.peers.clear();
-        ui.clearPeersGrid(document.getElementById('peersGrid'));
+        this.clearRoomPeers('local');
         ui.showToast(i18n.t('room.roomLockedByOther'), 'warning');
         if (this.roomCode) {
           ui.showJoinRoomModal(this.roomCode, true);
@@ -1429,6 +1475,125 @@ class CloudDrop {
   }
 
   /**
+   * Register a peer from a specific room (local or paired) and merge into peersGrid without duplicates.
+   * @returns {boolean} true if a new visible peer card was added
+   */
+  onRoomPeerJoined(rawPeer, ctx) {
+    if (!rawPeer?.id) return false;
+    const roomKey = ctx.roomKey;
+    if (!this.roomPeers.has(roomKey)) {
+      this.roomPeers.set(roomKey, new Map());
+    }
+
+    const myRoomPeerId = ctx.source === 'paired' ? ctx.conn?.peerId : this.peerId;
+    const entry = {
+      ...rawPeer,
+      roomKey,
+      source: ctx.source,
+      secretHash: ctx.secretHash || null,
+      myPeerId: myRoomPeerId || null,
+    };
+    this.roomPeers.get(roomKey).set(rawPeer.id, entry);
+    this.peerTransport.set(rawPeer.id, {
+      ws: ctx.ws,
+      roomKey,
+      source: ctx.source,
+      secretHash: ctx.secretHash || null,
+      myPeerId: myRoomPeerId || null,
+    });
+
+    // Deduplicate by persistent deviceKey across local + paired rooms
+    if (rawPeer.deviceKey) {
+      for (const [existingId, existingPeer] of this.peers.entries()) {
+        if (existingId === rawPeer.id) {
+          return false;
+        }
+        if (existingPeer.deviceKey && existingPeer.deviceKey === rawPeer.deviceKey) {
+          const pairedRec = this.getPairedDeviceForPeer({ ...existingPeer, secretHash: ctx.secretHash || existingPeer.secretHash });
+          if (pairedRec && !existingPeer.isPaired) {
+            existingPeer.isPaired = true;
+            existingPeer.secretHash = pairedRec.secretHash;
+            ui.updatePeerPairedBadge(existingId, true);
+          }
+          return false;
+        }
+      }
+    }
+
+    const pairedRec = this.getPairedDeviceForPeer(entry);
+    const visiblePeer = {
+      ...entry,
+      isPaired: !!pairedRec,
+      secretHash: pairedRec?.secretHash || ctx.secretHash || null,
+    };
+
+    if (ctx.source === 'paired') {
+      this.webrtc?.setMyPeerIdForPeer(rawPeer.id, myRoomPeerId);
+      cryptoManager.setPeerPairedRoom(rawPeer.id, true);
+    }
+
+    this.addPeer(visiblePeer);
+    return true;
+  }
+
+  /**
+   * Handle a peer leaving a specific room, seamlessly promoting an alternate transport if still online.
+   */
+  onRoomPeerLeft(rawPeerId, roomKey, silent = false) {
+    const roomMap = this.roomPeers.get(roomKey);
+    const leaving = roomMap?.get(rawPeerId);
+    roomMap?.delete(rawPeerId);
+    this.peerTransport.delete(rawPeerId);
+
+    if (!this.peers.has(rawPeerId)) return;
+
+    // Look for an alternate active room where the same deviceKey is still online
+    let replacement = null;
+    const deviceKey = leaving?.deviceKey || this.peers.get(rawPeerId)?.deviceKey;
+    if (deviceKey) {
+      for (const [otherRoomKey, otherMap] of this.roomPeers.entries()) {
+        if (otherRoomKey === roomKey) continue;
+        for (const candidate of otherMap.values()) {
+          if (candidate.deviceKey && candidate.deviceKey === deviceKey) {
+            replacement = candidate;
+            break;
+          }
+        }
+        if (replacement) break;
+      }
+    }
+
+    this.removePeer(rawPeerId, silent || !!replacement);
+
+    if (replacement) {
+      const pairedRec = this.getPairedDeviceForPeer(replacement);
+      const promoted = {
+        ...replacement,
+        isPaired: !!pairedRec,
+        secretHash: pairedRec?.secretHash || replacement.secretHash || null,
+      };
+      if (replacement.source === 'paired') {
+        this.webrtc?.setMyPeerIdForPeer(replacement.id, replacement.myPeerId);
+        cryptoManager.setPeerPairedRoom(replacement.id, true);
+      }
+      this.addPeer(promoted);
+    }
+  }
+
+  /**
+   * Clear all peers belonging to a specific room without disturbing other rooms
+   */
+  clearRoomPeers(roomKey) {
+    const roomMap = this.roomPeers.get(roomKey);
+    if (!roomMap) return;
+    const peerIds = Array.from(roomMap.keys());
+    for (const peerId of peerIds) {
+      this.onRoomPeerLeft(peerId, roomKey, true);
+    }
+    this.roomPeers.delete(roomKey);
+  }
+
+  /**
    * Handle incoming file request - show confirmation dialog or auto-accept if trusted
    */
   async handleFileRequest(peerId, data) {
@@ -1448,18 +1613,19 @@ class CloudDrop {
     const request = { peerId, fileId: isBatch ? data.batchId : data.fileId, data, isBatch };
     this.pendingFileRequest = request;
 
-    // Check if this device is trusted - auto-accept if so
-    if (peer && await this.isDeviceTrusted(peer)) {
-      // 密钥指纹信任：先验证对方确实持有设备私钥，防公钥抄袭伪造
+    // Check if this device is trusted or paired with auto-accept enabled
+    const shouldAutoAccept = peer && (await this.isDeviceTrusted(peer) || this.isPairedAutoAccept(peer));
+    if (shouldAutoAccept) {
+      // 密钥指纹/配对密钥验证：先验证对方确实持有设备私钥，防公钥抄袭伪造
       const verified = await this.verifyPeerIdentity(peer);
       if (verified) {
-        debugLog(`[App] Auto-accepting file from trusted device: ${peer.name}`);
+        debugLog(`[App] Auto-accepting file from verified device: ${peer.name}`);
         ui.showToast(i18n.t('toast.autoAccepting', { name: peer.name, file: displayName }), 'info');
         this.acceptFileRequest(request);
         return;
       }
       // 验证失败/超时：降级为人工确认（安全兑底）
-      console.warn(`[App] Trusted device identity verification failed for ${peer.name}, falling back to manual confirm`);
+      console.warn(`[App] Device identity verification failed for ${peer.name}, falling back to manual confirm`);
     }
 
     // Update the receive modal with detailed info
@@ -1687,13 +1853,16 @@ class CloudDrop {
     }
   }
 
-  removePeer(peerId) {
+  removePeer(peerId, silent = false) {
     const peer = this.peers.get(peerId);
-    if (peer) ui.showToast(i18n.t('toast.peerLeft', { name: peer.name }), 'info');
+    if (peer && !silent) ui.showToast(i18n.t('toast.peerLeft', { name: peer.name }), 'info');
     this.peers.delete(peerId);
     ui.removePeerFromGrid(peerId, document.getElementById('peersGrid'));
     this.peerMsgQueues.delete(peerId);
-    this.webrtc.closeConnection(peerId);
+    this.verifiedPeers.delete(peerId);
+    this.webrtc?.setMyPeerIdForPeer(peerId, null);
+    cryptoManager.setPeerPairedRoom(peerId, false);
+    this.webrtc?.closeConnection(peerId);
   }
 
   updateDeviceNameDisplay() {
@@ -1705,12 +1874,21 @@ class CloudDrop {
     localStorage.setItem(STORAGE_KEYS.DEVICE_NAME, newName);
     this.updateDeviceNameDisplay();
 
-    // Broadcast name change to all peers
+    const payload = JSON.stringify({
+      type: 'name-changed',
+      data: { name: newName }
+    });
+
+    // Broadcast name change to local room and all open paired secret rooms
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({
-        type: 'name-changed',
-        data: { name: newName }
-      }));
+      this.ws.send(payload);
+    }
+    if (this.pairedSockets) {
+      for (const conn of this.pairedSockets.values()) {
+        if (conn.ws && conn.ws.readyState === WebSocket.OPEN) {
+          conn.ws.send(payload);
+        }
+      }
     }
 
     ui.showToast(i18n.t('deviceName.updated'), 'success');
@@ -2072,6 +2250,9 @@ class CloudDrop {
 
     // Desktop share popover
     this.setupDesktopSharePopover();
+
+    // Pair Device modal & controls
+    this.setupPairingModal();
 
     // Mobile bottom navigation
     this.setupMobileNavigation();
@@ -3007,9 +3188,10 @@ class CloudDrop {
 
 }
 
-// 拆分出的模块以 mixin 方式挂载（chat.js / settings.js）
+// 拆分出的模块以 mixin 方式挂载（chat.js / settings.js / pairing.js）
 Object.assign(CloudDrop.prototype, ChatMixin);
 Object.assign(CloudDrop.prototype, SettingsMixin);
+Object.assign(CloudDrop.prototype, PairingMixin);
 
 // Initialize app
 const app = new CloudDrop();

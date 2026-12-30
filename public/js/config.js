@@ -186,3 +186,13 @@ export const CRYPTO = {
   PBKDF2_ITERATIONS: 100000,
   PBKDF2_HASH: 'SHA-256',
 };
+
+// =============================================================================
+// Device Pairing Configuration
+// =============================================================================
+export const PAIRING = {
+  MAX_PAIRED_DEVICES: 10,
+  CODE_LENGTH: 6,
+  CODE_PATTERN: /^\d{6}$/,
+  CODE_TTL_MS: 5 * 60 * 1000, // 5 minutes
+};

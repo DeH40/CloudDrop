@@ -147,6 +147,23 @@ export const SettingsMixin = {
         return true;
       }
     }
+
+    // Also verify pinned deviceKey for paired devices
+    if (this.pairedDevices) {
+      if (peer.secretHash && this.pairedDevices.has(peer.secretHash)) {
+        const rec = this.pairedDevices.get(peer.secretHash);
+        if (rec?.deviceKey && peer.deviceKey && rec.deviceKey !== peer.deviceKey) {
+          return true;
+        }
+      }
+      for (const rec of this.pairedDevices.values()) {
+        if (!rec?.deviceKey || rec.deviceKey === peer.deviceKey) continue;
+        if (rec.name === peer.name && (rec.browserInfo || '') === (peer.browserInfo || '')) {
+          return true;
+        }
+      }
+    }
+
     return false;
   },
 
@@ -314,6 +331,7 @@ export const SettingsMixin = {
       // 先同步设置值到桌面端 Popover 控件
       this.syncSettingsToUI('popover');
       this.syncTrustedDevicesToUI('popover');
+      this.renderPairedDevicesLists?.();
       settingsPopover.classList.toggle('active');
     });
 
@@ -335,6 +353,7 @@ export const SettingsMixin = {
     document.getElementById('navSettings')?.addEventListener('click', () => {
       this.syncSettingsToUI('modal');
       this.syncTrustedDevicesToUI('modal');
+      this.renderPairedDevicesLists?.();
     });
 
     // 主题选择：两端面板共用绑定逻辑，变更即同步另一面板

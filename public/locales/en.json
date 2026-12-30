@@ -59,7 +59,8 @@
       "connected": "Connected to server",
       "disconnected": "Disconnected from server",
       "connecting": "Connecting to server..."
-    }
+    },
+    "pairDevice": "Pair Device"
   },
   "emptyState": {
     "title": "Waiting for Devices",
@@ -304,7 +305,8 @@
     "room": "Room",
     "send": "Send",
     "share": "Share",
-    "settings": "Settings"
+    "settings": "Settings",
+    "pair": "Pair"
   },
   "quickActions": {
     "title": "Send to...",
@@ -354,5 +356,39 @@
     "warning": "Confirm they match, then pin this device's public key. If the key changes later, a red warning will be shown and trust will be revoked.",
     "confirmTrust": "Confirm & Trust",
     "trustedPinned": "Pinned {{name}}'s public key - no need to re-verify unless the key changes"
+  },
+  "pairing": {
+    "title": "Pair Device",
+    "showCode": "Show Code",
+    "enterCode": "Enter Code",
+    "scanSubtitle": "Scan QR code on another device to pair permanently across networks",
+    "enterSubtitle": "Enter the 6-digit pairing code shown on the other device.",
+    "copyCode": "Copy Code",
+    "codeCopied": "Pairing code copied",
+    "newCode": "New Code",
+    "expiresIn": "Expires in {{time}}",
+    "codeExpired": "Code expired — click New Code to regenerate",
+    "connectDevice": "Connect Device",
+    "waitingConfirmation": "Waiting for confirmation on the other device...",
+    "invalidCodeFormat": "Please enter a valid 6-digit pairing code",
+    "codeInvalid": "Pairing code not found or already used",
+    "incomingRequest": "Incoming Pairing Request",
+    "confirmPair": "Confirm Pairing",
+    "pairedSuccess": "Paired with {{name}}",
+    "rejected": "Pairing request was declined",
+    "failed": "Pairing failed, please try again",
+    "pairedDevices": "Paired Devices",
+    "pairedDevicesHint": "Auto-discover across networks, persists after browser restart",
+    "pairedDevicesCount": "Paired Devices ({{count}})",
+    "noPairedDevices": "No paired devices yet",
+    "autoAccept": "Auto-accept",
+    "autoAcceptHint": "Automatically accept files from this paired device after identity verification",
+    "unpair": "Unpair",
+    "confirmUnpair": "Are you sure you want to unpair \"<strong>{{name}}</strong>\"?<br><br><span style=\"color: var(--text-muted)\">The shared secret will be removed from this device and the peer will be notified.</span>",
+    "unpaired": "Unpaired {{name}}",
+    "remoteUnpaired": "{{name}} unpaired this device",
+    "pairedBadge": "Paired",
+    "pairedBadgeTitle": "Permanently paired device — auto-discovered via private secret room",
+    "limitReached": "Maximum of {{max}} paired devices reached. Unpair a device first."
   }
 }

@@ -433,9 +433,10 @@ export class WebRTCManager {
    * We use peerId comparison - the lexicographically smaller ID is polite
    */
   _isPolite(peerId) {
-    // If we don't have our own ID yet, be polite by default
-    if (!this._myPeerId) return true;
-    return this._myPeerId < peerId;
+    // Use room-specific peer ID for paired rooms when available
+    const myId = this._myPeerIds?.get(peerId) || this._myPeerId;
+    if (!myId) return true;
+    return myId < peerId;
   }
 
   /**
@@ -444,6 +445,18 @@ export class WebRTCManager {
   setMyPeerId(peerId) {
     this._myPeerId = peerId;
     debugLog(`[WebRTC] My peer ID set to: ${peerId}`);
+  }
+
+  /**
+   * Set our room-specific peer ID for a peer discovered via a paired secret room
+   */
+  setMyPeerIdForPeer(peerId, myPeerId) {
+    if (!this._myPeerIds) this._myPeerIds = new Map();
+    if (myPeerId) {
+      this._myPeerIds.set(peerId, myPeerId);
+    } else {
+      this._myPeerIds.delete(peerId);
+    }
   }
 
   // Create connection to peer with enhanced configuration

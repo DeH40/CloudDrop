@@ -59,7 +59,8 @@
       "connected": "Mit Server verbunden",
       "disconnected": "Vom Server getrennt",
       "connecting": "Verbindung zum Server wird hergestellt..."
-    }
+    },
+    "pairDevice": "Koppeln"
   },
   "emptyState": {
     "title": "Warten auf Geräte",
@@ -304,7 +305,8 @@
     "room": "Raum",
     "send": "Senden",
     "share": "Teilen",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "pair": "Koppeln"
   },
   "quickActions": {
     "title": "Senden an...",
@@ -354,5 +356,39 @@
     "warning": "Bestätigen Sie die Übereinstimmung und fixieren Sie den öffentlichen Schlüssel. Bei Änderungen erscheint eine rote Warnung.",
     "confirmTrust": "Bestätigen & vertrauen",
     "trustedPinned": "Öffentlicher Schlüssel von {{name}} fixiert"
+  },
+  "pairing": {
+    "title": "Gerät koppeln",
+    "showCode": "Code anzeigen",
+    "enterCode": "Code eingeben",
+    "scanSubtitle": "QR-Code auf einem anderen Gerät scannen, um netzwerkübergreifend dauerhaft zu koppeln",
+    "enterSubtitle": "Gib den 6-stelligen Kopplungscode des anderen Geräts ein.",
+    "copyCode": "Code kopieren",
+    "codeCopied": "Kopplungscode kopiert",
+    "newCode": "Neuer Code",
+    "expiresIn": "Läuft ab in {{time}}",
+    "codeExpired": "Code abgelaufen — klicke auf Neuer Code",
+    "connectDevice": "Gerät verbinden",
+    "waitingConfirmation": "Warte auf Bestätigung auf dem anderen Gerät...",
+    "invalidCodeFormat": "Bitte gib einen gültigen 6-stelligen Kopplungscode ein",
+    "codeInvalid": "Kopplungscode nicht gefunden oder bereits verwendet",
+    "incomingRequest": "Eingehende Kopplungsanfrage",
+    "confirmPair": "Kopplung bestätigen",
+    "pairedSuccess": "Mit {{name}} gekoppelt",
+    "rejected": "Kopplungsanfrage wurde abgelehnt",
+    "failed": "Kopplung fehlgeschlagen, bitte erneut versuchen",
+    "pairedDevices": "Gekoppelte Geräte",
+    "pairedDevicesHint": "Netzwerkübergreifende automatische Erkennung, bleibt nach Neustart erhalten",
+    "pairedDevicesCount": "Gekoppelte Geräte ({{count}})",
+    "noPairedDevices": "Noch keine gekoppelten Geräte",
+    "autoAccept": "Automatisch annehmen",
+    "autoAcceptHint": "Dateien von diesem gekoppelten Gerät nach Identitätsprüfung automatisch annehmen",
+    "unpair": "Entkoppeln",
+    "confirmUnpair": "Möchtest du „<strong>{{name}}</strong>“ wirklich entkoppeln?<br><br><span style=\"color: var(--text-muted)\">Das gemeinsame Geheimnis wird lokal gelöscht und das andere Gerät benachrichtigt.</span>",
+    "unpaired": "{{name}} entkoppelt",
+    "remoteUnpaired": "{{name}} hat dieses Gerät entkoppelt",
+    "pairedBadge": "Gekoppelt",
+    "pairedBadgeTitle": "Dauerhaft gekoppeltes Gerät — automatisch über privaten Raum erkannt",
+    "limitReached": "Maximum von {{max}} gekoppelten Geräten erreicht."
   }
 }

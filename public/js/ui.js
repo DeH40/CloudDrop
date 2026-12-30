@@ -426,7 +426,35 @@ export function createPeerCard(peer) {
   card.appendChild(safetyCodeEl);
   card.appendChild(actionBtn);
 
+  if (peer.isPaired) {
+    card.appendChild(createPairedBadgeElement());
+  }
+
   return card;
+}
+
+function createPairedBadgeElement() {
+  const badge = document.createElement('span');
+  badge.className = 'peer-paired-badge';
+  badge.title = i18n.t('pairing.pairedBadgeTitle');
+  badge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg><span>${escapeHtml(i18n.t('pairing.pairedBadge'))}</span>`;
+  return badge;
+}
+
+/**
+ * Toggle paired badge visibility on a peer card
+ * @param {string} peerId
+ * @param {boolean} isPaired
+ */
+export function updatePeerPairedBadge(peerId, isPaired) {
+  const card = document.querySelector(`[data-peer-id="${peerId}"]`);
+  if (!card) return;
+  const existing = card.querySelector('.peer-paired-badge');
+  if (isPaired && !existing) {
+    card.appendChild(createPairedBadgeElement());
+  } else if (!isPaired && existing) {
+    existing.remove();
+  }
 }
 
 /**

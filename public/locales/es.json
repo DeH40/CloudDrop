@@ -59,7 +59,8 @@
       "connected": "Conectado al servidor",
       "disconnected": "Desconectado del servidor",
       "connecting": "Conectando al servidor..."
-    }
+    },
+    "pairDevice": "Emparejar"
   },
   "emptyState": {
     "title": "Esperando dispositivos",
@@ -304,7 +305,8 @@
     "room": "Sala",
     "send": "Enviar",
     "share": "Compartir",
-    "settings": "Configuración"
+    "settings": "Configuración",
+    "pair": "Emparejar"
   },
   "quickActions": {
     "title": "Enviar a...",
@@ -354,5 +356,39 @@
     "warning": "Confirma que coinciden y fija la clave pública. Si cambia, se mostrará una advertencia roja y se revocará la confianza.",
     "confirmTrust": "Confirmar y confiar",
     "trustedPinned": "Clave pública de {{name}} fijada"
+  },
+  "pairing": {
+    "title": "Emparejar dispositivo",
+    "showCode": "Mostrar código",
+    "enterCode": "Introducir código",
+    "scanSubtitle": "Escanea el código QR en otro dispositivo para emparejarlo permanentemente entre redes",
+    "enterSubtitle": "Introduce el código de emparejamiento de 6 dígitos que aparece en el otro dispositivo.",
+    "copyCode": "Copiar código",
+    "codeCopied": "Código de emparejamiento copiado",
+    "newCode": "Nuevo código",
+    "expiresIn": "Expira en {{time}}",
+    "codeExpired": "Código expirado: haz clic en Nuevo código",
+    "connectDevice": "Conectar dispositivo",
+    "waitingConfirmation": "Esperando confirmación en el otro dispositivo...",
+    "invalidCodeFormat": "Introduce un código de emparejamiento válido de 6 dígitos",
+    "codeInvalid": "Código de emparejamiento no encontrado o ya usado",
+    "incomingRequest": "Solicitud de emparejamiento",
+    "confirmPair": "Confirmar emparejamiento",
+    "pairedSuccess": "Emparejado con {{name}}",
+    "rejected": "La solicitud de emparejamiento fue rechazada",
+    "failed": "Error al emparejar, inténtalo de nuevo",
+    "pairedDevices": "Dispositivos emparejados",
+    "pairedDevicesHint": "Detección automática entre redes, persiste tras reiniciar el navegador",
+    "pairedDevicesCount": "Dispositivos emparejados ({{count}})",
+    "noPairedDevices": "Aún no hay dispositivos emparejados",
+    "autoAccept": "Autoaceptar",
+    "autoAcceptHint": "Aceptar automáticamente archivos de este dispositivo tras verificar su identidad",
+    "unpair": "Desemparejar",
+    "confirmUnpair": "¿Seguro que deseas desemparejar \"<strong>{{name}}</strong>\"?<br><br><span style=\"color: var(--text-muted)\">El secreto compartido se eliminará de este dispositivo y se notificará al otro dispositivo.</span>",
+    "unpaired": "{{name}} desemparejado",
+    "remoteUnpaired": "{{name}} desemparejó este dispositivo",
+    "pairedBadge": "Emparejado",
+    "pairedBadgeTitle": "Dispositivo emparejado permanentemente — descubierto automáticamente mediante sala privada",
+    "limitReached": "Se alcanzó el límite máximo de {{max}} dispositivos emparejados."
   }
 }
