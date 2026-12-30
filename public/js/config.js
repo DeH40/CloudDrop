@@ -145,3 +145,12 @@ export const ROOM = {
   // Password requirements
   PASSWORD_MIN_LENGTH: 6,
 };
+// =============================================================================
+// Device Pairing Configuration
+// =============================================================================
+export const PAIRING = {
+  MAX_PAIRED_DEVICES: 10,
+  CODE_LENGTH: 6,
+  CODE_PATTERN: /^\d{6}$/,
+  CODE_TTL_MS: 5 * 60 * 1000, // 5 minutes
+};

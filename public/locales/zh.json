@@ -59,7 +59,8 @@
       "connecting": "正在连接主服务器..."
     },
     "reconnect": "重连",
-    "reconnectTooltip": "立即重新连接服务器"
+    "reconnectTooltip": "立即重新连接服务器",
+    "pairDevice": "配对设备"
   },
   "emptyState": {
     "title": "等待设备加入",
@@ -308,7 +309,8 @@
     "send": "发送",
     "share": "分享",
     "settings": "设置",
-    "mobileNavLabel": "主导航"
+    "mobileNavLabel": "主导航",
+    "pair": "配对"
   },
   "quickActions": {
     "title": "发送到...",
@@ -368,5 +370,39 @@
     "skipToMain": "跳至主要内容",
     "mainHeading": "CloudDrop - 安全 P2P 文件共享",
     "peersHeading": "在线设备"
+  },
+  "pairing": {
+    "title": "配对设备",
+    "showCode": "显示配对码",
+    "enterCode": "输入配对码",
+    "scanSubtitle": "在另一台设备上扫描二维码，即可跨网络永久配对",
+    "enterSubtitle": "输入另一台设备上显示的 6 位配对码。",
+    "copyCode": "复制配对码",
+    "codeCopied": "配对码已复制",
+    "newCode": "重新生成",
+    "expiresIn": "剩余有效期 {{time}}",
+    "codeExpired": "配对码已过期，请点击重新生成",
+    "connectDevice": "连接设备",
+    "waitingConfirmation": "正在等待对方设备确认...",
+    "invalidCodeFormat": "请输入完整的 6 位数字配对码",
+    "codeInvalid": "配对码不存在或已使用",
+    "incomingRequest": "收到配对请求",
+    "confirmPair": "确认配对",
+    "pairedSuccess": "已与 {{name}} 完成配对",
+    "rejected": "对方已拒绝配对请求",
+    "failed": "配对失败，请重试",
+    "pairedDevices": "已配对设备",
+    "pairedDevicesHint": "跨网络自动发现，重启浏览器后依然有效",
+    "pairedDevicesCount": "已配对设备 ({{count}})",
+    "noPairedDevices": "暂无已配对设备",
+    "autoAccept": "自动接收",
+    "autoAcceptHint": "完成设备身份校验后自动接收来自此已配对设备的文件",
+    "unpair": "取消配对",
+    "confirmUnpair": "确定要取消与「<strong>{{name}}</strong>」的配对吗？<br><br><span style=\"color: var(--text-muted)\">本地共享密钥将被删除，并通知对方断开配对。</span>",
+    "unpaired": "已取消与 {{name}} 的配对",
+    "remoteUnpaired": "{{name}} 已取消与此设备的配对",
+    "pairedBadge": "已配对",
+    "pairedBadgeTitle": "已永久配对的设备 — 通过私密房间跨网络自动发现",
+    "limitReached": "已达到最多 {{max}} 台已配对设备上限，请先取消配对其他设备"
   }
 }

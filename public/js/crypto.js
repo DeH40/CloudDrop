@@ -9,7 +9,8 @@ import { debugLog } from './logger.js';
 // 设备身份 IndexedDB 存储（CryptoKey 可结构化克隆且保持不可导出）
 // =============================================================================
 const IDENTITY_DB_NAME = 'clouddrop-identity';
-const IDENTITY_DB_VERSION = 1;
+const IDENTITY_DB_VERSION = 2;
+const PAIRED_DEVICES_STORE = 'paired_devices';
 let identityDbPromise = null;
 
 // 复用单一 TextEncoder，避免每个分块重复分配实例
@@ -37,6 +38,9 @@ function openIdentityDb() {
         if (!req.result.objectStoreNames.contains('keys')) {
           req.result.createObjectStore('keys');
         }
+        if (!req.result.objectStoreNames.contains(PAIRED_DEVICES_STORE)) {
+          req.result.createObjectStore(PAIRED_DEVICES_STORE, { keyPath: 'secretHash' });
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error || new Error('identity db open failed'));
@@ -62,6 +66,101 @@ async function idbPut(key, value) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction('keys', 'readwrite');
     tx.objectStore('keys').put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// =============================================================================
+// Paired Devices IndexedDB Storage (room_secrets model)
+// =============================================================================
+
+/**
+ * Generate a 256-bit cryptographically random pairing secret (64 hex chars)
+ * @returns {string}
+ */
+export function generatePairingSecret() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Derive a deterministic 32-char hex paired room hash from a 256-bit secret.
+ * Sent as ?pairRoom=<hash> so the plaintext secret never leaves the paired devices.
+ * @param {string} secret
+ * @returns {Promise<string>}
+ */
+export async function derivePairedRoomHash(secret) {
+  const data = new TextEncoder().encode(`clouddrop-pair:${secret}`);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(hashBuffer))
+    .slice(0, 16)
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/**
+ * Load all paired device records from IndexedDB
+ * @returns {Promise<Array<object>>}
+ */
+export async function getAllPairedDevices() {
+  const db = await openIdentityDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PAIRED_DEVICES_STORE, 'readonly');
+    const req = tx.objectStore(PAIRED_DEVICES_STORE).getAll();
+    req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/**
+ * Save or overwrite a paired device record in IndexedDB
+ * @param {object} record
+ * @returns {Promise<void>}
+ */
+export async function savePairedDevice(record) {
+  const db = await openIdentityDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PAIRED_DEVICES_STORE, 'readwrite');
+    tx.objectStore(PAIRED_DEVICES_STORE).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/**
+ * Partially update a paired device record in IndexedDB
+ * @param {string} secretHash
+ * @param {object} patch
+ * @returns {Promise<object|null>}
+ */
+export async function updatePairedDevice(secretHash, patch) {
+  const db = await openIdentityDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PAIRED_DEVICES_STORE, 'readwrite');
+    const store = tx.objectStore(PAIRED_DEVICES_STORE);
+    const getReq = store.get(secretHash);
+    let updated = null;
+    getReq.onsuccess = () => {
+      if (!getReq.result) return;
+      updated = { ...getReq.result, ...patch, secretHash };
+      store.put(updated);
+    };
+    tx.oncomplete = () => resolve(updated);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/**
+ * Delete a paired device record from IndexedDB
+ * @param {string} secretHash
+ * @returns {Promise<void>}
+ */
+export async function deletePairedDevice(secretHash) {
+  const db = await openIdentityDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PAIRED_DEVICES_STORE, 'readwrite');
+    tx.objectStore(PAIRED_DEVICES_STORE).delete(secretHash);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -142,6 +241,19 @@ export class CryptoManager {
     this._devicePublicKeyPromise = null;
     this.identityPersistent = false; // 身份密钥是否成功持久化到 IndexedDB
     this.peerPublicKeys = new Map(); // peerId -> base64 SPKI（安全码计算）
+    this.pairedRoomPeerIds = new Set(); // peerIds connected via paired secret rooms (no manual room password layer)
+  }
+
+  /**
+   * Mark whether a peer is communicating over a paired secret room.
+   * Paired rooms retain ECDH + AES-256-GCM encryption without applying an unrelated manual room password.
+   */
+  setPeerPairedRoom(peerId, isPairedRoom) {
+    if (isPairedRoom) {
+      this.pairedRoomPeerIds.add(peerId);
+    } else {
+      this.pairedRoomPeerIds.delete(peerId);
+    }
   }
 
   /**
@@ -382,9 +494,10 @@ export class CryptoManager {
     let roomIv = null;
     const aadBytes = encodeAad(aad);
 
-    // Layer 1: Room-level encryption (if password is set)
+    // Layer 1: Room-level encryption (if password is set and peer is in the manual room)
     // AAD 同样绑定 room 层：主动信令 MITM 无法把内层密文换序重封装
-    if (this.hasRoomPassword()) {
+    const useRoomLayer = this.hasRoomPassword() && !this.pairedRoomPeerIds.has(peerId);
+    if (useRoomLayer) {
       const roomEncrypted = await this.encryptWithRoomKey(data, aadBytes);
       data = roomEncrypted.encrypted;
       roomIv = roomEncrypted.iv;
@@ -467,9 +580,9 @@ export class CryptoManager {
       throw new Error('Invalid chunk frame');
     }
 
-    // 加密降级防护：密码房间必须带 room 层，非密码房间不得出现 room 层。
+    // 加密降级防护：密码房间必须带 room 层，非密码房间（含配对房间）不得出现 room 层。
     // 否则信令中间人可注入仅 ECDH 层的数据绕过房间加密。
-    const hasRoomKey = this.hasRoomPassword();
+    const hasRoomKey = this.hasRoomPassword() && !this.pairedRoomPeerIds.has(peerId);
     if (hasRoomKey && roomIvLength !== 12) {
       throw new Error('Missing room encryption layer');
     }
@@ -511,6 +624,7 @@ export class CryptoManager {
   removePeer(peerId) {
     this.sharedSecrets.delete(peerId);
     this.peerPublicKeys.delete(peerId);
+    this.pairedRoomPeerIds.delete(peerId);
   }
 
   /**

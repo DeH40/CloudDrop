@@ -403,9 +403,10 @@ export class WebRTCManager {
    * We use peerId comparison - the lexicographically smaller ID is polite
    */
   _isPolite(peerId) {
-    // If we don't have our own ID yet, be polite by default
-    if (!this._myPeerId) return true;
-    return this._myPeerId < peerId;
+    // Use room-specific peer ID for paired rooms when available
+    const myId = this._myPeerIds?.get(peerId) || this._myPeerId;
+    if (!myId) return true;
+    return myId < peerId;
   }
 
   /**
@@ -417,6 +418,18 @@ export class WebRTCManager {
   }
 
   /**
+   * Set our room-specific peer ID for a peer discovered via a paired secret room
+   */
+  setMyPeerIdForPeer(peerId, myPeerId) {
+    if (!this._myPeerIds) this._myPeerIds = new Map();
+    if (myPeerId) {
+      this._myPeerIds.set(peerId, myPeerId);
+    } else {
+      this._myPeerIds.delete(peerId);
+    }
+  }
+
+  /**
    * Set current room code (used for binding ephemeral ECDH key signatures)
    */
   setRoomCode(roomCode) {
@@ -425,24 +438,24 @@ export class WebRTCManager {
   }
 
   /**
-   * Resolve current room code from explicit state or callback
+   * Resolve current room code for a given peer from callback or explicit state
    */
-  _getRoomCode() {
-    if (this._roomCode) return this._roomCode;
+  _getRoomCode(peerId) {
     if (typeof this.getRoomCode === 'function') {
-      return this.getRoomCode() || null;
+      const resolved = this.getRoomCode(peerId);
+      if (resolved) return resolved;
     }
-    return null;
+    return this._roomCode || null;
   }
 
   /**
    * Export our ephemeral ECDH public key and sign it with our persistent deviceKey
    * when roomCode and peerId are available.
    */
-  async _exportSignedPublicKey() {
+  async _exportSignedPublicKey(peerId) {
     const publicKey = await this.crypto.exportPublicKey();
-    const roomCode = this._getRoomCode();
-    const myPeerId = this._myPeerId;
+    const roomCode = this._getRoomCode(peerId);
+    const myPeerId = (peerId && this._myPeerIds?.get(peerId)) || this._myPeerId;
     if (!roomCode || !myPeerId) {
       return { publicKey, publicKeySignature: null };
     }
@@ -478,7 +491,7 @@ export class WebRTCManager {
       : null;
 
     if (peerDeviceKey) {
-      const roomCode = this._getRoomCode();
+      const roomCode = this._getRoomCode(peerId);
       if (!roomCode) {
         console.warn(`[WebRTC] Rejected ECDH key from ${peerId} (${source}): missing roomCode`);
         return false;
@@ -926,7 +939,7 @@ export class WebRTCManager {
       const offer = await pc.createOffer({ iceRestart: true });
       await pc.setLocalDescription(offer);
 
-      const { publicKey, publicKeySignature } = await this._exportSignedPublicKey();
+      const { publicKey, publicKeySignature } = await this._exportSignedPublicKey(peerId);
       const offerData = publicKeySignature
         ? { sdp: offer, publicKey, publicKeySignature, iceRestart: true }
         : { sdp: offer, publicKey, iceRestart: true };
@@ -1021,7 +1034,7 @@ export class WebRTCManager {
       const channel = pc.createDataChannel('file-transfer', { ordered: true });
       this.setupDataChannel(peerId, channel);
 
-      const { publicKey, publicKeySignature } = await this._exportSignedPublicKey();
+      const { publicKey, publicKeySignature } = await this._exportSignedPublicKey(peerId);
 
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
@@ -1094,7 +1107,7 @@ export class WebRTCManager {
       // Flush pending candidates after setting remote description
       await this._flushPendingCandidates(peerId, pc);
 
-      const { publicKey, publicKeySignature } = await this._exportSignedPublicKey();
+      const { publicKey, publicKeySignature } = await this._exportSignedPublicKey(peerId);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
 
@@ -2797,7 +2810,7 @@ export class WebRTCManager {
    * Exchange encryption keys via signaling server (for relay mode)
    */
   async _exchangeKeysViaSignaling(peerId) {
-    const { publicKey, publicKeySignature } = await this._exportSignedPublicKey();
+    const { publicKey, publicKeySignature } = await this._exportSignedPublicKey(peerId);
     const payload = publicKeySignature ? { publicKey, publicKeySignature } : { publicKey };
 
     // Send our public key
@@ -2831,7 +2844,7 @@ export class WebRTCManager {
       if (!this._keyExchangeSent) this._keyExchangeSent = new Set();
       this._keyExchangeSent.add(peerId);
 
-      const { publicKey, publicKeySignature } = await this._exportSignedPublicKey();
+      const { publicKey, publicKeySignature } = await this._exportSignedPublicKey(peerId);
       const payload = publicKeySignature ? { publicKey, publicKeySignature } : { publicKey };
       this.signaling.send({
         type: 'key-exchange',
@@ -3216,7 +3229,7 @@ export class WebRTCManager {
       const channel = pc.createDataChannel('file-transfer', { ordered: true });
       this.setupDataChannel(peerId, channel);
 
-      const { publicKey, publicKeySignature } = await this._exportSignedPublicKey();
+      const { publicKey, publicKeySignature } = await this._exportSignedPublicKey(peerId);
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
 

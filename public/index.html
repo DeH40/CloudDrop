@@ -103,6 +103,13 @@
             </svg>
           </button>
         </div>
+        <button class="btn-pair-device" id="pairDeviceBtn" type="button" data-i18n-title="pairing.title" title="配对设备">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
+          <span data-i18n="header.pairDevice">配对设备</span>
+        </button>
         <span class="connection-status" id="connectionStatus">
           <span class="status-dot"></span>
           <span class="status-text" data-i18n="common.connecting">连接中...</span>
@@ -371,6 +378,13 @@
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
             </svg>
             <span data-i18n="emptyState.joinRoomBtn">加入其他房间</span>
+          </button>
+          <button class="empty-action-btn" id="emptyPairDevice">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="4" width="12" height="10" rx="2" />
+              <rect x="14" y="8" width="8" height="12" rx="2" />
+            </svg>
+            <span data-i18n="header.pairDevice">配对设备</span>
           </button>
         </div>
         <!-- Quick Join Room Input -->
@@ -1027,6 +1041,14 @@
           <span class="mobile-nav-label" data-i18n="navigation.room">房间</span>
         </button>
 
+        <button class="mobile-nav-btn" id="navPair" data-nav="pair">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
+          <span class="mobile-nav-label" data-i18n="navigation.pair">配对</span>
+        </button>
+
         <button class="mobile-nav-btn primary" id="navSend" data-nav="send">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
             <path d="M12 5v14M5 12h14" />
@@ -1211,6 +1233,19 @@
               </label>
             </div>
           </div>
+          <!-- Paired Devices Section -->
+          <div class="settings-section">
+            <div class="settings-row">
+              <div>
+                <label class="settings-label" data-i18n="pairing.pairedDevices">已配对设备</label>
+                <p class="settings-hint" data-i18n="pairing.pairedDevicesHint">跨网络自动发现，重启浏览器后依然有效</p>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="settingsPairDeviceBtn" type="button" data-i18n="header.pairDevice">配对设备</button>
+            </div>
+            <div class="paired-devices-list" id="mobilePairedDevicesList">
+              <p class="trusted-empty" data-i18n="pairing.noPairedDevices">暂无已配对设备</p>
+            </div>
+          </div>
           <!-- Trusted Devices Section -->
           <div class="settings-section">
             <label class="settings-label" data-i18n="settings.trustedDevices">信任的设备</label>
@@ -1322,6 +1357,16 @@
             </label>
           </div>
         </div>
+        <!-- Paired Devices Section -->
+        <div class="settings-popover-section">
+          <div class="settings-popover-section-header">
+            <span class="settings-popover-label" data-i18n="pairing.pairedDevices">已配对设备</span>
+            <button class="btn-popover-pair" id="popoverPairDeviceBtn" type="button" data-i18n="header.pairDevice">配对设备</button>
+          </div>
+          <div class="settings-popover-paired-list" id="popoverPairedDevicesList">
+            <p class="settings-popover-empty" data-i18n="pairing.noPairedDevices">暂无已配对设备</p>
+          </div>
+        </div>
         <!-- Trusted Devices Section -->
         <div class="settings-popover-section">
           <div class="settings-popover-section-header">
@@ -1369,6 +1414,95 @@
             </svg>
             <span data-i18n="share.copyLink">复制链接</span>
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pair Device Modal -->
+    <div class="modal" id="pairDeviceModal">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content pair-modal">
+        <div class="modal-header pair-modal-header">
+          <div class="pair-modal-title-group">
+            <span class="pair-modal-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="4" width="13" height="10" rx="2" />
+                <path d="M6 18h5" />
+                <rect x="15" y="9" width="7" height="11" rx="1.5" />
+              </svg>
+            </span>
+            <h3 class="modal-title" data-i18n="pairing.title">配对设备</h3>
+          </div>
+          <button class="modal-close" id="pairDeviceModalClose" type="button" aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body pair-modal-body">
+          <!-- Segmented Tabs -->
+          <div class="pair-tabs" role="tablist">
+            <button class="pair-tab active" id="pairTabShow" type="button" role="tab" aria-selected="true" data-i18n="pairing.showCode">显示配对码</button>
+            <button class="pair-tab" id="pairTabEnter" type="button" role="tab" aria-selected="false" data-i18n="pairing.enterCode">输入配对码</button>
+          </div>
+
+          <!-- Show Code Panel -->
+          <div class="pair-panel" id="pairPanelShow">
+            <div class="pair-qr-frame">
+              <canvas id="pairQRCode" width="156" height="156"></canvas>
+            </div>
+            <p class="pair-subtitle" data-i18n="pairing.scanSubtitle">在另一台设备上扫描二维码，即可跨网络永久配对</p>
+            <div class="pair-code-card">
+              <div class="pair-code-value" id="pairCodeDisplay">--- ---</div>
+              <div class="pair-code-meta">
+                <span class="pair-code-countdown" id="pairCodeCountdown"></span>
+                <button class="pair-inline-btn" id="pairRefreshCodeBtn" type="button" style="display: none;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M23 4v6h-6" />
+                    <path d="M1 20v-6h6" />
+                    <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+                  </svg>
+                  <span data-i18n="pairing.newCode">重新生成</span>
+                </button>
+                <button class="pair-inline-btn" id="pairCopyCodeBtn" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="9" y="9" width="13" height="13" rx="2" />
+                    <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+                  </svg>
+                  <span id="pairCopyCodeText" data-i18n="pairing.copyCode">复制配对码</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Incoming Pairing Confirmation Banner -->
+            <div class="pair-request-banner" id="pairRequestBanner" style="display: none;">
+              <div class="pair-request-info">
+                <div class="pair-request-title" data-i18n="pairing.incomingRequest">收到配对请求</div>
+                <div class="pair-request-peer" id="pairRequestPeerName">-</div>
+                <div class="pair-request-meta" id="pairRequestPeerMeta"></div>
+              </div>
+              <div class="pair-request-actions">
+                <button class="btn btn-secondary btn-sm" id="pairRequestReject" type="button" data-i18n="common.decline">拒绝</button>
+                <button class="btn btn-primary btn-sm" id="pairRequestConfirm" type="button" data-i18n="pairing.confirmPair">确认配对</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Enter Code Panel -->
+          <div class="pair-panel pair-panel-enter" id="pairPanelEnter" style="display: none;">
+            <p class="pair-subtitle" data-i18n="pairing.enterSubtitle">输入另一台设备上显示的 6 位配对码。</p>
+            <input type="text" class="pair-code-input" id="pairCodeInput" maxlength="7" inputmode="numeric" autocomplete="off" placeholder="000 000" aria-label="6-digit pairing code">
+            <button class="btn btn-primary pair-connect-btn" id="pairConnectBtn" type="button" data-i18n="pairing.connectDevice">连接设备</button>
+            <p class="pair-enter-status" id="pairEnterStatus" style="display: none;"></p>
+          </div>
+
+          <!-- Modal Footer: Paired Devices List -->
+          <div class="pair-modal-footer">
+            <h3 class="pair-modal-footer-title" id="pairModalDevicesCount">PAIRED DEVICES (0)</h3>
+            <div class="paired-devices-list" id="pairModalDevicesList">
+              <p class="paired-empty" data-i18n="pairing.noPairedDevices">暂无已配对设备</p>
+            </div>
+          </div>
         </div>
       </div>
     </div>

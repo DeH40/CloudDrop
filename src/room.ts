@@ -77,11 +77,14 @@ export function isAllowedWebSocketOrigin(
 }
 
 interface SignalingMessage {
-  type: 'join' | 'offer' | 'answer' | 'ice-candidate' | 'peer-joined' | 'peer-left' | 'relay-data' | 'name-changed' | 'key-exchange' | 'file-request' | 'file-response' | 'file-cancel' | 'identity-challenge' | 'identity-response' | 'set-password' | 'set-password-result' | 'room-locked' | 'auth' | 'auth-success' | 'challenge';
+  type: 'join' | 'offer' | 'answer' | 'ice-candidate' | 'peer-joined' | 'peer-left' | 'relay-data' | 'name-changed' | 'key-exchange' | 'file-request' | 'file-response' | 'file-cancel' | 'identity-challenge' | 'identity-response' | 'set-password' | 'set-password-result' | 'room-locked' | 'auth' | 'auth-success' | 'challenge' | 'pair-init' | 'pair-join' | 'pair-confirm' | 'pair-reject' | 'unpair';
   from?: string;
   to?: string;
   data?: unknown;
 }
+
+export type RoomMode = 'standard' | 'paired' | 'pairing';
+export type PairRole = 'initiator' | 'joiner';
 
 export type DeviceType = 'desktop' | 'mobile' | 'tablet';
 
@@ -119,12 +122,18 @@ interface PeerAttachment {
   deviceType?: DeviceType;
   browserInfo?: string;
   deviceKey?: string; // 持久设备身份公钥（防伪造信任）
+  publicKey?: string; // 配对握手临时 ECDH 公钥
   isAuthenticated?: boolean;
   authChallenge?: string;
   authAttempts?: number; // Track failed attempts per connection
   clientBucket?: string; // 客户端网段桶（/24 或 /64 哈希），per-IP 爆破计数用
   connectedAt?: number; // WebSocket 建立连接时间戳（未认证连接超时回收用）
   joinedAt?: number; // 加入房间时间戳（设密在场要求）
+  roomMode?: RoomMode;
+  pairRole?: PairRole;
+  pairCode?: string;
+  pairExpiresAt?: number;
+  pairConsumed?: boolean;
 }
 
 interface AuthFailureCounter {
@@ -179,6 +188,8 @@ export class Room {
   private static readonly AUTH_FAILURE_WINDOW = 10 * 60 * 1000; // 10 minutes
   private static readonly ROOM_CLAIM_MIN_PRESENCE = 3000; // 设密前需在房间内最短 3 秒
   private static readonly SECURE_ROOM_TTL = 600000; // 10 minutes
+  private static readonly PAIRING_CODE_TTL = 5 * 60 * 1000; // 5 minutes
+  private pairingConsumed = false; // Single-use guard for active pairing session
 
   constructor(state: DurableObjectState, env: Env) {
     this.state = state;
@@ -309,13 +320,20 @@ export class Room {
 
     const roomDeadline = this.passwordHash !== null ? this.inactivityDeadline : null;
 
+    let pairingExpiry: number | null = null;
+    for (const ws of this.state.getWebSockets()) {
+      if (exclude?.has(ws) || !this.isSocketOpen(ws)) continue;
+      const att = this.readAttachment(ws);
+      if (att?.roomMode === 'pairing' && typeof att.pairExpiresAt === 'number') {
+        pairingExpiry = pairingExpiry === null ? att.pairExpiresAt : Math.min(pairingExpiry, att.pairExpiresAt);
+      }
+    }
+
     let nextAlarm: number | null = null;
-    if (unauthExpiry !== null && roomDeadline !== null) {
-      nextAlarm = Math.min(unauthExpiry, roomDeadline);
-    } else if (unauthExpiry !== null) {
-      nextAlarm = unauthExpiry;
-    } else if (roomDeadline !== null) {
-      nextAlarm = roomDeadline;
+    for (const candidate of [unauthExpiry, roomDeadline, pairingExpiry]) {
+      if (candidate !== null) {
+        nextAlarm = nextAlarm === null ? candidate : Math.min(nextAlarm, candidate);
+      }
     }
 
     if (nextAlarm !== null) {
@@ -335,6 +353,19 @@ export class Room {
     // 1. Always prune expired unauthenticated sockets without affecting authenticated peers
     const { closedSockets, earliestUnauthenticatedExpiry } =
       this.sweepExpiredUnauthenticatedSockets(now);
+
+    // 1b. Expire any stale pairing sockets past PAIRING_CODE_TTL
+    for (const ws of this.state.getWebSockets()) {
+      if (closedSockets.has(ws) || !this.isSocketOpen(ws)) continue;
+      const att = this.readAttachment(ws);
+      if (att?.roomMode === 'pairing' && att.pairExpiresAt && now >= att.pairExpiresAt) {
+        try {
+          this.sendErrorFrame(ws, 'PAIR_CODE_EXPIRED', 'Pairing code expired');
+          ws.close(4010, 'Pairing code expired');
+        } catch (e) { /* ignore */ }
+        closedSockets.add(ws);
+      }
+    }
 
     // 2. Check if room has any AUTHENTICATED peers remaining
     const hasAuthenticatedUsers = this.hasAuthenticatedSockets(closedSockets);
@@ -399,6 +430,11 @@ export class Room {
    */
   private async handleSetPasswordViaWs(ws: WebSocket, msg: SignalingMessage): Promise<void> {
     const attachment = ws.deserializeAttachment() as PeerAttachment | null;
+
+    if (attachment?.roomMode === 'paired' || attachment?.roomMode === 'pairing') {
+      this.sendErrorFrame(ws, 'FORBIDDEN', 'Paired rooms do not support room passwords');
+      return;
+    }
 
     // 未加入房间的连接不能设置密码
     if (!attachment?.id) {
@@ -492,8 +528,12 @@ export class Room {
       return new Response('Too many connections from this network', { status: 429 });
     }
 
-    // Get room code from header (passed by index.ts)
+    // Get room code and mode from headers (passed by index.ts)
     const roomCode = request.headers.get('X-Room-Code') || '';
+    const rawRoomMode = request.headers.get('X-Room-Mode');
+    const roomMode: RoomMode = rawRoomMode === 'paired' || rawRoomMode === 'pairing' ? rawRoomMode : 'standard';
+    const rawPairRole = request.headers.get('X-Pair-Role');
+    const pairRole: PairRole | undefined = rawPairRole === 'initiator' || rawPairRole === 'joiner' ? rawPairRole : undefined;
 
     // Create WebSocket pair
     const pair = new WebSocketPair();
@@ -505,15 +545,19 @@ export class Room {
 
     // Generate challenge nonce
     const nonce = crypto.randomUUID();
+    const requiresPassword = roomMode === 'standard' && this.passwordHash !== null;
 
     // Initialize attachment with isAuthenticated: false if password is set
-    // If no password, they are implicitly authenticated
+    // If no password (or paired/pairing room), they are implicitly authenticated
     server.serializeAttachment({
-      isAuthenticated: this.passwordHash === null,
+      isAuthenticated: !requiresPassword,
       authChallenge: nonce,
       authAttempts: 0,
       clientBucket,
       connectedAt: now,
+      roomMode,
+      pairRole,
+      pairCode: roomMode === 'pairing' ? roomCode : undefined,
     });
 
     // Initialize rate limiter for this connection
@@ -521,7 +565,7 @@ export class Room {
 
     // If password is required, send challenge immediately (携带房间号：
     // 无本地密码的客户端需要它来引导输入密码，自动分配房间此前拿不到 roomCode)
-    if (this.passwordHash !== null) {
+    if (requiresPassword) {
       server.send(JSON.stringify({
         type: 'challenge',
         data: { nonce, roomCode }
@@ -621,8 +665,15 @@ export class Room {
 
       // Check authentication
       const attachment = ws.deserializeAttachment() as PeerAttachment | null;
+
+      // Short-lived pairing handshake mode: only allow pairing control messages
+      if (attachment?.roomMode === 'pairing') {
+        await this.handlePairingMessage(ws, msg, attachment);
+        return;
+      }
+
       // If room has password and user is not authenticated yet
-      if (this.passwordHash !== null) {
+      if (attachment?.roomMode !== 'paired' && this.passwordHash !== null) {
         const isAuthenticated = attachment?.isAuthenticated === true;
         
         if (!isAuthenticated) {
@@ -673,6 +724,9 @@ export class Room {
           break;
         case 'name-changed':
           await this.handleNameChanged(ws, msg);
+          break;
+        case 'unpair':
+          await this.handleUnpair(ws);
           break;
       }
     } catch (error) {
@@ -1087,7 +1141,7 @@ export class Room {
     );
     const validatedDeviceKey = isDuplicateDeviceKey ? '' : candidateDeviceKey;
 
-    // Create peer attachment data (preserve clientBucket & connectedAt for cap enforcement)
+    // Create peer attachment data (preserve roomMode, clientBucket & connectedAt for cap enforcement)
     const attachment: PeerAttachment = {
       id: peerId,
       name: sanitizedName,
@@ -1098,6 +1152,7 @@ export class Room {
       clientBucket: oldAttachment?.clientBucket,
       connectedAt: oldAttachment?.connectedAt,
       joinedAt: Date.now(),
+      roomMode: oldAttachment?.roomMode || 'standard',
     };
 
     // 先更新附件，再同步缓存（休眠唤醒后缓存为 null 时从最新附件重建，
@@ -1284,5 +1339,248 @@ export class Room {
       from: senderId,
       data: { name: sanitizedName }
     }, senderId);
+  }
+
+  /**
+   * Handle unpair notification in a paired secret room
+   */
+  private async handleUnpair(ws: WebSocket): Promise<void> {
+    const attachment = ws.deserializeAttachment() as PeerAttachment | null;
+    if (!attachment?.id || attachment.roomMode !== 'paired') return;
+
+    this.broadcast({
+      type: 'unpair',
+      from: attachment.id,
+      data: {}
+    }, attachment.id);
+  }
+
+  /**
+   * Find an active pairing WebSocket by role (survives hibernation via attachments)
+   */
+  private findPairingSocket(role: PairRole, excludeWs?: WebSocket): { ws: WebSocket; attachment: PeerAttachment } | null {
+    for (const sock of this.state.getWebSockets()) {
+      if (sock === excludeWs) continue;
+      if (sock.readyState !== WS_READY_STATE.OPEN) continue;
+      const att = sock.deserializeAttachment() as PeerAttachment | null;
+      if (att?.roomMode === 'pairing' && att.pairRole === role && att.pairExpiresAt) {
+        return { ws: sock, attachment: att };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Handle short-lived pairing handshake messages.
+   * Ephemeral only: never persists plaintext pairing secrets in Durable Object storage.
+   * Enforces 5-minute TTL and single-use completion.
+   */
+  private async handlePairingMessage(ws: WebSocket, msg: SignalingMessage, attachment: PeerAttachment): Promise<void> {
+    const now = Date.now();
+
+    if (msg.type === 'pair-init') {
+      if (attachment.pairRole !== 'initiator') {
+        this.sendErrorFrame(ws, 'FORBIDDEN', 'Only initiator can initialize pairing');
+        return;
+      }
+
+      // Check if another active, non-expired initiator already holds this 6-digit code
+      const existing = this.findPairingSocket('initiator', ws);
+      if (existing && existing.attachment.pairExpiresAt && now < existing.attachment.pairExpiresAt && !existing.attachment.pairConsumed) {
+        this.sendErrorFrame(ws, 'PAIR_CODE_IN_USE', 'Pairing code is already in use');
+        ws.close(4011, 'PAIR_CODE_IN_USE');
+        return;
+      }
+
+      const initData = (msg.data && typeof msg.data === 'object' ? msg.data : {}) as {
+        name?: unknown;
+        deviceType?: unknown;
+        browserInfo?: unknown;
+        deviceKey?: unknown;
+        publicKey?: unknown;
+      };
+
+      const expiresAt = now + Room.PAIRING_CODE_TTL;
+      this.pairingConsumed = false;
+
+      const updated: PeerAttachment = {
+        ...attachment,
+        name: this.sanitizeString(initData.name, Room.MAX_NAME_LENGTH) || this.generateName(),
+        deviceType: normalizeDeviceType(initData.deviceType),
+        browserInfo: this.sanitizeString(initData.browserInfo, 100),
+        deviceKey: this.sanitizeString(initData.deviceKey, 500),
+        publicKey: this.sanitizeString(initData.publicKey, 500),
+        pairExpiresAt: expiresAt,
+        pairConsumed: false,
+      };
+      ws.serializeAttachment(updated);
+      this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+
+      // Schedule expiration alarm (no secrets are written to storage)
+      await this.state.storage.setAlarm(expiresAt);
+
+      ws.send(JSON.stringify({
+        type: 'pair-ready',
+        data: { code: attachment.pairCode || '', expiresAt }
+      }));
+      return;
+    }
+
+    if (msg.type === 'pair-join') {
+      if (attachment.pairRole !== 'joiner') {
+        this.sendErrorFrame(ws, 'FORBIDDEN', 'Only joiner can join pairing');
+        return;
+      }
+
+      const initiator = this.findPairingSocket('initiator', ws);
+      if (!initiator || this.pairingConsumed || initiator.attachment.pairConsumed) {
+        this.sendErrorFrame(ws, 'PAIR_CODE_INVALID', 'Invalid or already used pairing code');
+        ws.close(4012, 'PAIR_CODE_INVALID');
+        return;
+      }
+
+      if (!initiator.attachment.pairExpiresAt || now >= initiator.attachment.pairExpiresAt) {
+        this.sendErrorFrame(ws, 'PAIR_CODE_EXPIRED', 'Pairing code expired');
+        try {
+          this.sendErrorFrame(initiator.ws, 'PAIR_CODE_EXPIRED', 'Pairing code expired');
+          initiator.ws.close(4010, 'PAIR_CODE_EXPIRED');
+        } catch (e) { /* ignore */ }
+        ws.close(4010, 'PAIR_CODE_EXPIRED');
+        return;
+      }
+
+      // Only one active joiner per code at a time
+      const existingJoiner = this.findPairingSocket('joiner', ws);
+      if (existingJoiner) {
+        this.sendErrorFrame(ws, 'PAIR_CODE_IN_USE', 'Another device is already pairing with this code');
+        ws.close(4011, 'PAIR_CODE_IN_USE');
+        return;
+      }
+
+      const joinData = (msg.data && typeof msg.data === 'object' ? msg.data : {}) as {
+        name?: unknown;
+        deviceType?: unknown;
+        browserInfo?: unknown;
+        deviceKey?: unknown;
+        publicKey?: unknown;
+      };
+
+      const joinerAtt: PeerAttachment = {
+        ...attachment,
+        name: this.sanitizeString(joinData.name, Room.MAX_NAME_LENGTH) || this.generateName(),
+        deviceType: normalizeDeviceType(joinData.deviceType),
+        browserInfo: this.sanitizeString(joinData.browserInfo, 100),
+        deviceKey: this.sanitizeString(joinData.deviceKey, 500),
+        publicKey: this.sanitizeString(joinData.publicKey, 500),
+        pairExpiresAt: initiator.attachment.pairExpiresAt,
+      };
+      ws.serializeAttachment(joinerAtt);
+
+      // Forward pairing request to initiator for confirmation
+      try {
+        initiator.ws.send(JSON.stringify({
+          type: 'pair-request',
+          data: {
+            name: joinerAtt.name,
+            deviceType: joinerAtt.deviceType,
+            browserInfo: joinerAtt.browserInfo,
+            deviceKey: joinerAtt.deviceKey,
+            publicKey: joinerAtt.publicKey,
+          }
+        }));
+      } catch (e) {
+        this.sendErrorFrame(ws, 'PAIR_CODE_INVALID', 'Initiator disconnected');
+        ws.close(4012, 'PAIR_CODE_INVALID');
+      }
+      return;
+    }
+
+    if (msg.type === 'pair-confirm') {
+      if (attachment.pairRole !== 'initiator') {
+        this.sendErrorFrame(ws, 'FORBIDDEN', 'Only initiator can confirm pairing');
+        return;
+      }
+
+      if (this.pairingConsumed || attachment.pairConsumed) {
+        this.sendErrorFrame(ws, 'PAIR_CODE_USED', 'Pairing code already used');
+        ws.close(4012, 'PAIR_CODE_USED');
+        return;
+      }
+
+      if (!attachment.pairExpiresAt || now >= attachment.pairExpiresAt) {
+        this.sendErrorFrame(ws, 'PAIR_CODE_EXPIRED', 'Pairing code expired');
+        ws.close(4010, 'PAIR_CODE_EXPIRED');
+        return;
+      }
+
+      const joiner = this.findPairingSocket('joiner', ws);
+      if (!joiner) {
+        this.sendErrorFrame(ws, 'PAIR_PEER_GONE', 'Other device disconnected');
+        return;
+      }
+
+      const confirmData = (msg.data && typeof msg.data === 'object' ? msg.data : {}) as {
+        secret?: unknown;
+        encryptedSecret?: unknown;
+        iv?: unknown;
+      };
+
+      const secret = typeof confirmData.secret === 'string' && /^[a-f0-9]{64}$/i.test(confirmData.secret)
+        ? confirmData.secret
+        : undefined;
+      const encryptedSecret = typeof confirmData.encryptedSecret === 'string' && confirmData.encryptedSecret.length <= 512
+        ? confirmData.encryptedSecret
+        : undefined;
+      const iv = typeof confirmData.iv === 'string' && confirmData.iv.length <= 64
+        ? confirmData.iv
+        : undefined;
+
+      if (!secret && (!encryptedSecret || !iv)) {
+        this.sendErrorFrame(ws, 'INVALID_PAIR_SECRET', 'Invalid pairing secret payload');
+        return;
+      }
+
+      // Mark single-use BEFORE forwarding so no second handshake can ever succeed
+      this.pairingConsumed = true;
+      ws.serializeAttachment({ ...attachment, pairConsumed: true });
+
+      // Forward secret + initiator metadata directly to joiner (never persisted to DO storage)
+      try {
+        joiner.ws.send(JSON.stringify({
+          type: 'pair-confirmed',
+          data: {
+            ...(secret ? { secret } : {}),
+            ...(encryptedSecret && iv ? { encryptedSecret, iv } : {}),
+            name: attachment.name,
+            deviceType: attachment.deviceType,
+            browserInfo: attachment.browserInfo,
+            deviceKey: attachment.deviceKey,
+            publicKey: attachment.publicKey,
+          }
+        }));
+      } catch (e) {
+        this.sendErrorFrame(ws, 'PAIR_PEER_GONE', 'Failed to deliver pairing confirmation');
+        return;
+      }
+
+      ws.send(JSON.stringify({ type: 'pair-complete', data: {} }));
+
+      // Close both ephemeral pairing sockets immediately after handoff
+      try { joiner.ws.close(1000, 'Pairing complete'); } catch (e) { /* ignore */ }
+      try { ws.close(1000, 'Pairing complete'); } catch (e) { /* ignore */ }
+      return;
+    }
+
+    if (msg.type === 'pair-reject') {
+      if (attachment.pairRole !== 'initiator') return;
+      const joiner = this.findPairingSocket('joiner', ws);
+      if (joiner) {
+        try {
+          joiner.ws.send(JSON.stringify({ type: 'pair-rejected', data: {} }));
+          joiner.ws.close(4013, 'Pairing rejected');
+        } catch (e) { /* ignore */ }
+      }
+      return;
+    }
   }
 }

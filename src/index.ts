@@ -203,15 +203,40 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
     return withSecurityHeaders(new Response('Forbidden origin', { status: 403 }));
   }
 
-  // Check for explicit room parameter first
+  // Check for pairing handshake or paired secret room parameters first
+  const pairCode = url.searchParams.get('pairCode');
+  const pairRoom = url.searchParams.get('pairRoom');
   const explicitRoom = url.searchParams.get('room');
 
   let roomId: string;
   let roomCode: string; // User-friendly room code to display
+  let roomMode: 'standard' | 'paired' | 'pairing' = 'standard';
+  let pairRole = '';
 
-  if (explicitRoom && /^[a-zA-Z0-9]{6}$/.test(explicitRoom)) {
+  if (pairCode !== null) {
+    if (!/^\d{6}$/.test(pairCode)) {
+      return new Response('Invalid pairing code format', { status: 400 });
+    }
+    const roleParam = url.searchParams.get('pairRole');
+    if (roleParam !== 'initiator' && roleParam !== 'joiner') {
+      return new Response('Invalid pairing role', { status: 400 });
+    }
+    roomMode = 'pairing';
+    pairRole = roleParam;
+    roomCode = pairCode;
+    roomId = `pair-code-${pairCode}`;
+  } else if (pairRoom !== null) {
+    if (!/^[a-f0-9]{32}$/i.test(pairRoom)) {
+      return new Response('Invalid paired room identifier', { status: 400 });
+    }
+    const normalizedHash = pairRoom.toLowerCase();
+    roomMode = 'paired';
+    roomCode = `pair-${normalizedHash}`;
+    roomId = `pair-${normalizedHash}`;
+  } else if (explicitRoom && /^[a-zA-Z0-9]{6}$/.test(explicitRoom)) {
     // Explicit room code from URL parameter
     roomCode = explicitRoom.toUpperCase();
+    roomId = `room-${roomCode.toLowerCase()}`;
   } else {
     // Auto-assign room based on client IP
     const clientIP = request.headers.get('CF-Connecting-IP') ||
@@ -219,10 +244,8 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
                      'default';
     const ipHash = await generateRoomId(clientIP);
     roomCode = ipHash.substring(0, 6).toUpperCase();
+    roomId = `room-${roomCode.toLowerCase()}`;
   }
-
-  // Unified: roomId is always derived from roomCode
-  roomId = `room-${roomCode.toLowerCase()}`;
 
   // 客户端网段桶（IPv4 /24、IPv6 /64 哈希）：供房间内 per-IP 爆破计数。
   // 仅信任 Cloudflare 边缘注入的 CF-Connecting-IP；缺失时不合并到共享 'local-dev' 桶，
@@ -236,9 +259,15 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   // Forward the WebSocket request to the room with room info
   const wsUrl = new URL(request.url);
   wsUrl.pathname = '/ws';
-  // Pass room code via header so Room can include it in join response
+  // Pass room code and mode via headers so Room can handle pairing/paired rooms
   const headers = new Headers(request.headers);
   headers.set('X-Room-Code', roomCode);
+  headers.set('X-Room-Mode', roomMode);
+  if (pairRole) {
+    headers.set('X-Pair-Role', pairRole);
+  } else {
+    headers.delete('X-Pair-Role');
+  }
   if (ipBucket) {
     headers.set('X-Client-Bucket', ipBucket);
   } else {

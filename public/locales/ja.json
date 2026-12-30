@@ -59,7 +59,8 @@
       "connecting": "サーバーに接続中..."
     },
     "reconnect": "再接続",
-    "reconnectTooltip": "サーバーに今すぐ再接続"
+    "reconnectTooltip": "サーバーに今すぐ再接続",
+    "pairDevice": "デバイスをペアリング"
   },
   "emptyState": {
     "title": "デバイスを待機中",
@@ -308,7 +309,8 @@
     "send": "送信",
     "share": "共有",
     "settings": "設定",
-    "mobileNavLabel": "メインナビゲーション"
+    "mobileNavLabel": "メインナビゲーション",
+    "pair": "ペアリング"
   },
   "quickActions": {
     "title": "送信先...",
@@ -368,5 +370,39 @@
     "skipToMain": "メインコンテンツへスキップ",
     "mainHeading": "CloudDrop - 安全なP2Pファイル共有",
     "peersHeading": "接続中のデバイス"
+  },
+  "pairing": {
+    "title": "デバイスをペアリング",
+    "showCode": "コードを表示",
+    "enterCode": "コードを入力",
+    "scanSubtitle": "別のデバイスでQRコードをスキャンして、ネットワークを超えて永続的にペアリングします",
+    "enterSubtitle": "別のデバイスに表示されている6桁のペアリングコードを入力してください。",
+    "copyCode": "コードをコピー",
+    "codeCopied": "ペアリングコードをコピーしました",
+    "newCode": "新しいコード",
+    "expiresIn": "残り時間 {{time}}",
+    "codeExpired": "コードの有効期限が切れました。新しいコードを生成してください",
+    "connectDevice": "デバイスに接続",
+    "waitingConfirmation": "相手のデバイスでの確認を待っています...",
+    "invalidCodeFormat": "6桁の数字のペアリングコードを入力してください",
+    "codeInvalid": "ペアリングコードが見つからないか、すでに使用されています",
+    "incomingRequest": "ペアリングリクエスト",
+    "confirmPair": "ペアリングを確認",
+    "pairedSuccess": "{{name}} とペアリングしました",
+    "rejected": "ペアリングリクエストが拒否されました",
+    "failed": "ペアリングに失敗しました。もう一度お試しください",
+    "pairedDevices": "ペアリング済みデバイス",
+    "pairedDevicesHint": "ネットワークを超えて自動検出され、ブラウザ再起動後も維持されます",
+    "pairedDevicesCount": "ペアリング済みデバイス ({{count}})",
+    "noPairedDevices": "ペアリング済みのデバイスはありません",
+    "autoAccept": "自動受信",
+    "autoAcceptHint": "本人確認後にこのペアリング済みデバイスからのファイルを自動的に受信します",
+    "unpair": "ペアリング解除",
+    "confirmUnpair": "「<strong>{{name}}</strong>」のペアリングを解除しますか？<br><br><span style=\"color: var(--text-muted)\">共有シークレットがこのデバイスから削除され、相手にも通知されます。</span>",
+    "unpaired": "{{name}} のペアリングを解除しました",
+    "remoteUnpaired": "{{name}} がペアリングを解除しました",
+    "pairedBadge": "ペアリング済み",
+    "pairedBadgeTitle": "永続的にペアリングされたデバイス — プライベートシークレットルームで自動検出",
+    "limitReached": "ペアリング済みデバイスの上限（{{max}}台）に達しました。先に他のデバイスを解除してください。"
   }
 }
