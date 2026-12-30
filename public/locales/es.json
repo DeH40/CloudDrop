@@ -13,10 +13,8 @@
     "accept": "Aceptar",
     "decline": "Rechazar",
     "send": "Enviar",
-    "save": "Guardar",
     "copy": "Copiar",
     "copied": "Copiado",
-    "loading": "Cargando...",
     "connecting": "Conectando...",
     "connected": "Conectado",
     "disconnected": "Desconectado",
@@ -105,7 +103,6 @@
       "p2pTooltip": "Conexión P2P directa entre dispositivos, sin necesidad de retransmisión del servidor, más rápida y con menor latencia",
       "relay": "Transferencia por retransmisión",
       "relayTooltip": "Transferido a través de retransmisión del servidor, los datos aún están cifrados de extremo a extremo para una transmisión segura",
-      "connecting": "Conectando",
       "waiting": "Esperando confirmación"
     },
     "connection": {
@@ -122,18 +119,12 @@
     "cancelTransfer": "Cancelar transferencia",
     "transferCancelled": "Transferencia cancelada",
     "senderCancelled": "{{name}} canceló el envío",
-    "transferComplete": "Transferencia completada",
     "releaseToDrop": "Soltar para enviar archivo",
     "fileCount": {
       "one": "{{count}} archivo",
       "other": "{{count}} archivos"
     },
-    "deviceCount": {
-      "one": "{{count}} dispositivo",
-      "other": "{{count}} dispositivos"
-    },
     "transferIncomplete": "Transferencia fallida: archivo incompleto, reintente",
-    "safetyCodeTitle": "Código de seguridad: si ambos dispositivos muestran el mismo código, la conexión no ha sido manipulada",
     "safetyCodeClickHint": "Clic para verificación completa (palabras + QR + huella completa)",
     "safetyCodeUnavailable": "La clave del par aún no está lista",
     "keyChanged": "La clave del dispositivo cambió",
@@ -330,10 +321,6 @@
   },
   "errors": {
     "connectionFailed": "Conexión fallida",
-    "transferFailed": "Transferencia fallida",
-    "fileTooBig": "Archivo demasiado grande",
-    "unsupportedBrowser": "Navegador no soportado",
-    "networkError": "Error de red",
     "fileReadFailed": "Lectura de archivo fallida",
     "imageLoadFailed": "Carga de imagen fallida",
     "messageTooLarge": "El mensaje supera el límite de tamaño (256KB), envío fallido",
