@@ -251,10 +251,20 @@ export class I18n {
       element.setAttribute('alt', this.t(key));
     });
 
-    // Translate aria-label attributes (for landmarks and accessible names)
+    // Translate aria-label attributes (for landmarks and accessible names, with optional interpolation params)
     document.querySelectorAll('[data-i18n-aria-label]').forEach(element => {
       const key = element.getAttribute('data-i18n-aria-label');
-      element.setAttribute('aria-label', this.t(key));
+      if (!key) return;
+      const rawParams = element.getAttribute('data-i18n-aria-label-params') || element.getAttribute('data-i18n-params');
+      let params = {};
+      if (rawParams) {
+        try {
+          params = JSON.parse(rawParams);
+        } catch (error) {
+          console.warn(`[i18n] Invalid JSON params for data-i18n-aria-label="${key}":`, error);
+        }
+      }
+      element.setAttribute('aria-label', this.t(key, params));
     });
 
     // Translate HTML content (for elements that need HTML)

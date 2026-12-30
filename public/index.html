@@ -374,24 +374,36 @@
           </button>
         </div>
         <!-- Quick Join Room Input -->
-        <div class="quick-join-section">
-          <div class="quick-join-label" data-i18n="emptyState.quickJoinLabel">或直接输入房间号加入</div>
+        <fieldset class="quick-join-section">
+          <legend class="quick-join-label" data-i18n="emptyState.quickJoinLabel">或直接输入房间号加入</legend>
           <div class="quick-join-code-container">
             <div class="quick-join-code-inputs" id="quickJoinInputs">
-              <input type="text" class="code-digit" maxlength="1" data-index="0" autocomplete="off" inputmode="text">
+              <input type="text" class="code-digit" maxlength="1" data-index="0" autocomplete="off" inputmode="text"
+                data-i18n-aria-label="emptyState.quickJoinDigit" data-i18n-aria-label-params='{"index":1,"total":6}'
+                aria-label="房间号第 1 位（共 6 位）">
               <div class="code-separator"></div>
-              <input type="text" class="code-digit" maxlength="1" data-index="1" autocomplete="off" inputmode="text">
+              <input type="text" class="code-digit" maxlength="1" data-index="1" autocomplete="off" inputmode="text"
+                data-i18n-aria-label="emptyState.quickJoinDigit" data-i18n-aria-label-params='{"index":2,"total":6}'
+                aria-label="房间号第 2 位（共 6 位）">
               <div class="code-separator"></div>
-              <input type="text" class="code-digit" maxlength="1" data-index="2" autocomplete="off" inputmode="text">
+              <input type="text" class="code-digit" maxlength="1" data-index="2" autocomplete="off" inputmode="text"
+                data-i18n-aria-label="emptyState.quickJoinDigit" data-i18n-aria-label-params='{"index":3,"total":6}'
+                aria-label="房间号第 3 位（共 6 位）">
               <div class="code-separator"></div>
-              <input type="text" class="code-digit" maxlength="1" data-index="3" autocomplete="off" inputmode="text">
+              <input type="text" class="code-digit" maxlength="1" data-index="3" autocomplete="off" inputmode="text"
+                data-i18n-aria-label="emptyState.quickJoinDigit" data-i18n-aria-label-params='{"index":4,"total":6}'
+                aria-label="房间号第 4 位（共 6 位）">
               <div class="code-separator"></div>
-              <input type="text" class="code-digit" maxlength="1" data-index="4" autocomplete="off" inputmode="text">
+              <input type="text" class="code-digit" maxlength="1" data-index="4" autocomplete="off" inputmode="text"
+                data-i18n-aria-label="emptyState.quickJoinDigit" data-i18n-aria-label-params='{"index":5,"total":6}'
+                aria-label="房间号第 5 位（共 6 位）">
               <div class="code-separator"></div>
-              <input type="text" class="code-digit" maxlength="1" data-index="5" autocomplete="off" inputmode="text">
+              <input type="text" class="code-digit" maxlength="1" data-index="5" autocomplete="off" inputmode="text"
+                data-i18n-aria-label="emptyState.quickJoinDigit" data-i18n-aria-label-params='{"index":6,"total":6}'
+                aria-label="房间号第 6 位（共 6 位）">
             </div>
           </div>
-        </div>
+        </fieldset>
       </div>
 
         <!-- Peers Grid -->
@@ -735,6 +747,7 @@
           </button>
         </div>
         <div class="modal-body">
+          <label class="form-label" for="textInput" data-i18n="chat.messageLabel">消息内容</label>
           <textarea class="text-input" id="textInput" data-i18n-placeholder="chat.placeholder"
             placeholder="输入要发送的文本..."></textarea>
           <div class="text-actions">
@@ -807,6 +820,7 @@
         </div>
         <div class="modal-body">
           <p class="modal-description" data-i18n="deviceName.description">设置一个友好的名称，方便其他设备识别</p>
+          <label class="form-label" for="nameInput" data-i18n="settings.deviceName">设备名称</label>
           <input type="text" class="name-input" id="nameInput" data-i18n-placeholder="deviceName.placeholder"
             placeholder="输入设备名称" maxlength="20">
           <div class="text-actions">
@@ -831,12 +845,15 @@
         </div>
         <div class="modal-body">
           <p class="modal-description" data-i18n="room.joinDesc">输入房间号以加入其他设备所在的房间</p>
+          <label class="form-label" for="roomInput" data-i18n="room.roomCode">房间号</label>
           <input type="text" class="room-input" id="roomInput" data-i18n-placeholder="room.placeholder"
             placeholder="输入 6 位房间号" maxlength="6" pattern="[a-zA-Z0-9]*">
           <div class="password-section" id="joinRoomPasswordSection" style="display: none; margin-top: 12px;">
+            <label class="form-label" for="joinRoomPassword" data-i18n="room.password">房间密码</label>
             <div class="password-input-wrapper">
               <input type="password" class="room-input" id="joinRoomPassword"
-                data-i18n-placeholder="room.passwordPlaceholder" placeholder="房间密码（至少6位）" minlength="6">
+                data-i18n-placeholder="room.passwordPlaceholder" placeholder="房间密码（至少6位）" minlength="6"
+                aria-describedby="joinRoomPasswordHint">
               <button class="btn-icon password-toggle" id="joinPasswordToggle" type="button">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
@@ -844,7 +861,7 @@
                 </svg>
               </button>
             </div>
-            <p class="password-hint">
+            <p class="password-hint" id="joinRoomPasswordHint">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 style="width: 16px; height: 16px; vertical-align: middle; margin-right: 4px;">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -887,12 +904,12 @@
           </div>
           <p class="modal-description" data-i18n="room.createSecureDesc">创建一个加密房间，只有拥有密码的用户才能加入</p>
           <div class="form-group">
-            <label class="form-label" data-i18n="room.roomCode">房间号</label>
+            <label class="form-label" for="secureRoomCode" data-i18n="room.roomCode">房间号</label>
             <input type="text" class="room-input" id="secureRoomCode" data-i18n-placeholder="room.roomCodePlaceholder"
               placeholder="6位字母数字" maxlength="6" pattern="[a-zA-Z0-9]*">
           </div>
           <div class="form-group">
-            <label class="form-label" data-i18n="room.password">房间密码</label>
+            <label class="form-label" for="secureRoomPassword" data-i18n="room.password">房间密码</label>
             <div class="password-input-wrapper">
               <input type="password" class="room-input" id="secureRoomPassword"
                 data-i18n-placeholder="room.passwordMinLength" placeholder="至少6位字符" minlength="6">
@@ -985,6 +1002,7 @@
           </svg>
         </button>
         <input type="file" id="chatImageInput" accept="image/*" style="display: none;">
+        <label class="sr-only" for="chatInput" data-i18n="chat.messageLabel">消息内容</label>
         <input type="text" class="chat-input" id="chatInput" data-i18n-placeholder="chat.placeholder"
           placeholder="输入消息..." maxlength="500">
         <button class="btn-icon btn-send" id="sendChatMessage">
@@ -1128,9 +1146,9 @@
             </div>
           </div>
           <div class="settings-section">
-            <label class="settings-label" data-i18n="settings.theme.title">主题</label>
+            <span class="settings-label" id="settingsThemeLabel" data-i18n="settings.theme.title">主题</span>
             <p class="settings-hint" data-i18n="settings.theme.description">选择界面主题</p>
-            <div class="theme-toggle" role="radiogroup" aria-label="Theme">
+            <div class="theme-toggle" role="radiogroup" aria-labelledby="settingsThemeLabel">
               <label class="theme-option">
                 <input type="radio" name="theme-modal" id="settingsThemeSystem" value="system">
                 <span class="theme-option-content">
@@ -1166,21 +1184,23 @@
           <div class="settings-section">
             <div class="settings-row settings-toggle-row">
               <div class="settings-toggle-info">
-                <label class="settings-label" data-i18n="settings.relayFallback.title">中继降级</label>
-                <p class="settings-hint" data-i18n="settings.relayFallback.description">P2P 连接失败时自动切换到中继传输</p>
+                <label class="settings-label" for="settingsRelayFallback" data-i18n="settings.relayFallback.title">中继降级</label>
+                <p class="settings-hint" id="settingsRelayFallbackDesc" data-i18n="settings.relayFallback.description">P2P 连接失败时自动切换到中继传输</p>
               </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="settingsRelayFallback" checked>
+              <span class="toggle-switch">
+                <input type="checkbox" id="settingsRelayFallback" aria-describedby="settingsRelayFallbackDesc" checked>
                 <span class="toggle-slider"></span>
-              </label>
+              </span>
             </div>
-            <div class="settings-slider-row" id="relayTimeoutRow">
-              <label class="settings-sublabel" data-i18n="settings.relayFallback.timeout">降级超时</label>
+            <div class="settings-slider-row" id="relayTimeoutRow" role="group" aria-labelledby="settingsRelayTimeoutLabel">
+              <span class="settings-sublabel" id="settingsRelayTimeoutLabel" data-i18n="settings.relayFallback.timeout">降级超时</span>
               <div class="settings-slider-container">
-                <input type="range" class="settings-slider" id="settingsRelayTimeoutSlider" min="1" max="60" value="5">
+                <input type="range" class="settings-slider" id="settingsRelayTimeoutSlider" min="1" max="60" value="5"
+                  data-i18n-aria-label="settings.relayFallback.timeoutSliderLabel" aria-label="降级超时滑块（秒）">
                 <div class="settings-input-group">
-                  <input type="number" class="settings-number-input" id="settingsRelayTimeout" min="1" max="60" value="5">
-                  <span class="settings-input-unit">s</span>
+                  <input type="number" class="settings-number-input" id="settingsRelayTimeout" min="1" max="60" value="5"
+                    data-i18n-aria-label="settings.relayFallback.timeoutInputLabel" aria-label="降级超时（秒）">
+                  <span class="settings-input-unit" aria-hidden="true">s</span>
                 </div>
               </div>
             </div>
@@ -1189,26 +1209,26 @@
           <div class="settings-section">
             <div class="settings-row settings-toggle-row">
               <div class="settings-toggle-info">
-                <label class="settings-label" data-i18n="settings.prewarm.title">连接预热</label>
-                <p class="settings-hint" data-i18n="settings.prewarm.description">设备发现时预先建立连接，加快首次传输速度</p>
+                <label class="settings-label" for="settingsPrewarm" data-i18n="settings.prewarm.title">连接预热</label>
+                <p class="settings-hint" id="settingsPrewarmDesc" data-i18n="settings.prewarm.description">设备发现时预先建立连接，加快首次传输速度</p>
               </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="settingsPrewarm" checked>
+              <span class="toggle-switch">
+                <input type="checkbox" id="settingsPrewarm" aria-describedby="settingsPrewarmDesc" checked>
                 <span class="toggle-slider"></span>
-              </label>
+              </span>
             </div>
           </div>
           <!-- Browser Notifications Setting -->
           <div class="settings-section">
             <div class="settings-row settings-toggle-row">
               <div class="settings-toggle-info">
-                <label class="settings-label" data-i18n="settings.notifications.title">浏览器通知</label>
-                <p class="settings-hint" data-i18n="settings.notifications.description">收到文件或消息时显示浏览器通知</p>
+                <label class="settings-label" for="settingsNotifications" data-i18n="settings.notifications.title">浏览器通知</label>
+                <p class="settings-hint" id="settingsNotificationsDesc" data-i18n="settings.notifications.description">收到文件或消息时显示浏览器通知</p>
               </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="settingsNotifications">
+              <span class="toggle-switch">
+                <input type="checkbox" id="settingsNotifications" aria-describedby="settingsNotificationsDesc">
                 <span class="toggle-slider"></span>
-              </label>
+              </span>
             </div>
           </div>
           <!-- Trusted Devices Section -->
@@ -1237,10 +1257,10 @@
       <div class="settings-popover-body">
         <div class="settings-popover-section">
           <div class="settings-popover-info">
-            <span class="settings-popover-label" data-i18n="settings.theme.title">主题</span>
+            <span class="settings-popover-label" id="popoverThemeLabel" data-i18n="settings.theme.title">主题</span>
             <span class="settings-popover-hint" data-i18n="settings.theme.description">选择界面主题</span>
           </div>
-          <div class="theme-toggle compact" role="radiogroup" aria-label="Theme">
+          <div class="theme-toggle compact" role="radiogroup" aria-labelledby="popoverThemeLabel">
             <label class="theme-option">
               <input type="radio" name="theme-popover" id="popoverThemeSystem" value="system">
               <span class="theme-option-content">
@@ -1276,22 +1296,24 @@
         <div class="settings-popover-section">
           <div class="settings-popover-row">
             <div class="settings-popover-info">
-              <span class="settings-popover-label" data-i18n="settings.relayFallback.title">中继降级</span>
-              <span class="settings-popover-hint" data-i18n="settings.relayFallback.description">P2P
+              <label class="settings-popover-label" for="popoverRelayFallback" data-i18n="settings.relayFallback.title">中继降级</label>
+              <span class="settings-popover-hint" id="popoverRelayFallbackDesc" data-i18n="settings.relayFallback.description">P2P
                 连接失败时自动切换到中继传输</span>
             </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="popoverRelayFallback" checked>
+            <span class="toggle-switch">
+              <input type="checkbox" id="popoverRelayFallback" aria-describedby="popoverRelayFallbackDesc" checked>
               <span class="toggle-slider"></span>
-            </label>
+            </span>
           </div>
-          <div class="settings-popover-slider-row" id="popoverRelayTimeoutRow">
-            <span class="settings-popover-sublabel" data-i18n="settings.relayFallback.timeout">降级超时</span>
+          <div class="settings-popover-slider-row" id="popoverRelayTimeoutRow" role="group" aria-labelledby="popoverRelayTimeoutLabel">
+            <span class="settings-popover-sublabel" id="popoverRelayTimeoutLabel" data-i18n="settings.relayFallback.timeout">降级超时</span>
             <div class="settings-popover-slider-container">
-              <input type="range" class="settings-popover-slider" id="popoverRelayTimeoutSlider" min="1" max="60" value="5">
+              <input type="range" class="settings-popover-slider" id="popoverRelayTimeoutSlider" min="1" max="60" value="5"
+                data-i18n-aria-label="settings.relayFallback.timeoutSliderLabel" aria-label="降级超时滑块（秒）">
               <div class="settings-popover-input-group">
-                <input type="number" class="settings-popover-number-input" id="popoverRelayTimeout" min="1" max="60" value="5">
-                <span class="settings-popover-input-unit">s</span>
+                <input type="number" class="settings-popover-number-input" id="popoverRelayTimeout" min="1" max="60" value="5"
+                  data-i18n-aria-label="settings.relayFallback.timeoutInputLabel" aria-label="降级超时（秒）">
+                <span class="settings-popover-input-unit" aria-hidden="true">s</span>
               </div>
             </div>
           </div>
@@ -1300,26 +1322,26 @@
         <div class="settings-popover-section">
           <div class="settings-popover-row">
             <div class="settings-popover-info">
-              <span class="settings-popover-label" data-i18n="settings.prewarm.title">连接预热</span>
-              <span class="settings-popover-hint" data-i18n="settings.prewarm.description">设备发现时预先建立连接</span>
+              <label class="settings-popover-label" for="popoverPrewarm" data-i18n="settings.prewarm.title">连接预热</label>
+              <span class="settings-popover-hint" id="popoverPrewarmDesc" data-i18n="settings.prewarm.description">设备发现时预先建立连接</span>
             </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="popoverPrewarm" checked>
+            <span class="toggle-switch">
+              <input type="checkbox" id="popoverPrewarm" aria-describedby="popoverPrewarmDesc" checked>
               <span class="toggle-slider"></span>
-            </label>
+            </span>
           </div>
         </div>
         <!-- Browser Notifications Setting -->
         <div class="settings-popover-section">
           <div class="settings-popover-row">
             <div class="settings-popover-info">
-              <span class="settings-popover-label" data-i18n="settings.notifications.title">浏览器通知</span>
-              <span class="settings-popover-hint" data-i18n="settings.notifications.description">收到文件或消息时显示浏览器通知</span>
+              <label class="settings-popover-label" for="popoverNotifications" data-i18n="settings.notifications.title">浏览器通知</label>
+              <span class="settings-popover-hint" id="popoverNotificationsDesc" data-i18n="settings.notifications.description">收到文件或消息时显示浏览器通知</span>
             </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="popoverNotifications">
+            <span class="toggle-switch">
+              <input type="checkbox" id="popoverNotifications" aria-describedby="popoverNotificationsDesc">
               <span class="toggle-slider"></span>
-            </label>
+            </span>
           </div>
         </div>
         <!-- Trusted Devices Section -->

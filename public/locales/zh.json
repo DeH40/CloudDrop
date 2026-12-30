@@ -67,7 +67,8 @@
     "hint": "跨设备时请分享房间号,确保所有设备加入同一房间",
     "shareRoomBtn": "分享房间号",
     "joinRoomBtn": "加入其他房间",
-    "quickJoinLabel": "或直接输入房间号加入"
+    "quickJoinLabel": "或直接输入房间号加入",
+    "quickJoinDigit": "房间号第 {{index}} 位（共 {{total}} 位）"
   },
   "security": {
     "title": "安全至上,隐私无忧",
@@ -234,7 +235,8 @@
     "imageCopied": "图片已复制到剪贴板",
     "undecryptable": "[无法解密的消息]",
     "undecryptableRelay": "[无法解密的中继消息]",
-    "invalidImage": "[无效的图片数据]"
+    "invalidImage": "[无效的图片数据]",
+    "messageLabel": "消息内容"
   },
   "download": {
     "title": "文件接收完成",
@@ -291,7 +293,9 @@
     "relayFallback": {
       "title": "中继降级",
       "description": "P2P 连接失败时自动切换到中继传输",
-      "timeout": "降级超时"
+      "timeout": "降级超时",
+      "timeoutSliderLabel": "降级超时滑块（秒）",
+      "timeoutInputLabel": "降级超时（秒）"
     },
     "prewarm": {
       "title": "连接预热",
