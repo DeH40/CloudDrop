@@ -56,6 +56,24 @@ This guide summarizes the project, commands, coding standards, and architectural
     ```
     *Validates TypeScript types across the project without emitting output files.*
 
+*   **Lint**
+    ```bash
+    npm run lint
+    ```
+    *Runs Biome static lint checks in read-only mode across `src/`, `public/js/` (excluding `public/js/sasWords.js`), and `tests/`.*
+
+*   **Format Check**
+    ```bash
+    npm run format:check
+    ```
+    *Verifies formatting (2-space indent, single quotes, semicolons) in read-only mode without modifying files.*
+
+*   **Format**
+    ```bash
+    npm run format
+    ```
+    *Auto-formats files in place using Biome according to `biome.json`.*
+
 ## Code Style & Guidelines
 
 ### TypeScript Configuration
