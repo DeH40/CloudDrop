@@ -265,7 +265,12 @@
       "description": "Elige el tema de la interfaz",
       "system": "Sistema",
       "light": "Claro",
-      "dark": "Oscuro"
+      "dark": "Oscuro",
+      "obsidian": "Obsidiana",
+      "daylight": "Luz diurna",
+      "warmPaper": "Papel cálido",
+      "nordicSlate": "Pizarra nórdica",
+      "forest": "Bosque"
     },
     "trustedDevices": "Dispositivos confiados",
     "trustedDevicesHint": "Los archivos de dispositivos confiados serán aceptados automáticamente",

@@ -264,7 +264,12 @@
       "description": "选择界面主题",
       "system": "跟随系统",
       "light": "亮色",
-      "dark": "暗色"
+      "dark": "暗色",
+      "obsidian": "黑曜石",
+      "daylight": "日光",
+      "warmPaper": "暖纸",
+      "nordicSlate": "北欧石板",
+      "forest": "森林"
     },
     "trustedDevices": "信任的设备",
     "trustedDevicesHint": "信任的设备发送文件时将自动接收",

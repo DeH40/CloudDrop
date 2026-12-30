@@ -264,7 +264,12 @@
       "description": "인터페이스 테마 선택",
       "system": "시스템",
       "light": "라이트",
-      "dark": "다크"
+      "dark": "다크",
+      "obsidian": "옵시디언",
+      "daylight": "데이라이트",
+      "warmPaper": "웜 페이퍼",
+      "nordicSlate": "노르딕 슬레이트",
+      "forest": "포레스트"
     },
     "trustedDevices": "신뢰하는 기기",
     "trustedDevicesHint": "신뢰하는 기기의 파일은 자동으로 수락됩니다",

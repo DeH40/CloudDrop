@@ -3,7 +3,7 @@
  */
 import { i18n } from './i18n.js';
 import * as ui from './ui.js';
-import { STORAGE_KEYS, DEFAULT_SETTINGS } from './config.js';
+import { STORAGE_KEYS, DEFAULT_SETTINGS, THEME_PRESETS, LEGACY_THEME_MAP } from './config.js';
 import { cryptoManager } from './crypto.js';
 
 export const SettingsMixin = {
@@ -26,10 +26,10 @@ export const SettingsMixin = {
   },
 
   updateSetting(key, value) {
-    this.settings[key] = value;
+    this.settings[key] = key === 'theme' ? this.normalizeThemePreference(value) : value;
     this.saveSettings();
     if (key === 'theme') {
-      this.applyThemeSetting();
+      this.applyThemeSetting({ animate: true });
       this.syncThemeToUI('modal');
       this.syncThemeToUI('popover');
       return;
@@ -63,33 +63,106 @@ export const SettingsMixin = {
     this.applySettingToWebRTC('enablePrewarm', this.settings.enablePrewarm);
   },
 
-  applyThemeSetting() {
-    const theme = this.settings.theme || 'system';
+  getThemePreset(themeId) {
+    return THEME_PRESETS.find((preset) => preset.id === themeId) || null;
+  },
+
+  normalizeThemePreference(theme) {
+    if (typeof theme !== 'string') return 'system';
+    const mapped = LEGACY_THEME_MAP[theme] || theme;
+    return this.getThemePreset(mapped) ? mapped : 'system';
+  },
+
+  applyThemeSetting({ animate = false } = {}) {
+    const theme = this.normalizeThemePreference(this.settings.theme);
     const resolvedTheme = this.resolveTheme(theme);
-    this.applyTheme(resolvedTheme);
+    this.applyTheme(resolvedTheme, { animate });
   },
 
   resolveTheme(theme) {
-    if (theme === 'system') {
-      if (this.themeMediaQuery) {
-        return this.themeMediaQuery.matches ? 'dark' : 'light';
-      }
-      return 'dark';
+    const mapped = typeof theme === 'string' ? (LEGACY_THEME_MAP[theme] || theme) : 'system';
+    if (mapped === 'system') {
+      const prefersDark = this.themeMediaQuery
+        ? this.themeMediaQuery.matches
+        : (typeof window !== 'undefined' && window.matchMedia
+          ? window.matchMedia('(prefers-color-scheme: dark)').matches
+          : true);
+      return prefersDark ? 'obsidian' : 'daylight';
     }
-    return theme === 'light' ? 'light' : 'dark';
+    const preset = this.getThemePreset(mapped);
+    if (preset && preset.id !== 'system') {
+      return preset.id;
+    }
+    return this.resolveTheme('system');
   },
 
-  applyTheme(theme) {
+  applyTheme(theme, { animate = false } = {}) {
     const root = document.documentElement;
-    root.setAttribute('data-theme', theme);
-    root.style.colorScheme = theme;
-    this.updateThemeMetaColor(theme);
+    const resolvedId = this.resolveTheme(theme);
+    const preset = this.getThemePreset(resolvedId) || this.getThemePreset('obsidian');
+    const reducedMotion = typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false;
+
+    if (animate && !reducedMotion) {
+      if (this._themeTransitionTimer) {
+        clearTimeout(this._themeTransitionTimer);
+      }
+      root.classList.add('theme-transitioning');
+      this._themeTransitionTimer = setTimeout(() => {
+        root.classList.remove('theme-transitioning');
+        this._themeTransitionTimer = null;
+      }, 220);
+    } else if (this._themeTransitionTimer) {
+      clearTimeout(this._themeTransitionTimer);
+      this._themeTransitionTimer = null;
+      root.classList.remove('theme-transitioning');
+    }
+
+    root.setAttribute('data-theme', preset.id);
+    root.style.colorScheme = preset.colorScheme;
+    this.updateThemeMetaColor(preset.id);
   },
 
   updateThemeMetaColor(theme) {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) return;
-    meta.setAttribute('content', theme === 'dark' ? '#0f0f23' : '#f4f6f8');
+    const preset = this.getThemePreset(this.resolveTheme(theme)) || this.getThemePreset('obsidian');
+    if (preset?.themeColor) {
+      meta.setAttribute('content', preset.themeColor);
+    }
+  },
+
+  renderThemePickers() {
+    const containers = document.querySelectorAll('[data-theme-picker]');
+    if (!containers.length) return;
+
+    const activeTheme = this.normalizeThemePreference(this.settings.theme);
+
+    containers.forEach((container) => {
+      const target = container.dataset.themePicker === 'popover' ? 'popover' : 'modal';
+      const groupName = target === 'popover' ? 'theme-popover' : 'theme-modal';
+      const idPrefix = target === 'popover' ? 'popoverTheme' : 'settingsTheme';
+
+      container.innerHTML = THEME_PRESETS.map((preset) => {
+        const inputId = `${idPrefix}-${preset.id}`;
+        const checked = activeTheme === preset.id ? ' checked' : '';
+        const translated = i18n.isReady ? i18n.t(preset.i18nKey) : preset.fallbackLabel;
+        const labelText = translated && translated !== preset.i18nKey ? translated : preset.fallbackLabel;
+        const [swatchA, swatchB] = preset.swatches;
+
+        return `
+          <label class="theme-option" data-theme-preset="${preset.id}">
+            <input type="radio" name="${groupName}" id="${inputId}" value="${preset.id}"${checked}>
+            <span class="theme-option-content">
+              <span class="theme-active-dot" aria-hidden="true"></span>
+              <span class="theme-swatch" aria-hidden="true" style="background: linear-gradient(135deg, ${swatchA} 50%, ${swatchB} 50%);"></span>
+              <span class="theme-option-label" data-i18n="${preset.i18nKey}">${ui.escapeHtml(labelText)}</span>
+            </span>
+          </label>
+        `;
+      }).join('');
+    });
   },
 
   loadTrustedDevices() {
@@ -331,6 +404,9 @@ export const SettingsMixin = {
       this.syncTrustedDevicesToUI('modal');
     });
 
+    // 渲染共享主题预设色板（移动端模态框 + 桌面端 Popover）
+    this.renderThemePickers();
+
     // 主题选择：两端面板共用绑定逻辑，变更即同步另一面板
     this._bindThemeControls('theme-modal', 'theme-popover');
     this._bindThemeControls('theme-popover', 'theme-modal');
@@ -464,7 +540,7 @@ export const SettingsMixin = {
 
   syncThemeToUI(target) {
     const groupName = target === 'popover' ? 'theme-popover' : 'theme-modal';
-    const theme = this.settings.theme || 'system';
+    const theme = this.normalizeThemePreference(this.settings.theme);
     const input = document.querySelector(`input[name="${groupName}"][value="${theme}"]`);
     if (input) input.checked = true;
   },

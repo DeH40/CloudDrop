@@ -265,7 +265,12 @@
       "description": "Wähle das Erscheinungsbild",
       "system": "System",
       "light": "Hell",
-      "dark": "Dunkel"
+      "dark": "Dunkel",
+      "obsidian": "Obsidian",
+      "daylight": "Tageslicht",
+      "warmPaper": "Warmes Papier",
+      "nordicSlate": "Nordic Slate",
+      "forest": "Wald"
     },
     "trustedDevices": "Vertrauenswürdige Geräte",
     "trustedDevicesHint": "Dateien von vertrauenswürdigen Geräten werden automatisch akzeptiert",

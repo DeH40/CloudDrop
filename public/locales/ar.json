@@ -267,7 +267,12 @@
       "description": "اختر مظهر الواجهة",
       "system": "النظام",
       "light": "فاتح",
-      "dark": "داكن"
+      "dark": "داكن",
+      "obsidian": "سبج",
+      "daylight": "ضوء النهار",
+      "warmPaper": "ورق دافئ",
+      "nordicSlate": "أردواز شمالي",
+      "forest": "غابة"
     },
     "trustedDevices": "الأجهزة الموثوقة",
     "trustedDevicesHint": "سيتم قبول الملفات من الأجهزة الموثوقة تلقائياً",

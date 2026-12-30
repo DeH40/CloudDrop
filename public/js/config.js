@@ -22,10 +22,69 @@ export const SESSION_KEYS = {
 };
 
 // =============================================================================
+// Theme Presets Registry
+// =============================================================================
+export const LEGACY_THEME_MAP = {
+  dark: 'obsidian',
+  light: 'daylight',
+};
+
+export const THEME_PRESETS = [
+  {
+    id: 'system',
+    colorScheme: 'auto',
+    themeColor: null,
+    i18nKey: 'settings.theme.system',
+    fallbackLabel: 'System',
+    swatches: ['#1e293b', '#f8fafc'],
+  },
+  {
+    id: 'obsidian',
+    colorScheme: 'dark',
+    themeColor: '#0f0f23',
+    i18nKey: 'settings.theme.obsidian',
+    fallbackLabel: 'Obsidian',
+    swatches: ['#111827', '#475569'],
+  },
+  {
+    id: 'daylight',
+    colorScheme: 'light',
+    themeColor: '#f4f6f8',
+    i18nKey: 'settings.theme.daylight',
+    fallbackLabel: 'Daylight',
+    swatches: ['#ffffff', '#60a5fa'],
+  },
+  {
+    id: 'warm-paper',
+    colorScheme: 'light',
+    themeColor: '#f7f1e3',
+    i18nKey: 'settings.theme.warmPaper',
+    fallbackLabel: 'Warm Paper',
+    swatches: ['#fdf6e3', '#c26d53'],
+  },
+  {
+    id: 'nordic-slate',
+    colorScheme: 'dark',
+    themeColor: '#16202c',
+    i18nKey: 'settings.theme.nordicSlate',
+    fallbackLabel: 'Nordic Slate',
+    swatches: ['#475569', '#bae6fd'],
+  },
+  {
+    id: 'forest',
+    colorScheme: 'dark',
+    themeColor: '#0d1f18',
+    i18nKey: 'settings.theme.forest',
+    fallbackLabel: 'Forest',
+    swatches: ['#14362b', '#84a98c'],
+  },
+];
+
+// =============================================================================
 // Default Settings Configuration
 // =============================================================================
 export const DEFAULT_SETTINGS = {
-  theme: 'dark',                // 主题: system | light | dark
+  theme: 'system',               // 主题: system | obsidian | daylight | warm-paper | nordic-slate | forest
   allowRelayFallback: true,      // 是否允许中继降级
   relayFallbackTimeout: 5,       // 中继降级超时（秒）
   enablePrewarm: true,           // 是否启用连接预热
