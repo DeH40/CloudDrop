@@ -185,6 +185,7 @@ const enTranslations = JSON.parse(
 );
 i18n.translations = { en: enTranslations };
 i18n.locale = 'en';
+i18n.isReady = true;
 
 async function waitForWs(prevCount) {
   const deadline = Date.now() + 3000;
