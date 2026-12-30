@@ -6,8 +6,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-globalThis.__CLOUDDROP_TEST__ = true;
-
 // ---- Minimal DOM stub (installed before importing app.js / chat.js / ui.js) ----
 class El {
   constructor(id = '', tag = 'div') {
