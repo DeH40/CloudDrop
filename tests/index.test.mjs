@@ -91,6 +91,12 @@ test('安全词推导：多语言、确定性、词表范围', async () => {
     assert.equal(SAS_WORDS[lang].length, 2048, lang);
     assert.equal(new Set(SAS_WORDS[lang]).size, 2048, lang);
   }
+  // 中文词表（zh / zh-HK）全部必须为多字词（非 BIP39 单字）
+  for (const lang of ['zh', 'zh-HK']) {
+    for (const w of SAS_WORDS[lang]) {
+      assert.ok(w.length >= 2, `单字词 (${lang}): ${w}`);
+    }
+  }
 
   const digest = new Uint8Array(32);
   for (let i = 0; i < 32; i++) digest[i] = (i * 37 + 11) & 0xff;
