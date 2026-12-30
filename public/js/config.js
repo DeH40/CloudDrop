@@ -29,7 +29,7 @@ export const DEFAULT_SETTINGS = {
   allowRelayFallback: true,      // 是否允许中继降级
   relayFallbackTimeout: 5,       // 中继降级超时（秒）
   enablePrewarm: true,           // 是否启用连接预热
-  enableNotifications: true,     // 是否启用浏览器通知（默认开启）
+  enableNotifications: false,    // 是否启用浏览器通知（默认关闭，用户主动开启时请求权限）
 };
 
 // =============================================================================

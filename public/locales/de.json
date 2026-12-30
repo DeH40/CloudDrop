@@ -264,6 +264,8 @@
     "shareFailed": "Teilen fehlgeschlagen",
     "invalidRoomCode": "Bitte geben Sie den vollständigen 6-stelligen Raumcode ein",
     "notificationPermissionDenied": "Browser-Benachrichtigungsberechtigung verweigert",
+    "notificationPermissionBlocked": "Benachrichtigungen sind blockiert. Bitte aktivieren Sie sie in den Website-Einstellungen Ihres Browsers.",
+    "notificationNotSupported": "Ihr Browser unterstützt keine Benachrichtigungen",
     "filesSent": "{{count}} Dateien gesendet"
   },
   "settings": {

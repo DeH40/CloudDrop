@@ -264,6 +264,8 @@
     "shareFailed": "Compartir fallido",
     "invalidRoomCode": "Por favor ingrese el código de sala completo de 6 dígitos",
     "notificationPermissionDenied": "Permiso de notificación del navegador denegado",
+    "notificationPermissionBlocked": "Las notificaciones están bloqueadas. Actívalas en la configuración de sitios de tu navegador.",
+    "notificationNotSupported": "Su navegador no admite notificaciones",
     "filesSent": "Se enviaron {{count}} archivos"
   },
   "settings": {

@@ -763,8 +763,8 @@ export class CloudDrop {
     this.registerServiceWorker();
     await this.checkShareTarget({ isStartup: true });
 
-    // Check notification permission on startup
-    await this.checkNotificationPermission();
+    // Sync notification setting with current browser permission without prompting
+    this.checkNotificationPermission();
   }
 
   /**
@@ -927,32 +927,10 @@ export class CloudDrop {
   }
 
   /**
-   * Check and sync notification permission with settings
+   * Sync notification setting with current browser permission without prompting
    */
-  async checkNotificationPermission() {
-    // If notifications are enabled in settings
-    if (this.settings.enableNotifications) {
-      // Check if browser supports notifications
-      if (!('Notification' in window)) {
-        debugLog('[App] Browser does not support notifications, disabling setting');
-        this.updateSetting('enableNotifications', false);
-        return;
-      }
-
-      // If permission is not granted, try to request it
-      if (Notification.permission !== 'granted') {
-        debugLog('[App] Notification enabled but no permission, requesting...');
-        const granted = await ui.requestNotificationPermission();
-
-        // If permission denied, disable the setting
-        if (!granted) {
-          debugLog('[App] Notification permission denied, disabling setting');
-          this.updateSetting('enableNotifications', false);
-        } else {
-          debugLog('[App] Notification permission granted');
-        }
-      }
-    }
+  checkNotificationPermission() {
+    this.syncNotificationPermission();
   }
 
   /**

@@ -263,7 +263,9 @@
     "shareNotSupported": "您的浏览器不支持分享功能",
     "shareFailed": "分享失败",
     "invalidRoomCode": "请输入完整的6位房间号",
-    "notificationPermissionDenied": "浏览器通知权限被拒绝"
+    "notificationPermissionDenied": "浏览器通知权限被拒绝",
+    "notificationPermissionBlocked": "浏览器已拦截通知权限，请在浏览器站点设置中重新开启",
+    "notificationNotSupported": "当前浏览器不支持桌面通知"
   },
   "settings": {
     "title": "设置",

@@ -324,6 +324,26 @@ export const SettingsMixin = {
     });
   },
 
+  syncNotificationPermission() {
+    if (!this.settings.enableNotifications) {
+      return false;
+    }
+
+    if (typeof window === 'undefined' || !('Notification' in window) || !window.Notification) {
+      debugLog('[Settings] Browser does not support notifications, disabling setting');
+      this.updateSetting('enableNotifications', false);
+      return false;
+    }
+
+    if (window.Notification.permission !== 'granted') {
+      debugLog('[Settings] Notification permission not granted on startup, disabling setting');
+      this.updateSetting('enableNotifications', false);
+      return false;
+    }
+
+    return true;
+  },
+
   setupSettingsControls() {
     // 移动端设置模态框打开时同步设置值
     document.getElementById('navSettings')?.addEventListener('click', () => {
@@ -377,10 +397,27 @@ export const SettingsMixin = {
         const enabled = e.target.checked;
 
         if (requestPermission && enabled) {
-          const granted = await ui.requestNotificationPermission();
-          if (!granted) {
+          const status = await ui.requestNotificationPermission();
+          if (status !== 'granted') {
             e.target.checked = false;
-            ui.showToast(i18n.t('toast.notificationPermissionDenied') || '浏览器通知权限被拒绝', 'warning');
+            const other = document.getElementById(otherId);
+            if (other) other.checked = false;
+            if (this.settings[settingKey]) {
+              this.updateSetting(settingKey, false);
+            }
+
+            const translateWithFallback = (key, fallback) => {
+              const text = i18n.t(key);
+              return text && text !== key ? text : fallback;
+            };
+
+            const toastMessage = status === 'blocked'
+              ? translateWithFallback('toast.notificationPermissionBlocked', '浏览器已拦截通知权限，请在浏览器站点设置中重新开启')
+              : status === 'unsupported'
+                ? translateWithFallback('toast.notificationNotSupported', '当前浏览器不支持桌面通知')
+                : translateWithFallback('toast.notificationPermissionDenied', '浏览器通知权限被拒绝');
+
+            ui.showToast(toastMessage, 'warning');
             return;
           }
         }
