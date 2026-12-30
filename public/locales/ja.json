@@ -13,10 +13,8 @@
     "accept": "受け入れる",
     "decline": "拒否",
     "send": "送信",
-    "save": "保存",
     "copy": "コピー",
     "copied": "コピーしました",
-    "loading": "読み込み中...",
     "connecting": "接続中...",
     "connected": "接続済み",
     "disconnected": "切断",
@@ -106,7 +104,6 @@
       "p2pTooltip": "デバイス間の直接ピアツーピア接続、サーバー経由不要、より高速で低遅延",
       "relay": "リレー転送",
       "relayTooltip": "サーバー経由でリレー転送、データは引き続きエンドツーエンド暗号化され、安全に転送されます",
-      "connecting": "接続中",
       "waiting": "確認待ち"
     },
     "connection": {
@@ -123,16 +120,11 @@
     "cancelTransfer": "転送をキャンセル",
     "transferCancelled": "転送がキャンセルされました",
     "senderCancelled": "{{name}} が送信をキャンセルしました",
-    "transferComplete": "転送完了",
     "releaseToDrop": "放してファイルを送信",
     "fileCount": {
       "other": "{{count}} 個のファイル"
     },
-    "deviceCount": {
-      "other": "{{count}} 個のデバイス"
-    },
     "transferIncomplete": "転送失敗：ファイルが不完全です。再試行してください",
-    "safetyCodeTitle": "安全コード：両端末で同じコードが表示されれば接続は改ざんされていません",
     "safetyCodeClickHint": "クリックで完全検証（単語 + QR + 完全な指紋）",
     "safetyCodeUnavailable": "相手の鍵がまだ準備できていません",
     "keyChanged": "端末の鍵が変更されました",
@@ -330,10 +322,6 @@
   },
   "errors": {
     "connectionFailed": "接続に失敗しました",
-    "transferFailed": "転送に失敗しました",
-    "fileTooBig": "ファイルが大きすぎます",
-    "unsupportedBrowser": "ブラウザがサポートされていません",
-    "networkError": "ネットワークエラー",
     "fileReadFailed": "ファイルの読み取りに失敗しました",
     "imageLoadFailed": "画像の読み込みに失敗しました",
     "messageTooLarge": "メッセージがサイズ上限(256KB)を超えました。送信失敗",

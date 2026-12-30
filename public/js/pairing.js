@@ -155,6 +155,7 @@ export const PairingMixin = {
    */
   connectAllPairedRooms() {
     if (!this.pairedDevices || this.pairedDevices.size === 0) return;
+    this.ensureWebRTC?.();
     let count = 0;
     for (const secretHash of this.pairedDevices.keys()) {
       if (count >= PAIRING.MAX_PAIRED_DEVICES) break;
