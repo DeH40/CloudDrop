@@ -51,6 +51,52 @@ async function idbPut(key, value) {
   });
 }
 
+export const IDENTITY_CHALLENGE_DOMAIN = 'clouddrop-id-v2';
+
+/**
+ * 构建带域分隔的身份挑战签名原文：
+ * 绑定双方服务端分配的 peerId、双方持久设备公钥、挑战 nonce，以及（建立后）双方 ECDH 会话公钥。
+ * 任一必填字段缺失或包含分隔符 '|' 时 fail-closed 返回 null。
+ */
+export function buildIdentityChallengeTranscript({
+  responderPeerId,
+  challengerPeerId,
+  responderDeviceKey,
+  challengerDeviceKey,
+  nonce,
+  responderEcdhKey = '',
+  challengerEcdhKey = '',
+} = {}) {
+  const required = [
+    responderPeerId,
+    challengerPeerId,
+    responderDeviceKey,
+    challengerDeviceKey,
+    nonce,
+  ];
+  for (const field of required) {
+    if (typeof field !== 'string' || !field || field.includes('|')) {
+      return null;
+    }
+  }
+  const optional = [responderEcdhKey, challengerEcdhKey];
+  for (const field of optional) {
+    if (typeof field !== 'string' || field.includes('|')) {
+      return null;
+    }
+  }
+  return [
+    IDENTITY_CHALLENGE_DOMAIN,
+    responderPeerId,
+    challengerPeerId,
+    responderDeviceKey,
+    challengerDeviceKey,
+    nonce,
+    responderEcdhKey,
+    challengerEcdhKey,
+  ].join('|');
+}
+
 export class CryptoManager {
   constructor() {
     this.keyPair = null;
@@ -482,8 +528,8 @@ export class CryptoManager {
     return crypto.subtle.verify(
       { name: 'ECDSA', hash: 'SHA-256' },
       publicKey,
-      new TextEncoder().encode(payload),
-      this.base64ToArrayBuffer(signatureBase64)
+      this.base64ToArrayBuffer(signatureBase64),
+      new TextEncoder().encode(payload)
     );
   }
 

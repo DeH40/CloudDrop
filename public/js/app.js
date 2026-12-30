@@ -3,7 +3,7 @@
  */
 
 import { WebRTCManager } from './webrtc.js';
-import { cryptoManager } from './crypto.js';
+import { cryptoManager, buildIdentityChallengeTranscript } from './crypto.js';
 import * as ui from './ui.js';
 import { STORAGE_KEYS, SESSION_KEYS, ROOM, DEFAULT_SETTINGS, ERROR_CODES } from './config.js';
 import { i18n } from './i18n.js';
@@ -158,13 +158,48 @@ class CloudDrop {
    * Untrust a device
    */
   /**
+   * 清理指定 peer 的挂起身份挑战（离开/重连时防止悬挂）
+   */
+  _clearPendingIdentityChallenges(peerId = null) {
+    for (const [nonce, pending] of this.identityChallenges.entries()) {
+      if (peerId === null || pending.peerId === peerId) {
+        clearTimeout(pending.timeout);
+        this.identityChallenges.delete(nonce);
+        pending.resolve(false);
+      }
+    }
+  }
+
+  /**
+   * 重置本会话已验证的 peer 状态（断线/切房/锁房时调用）
+   */
+  _resetVerifiedPeers() {
+    this.verifiedPeers.clear();
+    this._clearPendingIdentityChallenges(null);
+  }
+
+  /**
    * 验证对方确实持有其声明的设备私钥（挑战-签名）
-   * @param {object} peer - 设备信息（需包含 deviceKey）
+   * 签名绑定双方服务端分配的 peerId、双方持久 deviceKey、nonce 以及（建立后）双方 ECDH 会话公钥，
+   * 防止房间内第三方通过双连接反射挑战并重放签名。
+   * @param {object} peer - 设备信息（需包含 id 与 deviceKey）
    * @returns {Promise<boolean>}
    */
   async verifyPeerIdentity(peer) {
-    if (!peer.deviceKey) return false; // 旧客户端无密钥：无法证明身份，不自动接收
+    if (!peer?.id || !peer?.deviceKey || !this.peerId) return false; // 缺少必要身份信息：fail-closed，不自动接收
     if (this.verifiedPeers.has(peer.id)) return true;
+
+    const responderEcdhKey = cryptoManager.getPeerPublicKey(peer.id) || '';
+    const bindEcdh = Boolean(responderEcdhKey);
+    let challengerEcdhKey = '';
+    if (bindEcdh) {
+      try {
+        challengerEcdhKey = await cryptoManager.exportPublicKey();
+      } catch (e) {
+        console.warn('[App] 导出本地 ECDH 公钥失败，拒绝自动信任:', e);
+        return false;
+      }
+    }
 
     const nonce = crypto.randomUUID();
 
@@ -175,13 +210,20 @@ class CloudDrop {
         resolve(false);
       }, 3000);
 
-      this.identityChallenges.set(nonce, { resolve, timeout, peerId: peer.id });
+      this.identityChallenges.set(nonce, {
+        resolve,
+        timeout,
+        peerId: peer.id,
+        bindEcdh,
+        responderEcdhKey,
+        challengerEcdhKey,
+      });
 
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
         this.ws.send(JSON.stringify({
           type: 'identity-challenge',
           to: peer.id,
-          data: { nonce }
+          data: { nonce, bindEcdh }
         }));
       } else {
         clearTimeout(timeout);
@@ -192,16 +234,43 @@ class CloudDrop {
   }
 
   /**
-   * 收到身份挑战：用设备私钥对 (nonce + 挑战方公钥) 签名并回包
+   * 收到身份挑战：用设备私钥对域分隔的完整上下文签名并回包
    */
   async handleIdentityChallenge(fromPeerId, data) {
-    const { nonce } = data || {};
-    if (!nonce) return;
+    const { nonce, bindEcdh } = data || {};
+    if (!nonce || !fromPeerId || !this.peerId) return;
 
     const peer = this.peers.get(fromPeerId);
-    const payload = `${nonce}:${peer?.deviceKey || ''}`;
+    if (!peer?.deviceKey) return; // fail-closed：未知或无 deviceKey 的对端不签名
 
     try {
+      const myDeviceKey = await cryptoManager.getDevicePublicKey();
+      if (!myDeviceKey) return;
+
+      let responderEcdhKey = '';
+      let challengerEcdhKey = '';
+      const peerEcdhKey = cryptoManager.getPeerPublicKey(fromPeerId) || '';
+      if (bindEcdh === true) {
+        // 挑战方要求绑定 ECDH 会话公钥，本地尚未建立则 fail-closed
+        if (!peerEcdhKey) return;
+        challengerEcdhKey = peerEcdhKey;
+        responderEcdhKey = await cryptoManager.exportPublicKey();
+      } else if (bindEcdh === undefined && peerEcdhKey) {
+        challengerEcdhKey = peerEcdhKey;
+        responderEcdhKey = await cryptoManager.exportPublicKey();
+      }
+
+      const payload = buildIdentityChallengeTranscript({
+        responderPeerId: this.peerId,
+        challengerPeerId: fromPeerId,
+        responderDeviceKey: myDeviceKey,
+        challengerDeviceKey: peer.deviceKey,
+        nonce,
+        responderEcdhKey,
+        challengerEcdhKey,
+      });
+      if (!payload) return;
+
       const signature = await cryptoManager.signIdentityChallenge(payload);
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
         this.ws.send(JSON.stringify({
@@ -228,17 +297,35 @@ class CloudDrop {
     this.identityChallenges.delete(nonce);
 
     const peer = this.peers.get(fromPeerId);
-    if (!peer?.deviceKey) {
+    if (!this.peerId || !peer?.deviceKey || typeof signature !== 'string' || !signature) {
       pending.resolve(false);
       return;
     }
 
     try {
       const myDeviceKey = await cryptoManager.getDevicePublicKey();
-      const payload = `${nonce}:${myDeviceKey}`;
+      const payload = buildIdentityChallengeTranscript({
+        responderPeerId: fromPeerId,
+        challengerPeerId: this.peerId,
+        responderDeviceKey: peer.deviceKey,
+        challengerDeviceKey: myDeviceKey,
+        nonce,
+        responderEcdhKey: pending.responderEcdhKey || '',
+        challengerEcdhKey: pending.challengerEcdhKey || '',
+      });
+      if (!payload) {
+        pending.resolve(false);
+        return;
+      }
+
       const valid = await cryptoManager.verifyIdentityChallenge(peer.deviceKey, payload, signature);
-      if (valid) this.verifiedPeers.add(fromPeerId);
-      pending.resolve(valid);
+      // 若挑战期间对端 ECDH 公钥发生了轮换，不缓存验证结果
+      const ecdhStillMatches = !pending.bindEcdh
+        || cryptoManager.getPeerPublicKey(fromPeerId) === pending.responderEcdhKey;
+      if (valid && ecdhStillMatches) {
+        this.verifiedPeers.add(fromPeerId);
+      }
+      pending.resolve(Boolean(valid && ecdhStillMatches));
     } catch (e) {
       console.warn('[App] 身份签名验证失败:', e);
       pending.resolve(false);
@@ -508,6 +595,7 @@ class CloudDrop {
     // 房间进不去，旧链路和设备列表全部作废
     this.webrtc?.closeAll();
     this.peers.clear();
+    this._resetVerifiedPeers();
     ui.clearPeersGrid(document.getElementById('peersGrid'));
 
     if (this.roomCode) {
@@ -858,6 +946,7 @@ class CloudDrop {
 
     // Clear peers
     this.peers.clear();
+    this._resetVerifiedPeers();
     ui.clearPeersGrid(document.getElementById('peersGrid'));
     // 旧管理器由 connectWebSocket 内的 destroy() 完整清理
 
@@ -939,6 +1028,7 @@ class CloudDrop {
 
       // Clear existing peers on reconnect to avoid duplicates
       this.peers.clear();
+      this._resetVerifiedPeers();
       ui.clearPeersGrid(document.getElementById('peersGrid'));
       this.webrtc?.closeAll(); // Also close stale WebRTC connections
 
@@ -1060,6 +1150,7 @@ class CloudDrop {
         // 关闭旧 P2P 连接并清空设备列表：房间已被锁定，旧链路全部作废
         this.webrtc?.closeAll();
         this.peers.clear();
+        this._resetVerifiedPeers();
         ui.clearPeersGrid(document.getElementById('peersGrid'));
         // Show join room modal again with password input
         // 4001/4002 都意味着「需要密码」，必须把密码输入区一起打开，
@@ -1232,8 +1323,9 @@ class CloudDrop {
       this.currentTransfer = null;
     };
 
-    // Peer ECDH key ready -> compute and show SAS safety code on the peer card
+    // Peer ECDH key ready -> invalidate cached identity verification and update SAS safety code
     this.webrtc.onPeerKeyReady = (peerId) => {
+      this.verifiedPeers.delete(peerId);
       this.updatePeerSafetyCode(peerId);
     };
 
@@ -1324,6 +1416,7 @@ class CloudDrop {
         break;
       case 'joined':
         this.peerId = msg.peerId;
+        this._resetVerifiedPeers();
         // Joined successfully - cancel any secure-join timeout
         if (this._secureJoinTimeout) {
           clearTimeout(this._secureJoinTimeout);
@@ -1404,6 +1497,7 @@ class CloudDrop {
         this.clearRoomPassword();
         this.webrtc?.closeAll();
         this.peers.clear();
+        this._resetVerifiedPeers();
         ui.clearPeersGrid(document.getElementById('peersGrid'));
         ui.showToast(i18n.t('room.roomLockedByOther'), 'warning');
         if (this.roomCode) {
@@ -1625,6 +1719,7 @@ class CloudDrop {
   }
 
   addPeer(peer) {
+    this.verifiedPeers.delete(peer.id);
     this.peers.set(peer.id, peer);
     ui.addPeerToGrid(peer, document.getElementById('peersGrid'), (p, e) => this.onPeerClick(p, e));
 
@@ -1690,6 +1785,8 @@ class CloudDrop {
   removePeer(peerId) {
     const peer = this.peers.get(peerId);
     if (peer) ui.showToast(i18n.t('toast.peerLeft', { name: peer.name }), 'info');
+    this.verifiedPeers.delete(peerId);
+    this._clearPendingIdentityChallenges(peerId);
     this.peers.delete(peerId);
     ui.removePeerFromGrid(peerId, document.getElementById('peersGrid'));
     this.peerMsgQueues.delete(peerId);
