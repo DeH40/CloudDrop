@@ -26,6 +26,9 @@ interface SignalingMessage {
 export type DeviceType = 'desktop' | 'mobile' | 'tablet';
 
 const ALLOWED_DEVICE_TYPES: ReadonlySet<string> = new Set<DeviceType>(['desktop', 'mobile', 'tablet']);
+const BASE64_SPKI_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const MIN_DEVICE_KEY_LENGTH = 64;
+const MAX_DEVICE_KEY_LENGTH = 500;
 
 /**
  * Normalize untrusted deviceType input against the allowlist
@@ -34,6 +37,17 @@ export function normalizeDeviceType(deviceType: unknown): DeviceType {
   return typeof deviceType === 'string' && ALLOWED_DEVICE_TYPES.has(deviceType)
     ? (deviceType as DeviceType)
     : 'desktop';
+}
+
+/**
+ * Validate deviceKey is a plausible base64-encoded SPKI public key;
+ * returns empty string for malformed or out-of-range values.
+ */
+export function normalizeDeviceKey(deviceKey: unknown): string {
+  if (typeof deviceKey !== 'string') return '';
+  if (deviceKey.length < MIN_DEVICE_KEY_LENGTH || deviceKey.length > MAX_DEVICE_KEY_LENGTH) return '';
+  if (!BASE64_SPKI_PATTERN.test(deviceKey)) return '';
+  return deviceKey;
 }
 
 /**
@@ -682,13 +696,22 @@ export class Room {
     const tags = this.state.getTags(ws);
     const roomCode = tags.length > 0 ? tags[0] : '';
 
+    // Validate deviceKey format and reject duplicate deviceKey claims from other active connections
+    const existingPeers = this.getActivePeers();
+    const candidateDeviceKey = normalizeDeviceKey(joinData.deviceKey);
+    const isDuplicateDeviceKey = candidateDeviceKey !== '' && Array.from(existingPeers.entries()).some(
+      ([id, { ws: peerWs, attachment: p }]) =>
+        peerWs !== ws && id !== oldId && p.deviceKey === candidateDeviceKey
+    );
+    const validatedDeviceKey = isDuplicateDeviceKey ? '' : candidateDeviceKey;
+
     // Create peer attachment data
     const attachment: PeerAttachment = {
       id: peerId,
       name: sanitizedName,
       deviceType: normalizedDeviceType,
       browserInfo: this.sanitizeString(joinData.browserInfo, 100), // Limit browser info length
-      deviceKey: this.sanitizeString(joinData.deviceKey, 500), // 设备身份公钥（SPKI base64）
+      deviceKey: validatedDeviceKey, // 设备身份公钥（SPKI base64）
       isAuthenticated: true, // If they reached here, they are authenticated (or no password required)
       joinedAt: Date.now(),
     };
@@ -814,6 +837,14 @@ export class Room {
 
     const fromPeerId = this.getPeerIdFromWs(ws);
     if (!fromPeerId) return;
+
+    // Reject self-addressed identity challenge/response messages
+    if (
+      (msg.type === 'identity-challenge' || msg.type === 'identity-response') &&
+      msg.to === fromPeerId
+    ) {
+      return;
+    }
 
     const targetWs = this.getPeerWs(msg.to);
     if (!targetWs) return;
