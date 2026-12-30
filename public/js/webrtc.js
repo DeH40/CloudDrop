@@ -966,7 +966,7 @@ export class WebRTCManager {
         await pc.setLocalDescription({ type: 'rollback' });
       }
 
-      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      await pc.setRemoteDescription(data.sdp);
 
       // Flush pending candidates after setting remote description
       await this._flushPendingCandidates(peerId, pc);
@@ -1011,7 +1011,7 @@ export class WebRTCManager {
     }
 
     try {
-      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      await pc.setRemoteDescription(data.sdp);
 
       // Flush pending candidates after setting remote description
       await this._flushPendingCandidates(peerId, pc);
