@@ -7,11 +7,14 @@
 
 const DEBUG_ENABLED = (() => {
   try {
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')) {
+    if (
+      typeof location !== 'undefined' &&
+      new URLSearchParams(location.search).has('debug')
+    ) {
       return true;
     }
     return localStorage.getItem('clouddrop_debug') === '1';
-  } catch (e) {
+  } catch (_e) {
     return false;
   }
 })();

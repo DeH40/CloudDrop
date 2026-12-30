@@ -86,6 +86,24 @@ This guide summarizes the project, commands, coding standards, and architectural
 *   **Git Pre-Commit Hook**
     *Running `npm install` automatically configures `git config core.hooksPath .githooks` via the `prepare` script (and exits cleanly outside a Git checkout). On every `git commit`, `.githooks/pre-commit` runs `npm run typecheck`, checks staged `public/js/*.js` files for ESM syntax errors, and runs `npm test`. The slower `npm run smoke` check is intentionally excluded from the commit hook and should be run manually before pushing.*
 
+*   **Lint**
+    ```bash
+    npm run lint
+    ```
+    *Runs Biome static lint checks in read-only mode across `src/`, `public/js/` (excluding `public/js/sasWords.js`), and `tests/`.*
+
+*   **Format Check**
+    ```bash
+    npm run format:check
+    ```
+    *Verifies formatting (2-space indent, single quotes, semicolons) in read-only mode without modifying files.*
+
+*   **Format**
+    ```bash
+    npm run format
+    ```
+    *Auto-formats files in place using Biome according to `biome.json`.*
+
 ## Code Style & Guidelines
 
 ### TypeScript Configuration

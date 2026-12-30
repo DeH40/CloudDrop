@@ -18,7 +18,13 @@ import {
 import { WebRTCManager } from '../public/js/webrtc.js';
 
 test('ERROR_CODES 常量完整', () => {
-  const required = ['FILE_DECLINED', 'FILE_TIMEOUT', 'FILE_CANCELLED', 'MESSAGE_TOO_LARGE', 'TRANSFER_FAILED'];
+  const required = [
+    'FILE_DECLINED',
+    'FILE_TIMEOUT',
+    'FILE_CANCELLED',
+    'MESSAGE_TOO_LARGE',
+    'TRANSFER_FAILED',
+  ];
   for (const k of required) {
     assert.equal(typeof ERROR_CODES[k], 'string');
     assert.equal(ERROR_CODES[k], k); // 键值与常量一致，客户端跨模块可靠
@@ -40,7 +46,9 @@ test('ROOM 房间号规则', () => {
 test('RELAY 配置合法性', () => {
   assert.ok(RELAY.WINDOW_SIZE > 0);
   assert.ok(RELAY.ACK_TIMEOUT > 0);
-  assert.ok(RELAY.RETRANSMIT_GRACE >= RELAY.RETRANSMIT_WAIT * RELAY.RETRANSMIT_ROUNDS);
+  assert.ok(
+    RELAY.RETRANSMIT_GRACE >= RELAY.RETRANSMIT_WAIT * RELAY.RETRANSMIT_ROUNDS,
+  );
 });
 
 test('SAS 快速码与完整验证：对称一致且格式正确', async () => {
@@ -48,7 +56,9 @@ test('SAS 快速码与完整验证：对称一致且格式正确', async () => {
   await a.generateKeyPair();
   // 生成两个独立密钥对模拟双方
   const kpB = await crypto.subtle.generateKey(
-    { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits'],
   );
   const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
   const pubBB64 = a.arrayBufferToBase64(pubB);
@@ -77,9 +87,14 @@ test('SAS 快速码与完整验证：对称一致且格式正确', async () => {
   const myDevKey = await a.getDevicePublicKey();
   const ecdh = [pubA, pubBB64].sort().join('|');
   const identity = [myDevKey, 'PEERDEVKEY'].sort().join('|');
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ecdh + '||' + identity));
+  const hash = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`${ecdh}||${identity}`),
+  );
   const expected = Array.from(new Uint8Array(hash))
-    .map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+    .map((x) => x.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
   assert.equal(full.fingerprint, expected);
 
   // 身份绑定：替换 deviceKey 必须改变指纹（信令 MITM 换身份会被发现）
@@ -91,7 +106,9 @@ test('SAS 快速码与完整验证：对称一致且格式正确', async () => {
 });
 
 test('安全词推导：多语言、确定性、词表范围', async () => {
-  const { SAS_WORDS, wordsFromDigest } = await import('../public/js/sasWords.js');
+  const { SAS_WORDS, wordsFromDigest } = await import(
+    '../public/js/sasWords.js'
+  );
   assert.equal(Object.keys(SAS_WORDS).length, 8);
   for (const lang of Object.keys(SAS_WORDS)) {
     assert.equal(SAS_WORDS[lang].length, 2048, lang);
@@ -130,7 +147,11 @@ test('base64 往返一致（分块实现）', () => {
 test('加密降级防护：密码房间缺 room 层被拒', async () => {
   const cm = cryptoManager;
   await cm.generateKeyPair();
-  const kpB = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const kpB = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits'],
+  );
   const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
   await cm.importPeerPublicKey('peer-audit', cm.arrayBufferToBase64(pubB));
   await cm.setRoomPassword('testpassword', 'ROOM01');
@@ -143,7 +164,10 @@ test('加密降级防护：密码房间缺 room 层被拒', async () => {
   frame.set(iv, 1);
   frame.set(new Uint8Array(encrypted), 1 + iv.length);
 
-  await assert.rejects(() => cm.decryptChunk('peer-audit', frame.buffer), /room encryption layer/i);
+  await assert.rejects(
+    () => cm.decryptChunk('peer-audit', frame.buffer),
+    /room encryption layer/i,
+  );
 
   cm.clearRoomPassword();
   cm.removePeer('peer-audit');
@@ -152,11 +176,19 @@ test('加密降级防护：密码房间缺 room 层被拒', async () => {
 test('AAD 绑定：分块元数据不符时解密失败（防换序/替换）', async () => {
   const cm = cryptoManager;
   await cm.generateKeyPair();
-  const kpB = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const kpB = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits'],
+  );
   const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
   await cm.importPeerPublicKey('peer-aad', cm.arrayBufferToBase64(pubB));
 
-  const enc = await cm.encryptChunk('peer-aad', new TextEncoder().encode('chunk-data'), 'fid:0:2');
+  const enc = await cm.encryptChunk(
+    'peer-aad',
+    new TextEncoder().encode('chunk-data'),
+    'fid:0:2',
+  );
 
   // 错误 AAD（模拟换序分块）解密必须失败
   await assert.rejects(() => cm.decryptChunk('peer-aad', enc, 'fid:1:2'));
@@ -171,7 +203,11 @@ test('AAD 绑定：分块元数据不符时解密失败（防换序/替换）', 
 test('密码房间双层分块加解密往返与双层 AAD 校验', async () => {
   const cm = cryptoManager;
   await cm.generateKeyPair();
-  const kpB = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const kpB = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits'],
+  );
   const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
   await cm.importPeerPublicKey('peer-dual', cm.arrayBufferToBase64(pubB));
   await cm.setRoomPassword('room-secret', 'ROOM02');
@@ -186,18 +222,31 @@ test('密码房间双层分块加解密往返与双层 AAD 校验', async () => 
     assert.deepEqual(new Uint8Array(decrypted), payload);
 
     // 外层（peer ECDH 层）AAD 不符时必须拒绝
-    await assert.rejects(() => cm.decryptChunk('peer-dual', framed, 'file-dual:4:10'));
+    await assert.rejects(() =>
+      cm.decryptChunk('peer-dual', framed, 'file-dual:4:10'),
+    );
 
     // 内层（room 层）AAD 不符时也必须拒绝：用不同 AAD 加密 room 层，再用期望 AAD 封装外层
-    const { encrypted: roomEnc, iv: roomIv } = await cm.encryptWithRoomKey(payload, 'file-dual:0:10');
-    const { encrypted: peerEnc, iv: peerIv } = await cm.encrypt('peer-dual', roomEnc, aad);
-    const forged = new Uint8Array(1 + roomIv.length + peerIv.length + peerEnc.byteLength);
+    const { encrypted: roomEnc, iv: roomIv } = await cm.encryptWithRoomKey(
+      payload,
+      'file-dual:0:10',
+    );
+    const { encrypted: peerEnc, iv: peerIv } = await cm.encrypt(
+      'peer-dual',
+      roomEnc,
+      aad,
+    );
+    const forged = new Uint8Array(
+      1 + roomIv.length + peerIv.length + peerEnc.byteLength,
+    );
     forged[0] = roomIv.length;
     forged.set(roomIv, 1);
     forged.set(peerIv, 1 + roomIv.length);
     forged.set(new Uint8Array(peerEnc), 1 + roomIv.length + peerIv.length);
 
-    await assert.rejects(() => cm.decryptChunk('peer-dual', forged.buffer, aad));
+    await assert.rejects(() =>
+      cm.decryptChunk('peer-dual', forged.buffer, aad),
+    );
   } finally {
     cm.clearRoomPassword();
     cm.removePeer('peer-dual');
@@ -207,13 +256,19 @@ test('密码房间双层分块加解密往返与双层 AAD 校验', async () => 
 test('decryptChunk 支持非零 byteOffset 的 Uint8Array 视图且零拷贝传递', async () => {
   const cm = cryptoManager;
   await cm.generateKeyPair();
-  const kpB = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const kpB = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits'],
+  );
   const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
   await cm.importPeerPublicKey('peer-offset', cm.arrayBufferToBase64(pubB));
 
   const checkWithOffset = async (aad) => {
     const plaintext = new TextEncoder().encode('offset-view-payload');
-    const framed = new Uint8Array(await cm.encryptChunk('peer-offset', plaintext, aad));
+    const framed = new Uint8Array(
+      await cm.encryptChunk('peer-offset', plaintext, aad),
+    );
 
     // 在前后添加填充字节，构造非零 byteOffset 且短于 backing buffer 的视图
     const prefixLen = 19;
@@ -221,7 +276,10 @@ test('decryptChunk 支持非零 byteOffset 的 Uint8Array 视图且零拷贝传�
     const backing = new Uint8Array(prefixLen + framed.byteLength + suffixLen);
     backing.fill(0xaa);
     backing.set(framed, prefixLen);
-    const slicedView = backing.subarray(prefixLen, prefixLen + framed.byteLength);
+    const slicedView = backing.subarray(
+      prefixLen,
+      prefixLen + framed.byteLength,
+    );
     assert.equal(slicedView.byteOffset, prefixLen);
     assert.equal(slicedView.byteLength, framed.byteLength);
 
@@ -261,7 +319,11 @@ test('decryptChunk 支持非零 byteOffset 的 Uint8Array 视图且零拷贝传�
 test('encryptChunk / decryptChunk 正确处理空字符串、省略、null 与 BufferSource AAD', async () => {
   const cm = cryptoManager;
   await cm.generateKeyPair();
-  const kpB = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const kpB = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits'],
+  );
   const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
   await cm.importPeerPublicKey('peer-aad-edge', cm.arrayBufferToBase64(pubB));
   await cm.setRoomPassword('edge-pass', 'ROOM04');
@@ -296,15 +358,27 @@ test('encryptChunk / decryptChunk 正确处理空字符串、省略、null 与 B
 test('buildEcdhKeySignaturePayload 域分隔且对非法输入 fail-closed', () => {
   assert.equal(
     buildEcdhKeySignaturePayload('ROOM42', 'peer-A', 'PUBKEY_B64'),
-    `${ECDH_KEY_SIGNATURE_DOMAIN}:ROOM42:peer-A:PUBKEY_B64`
+    `${ECDH_KEY_SIGNATURE_DOMAIN}:ROOM42:peer-A:PUBKEY_B64`,
   );
   assert.equal(buildEcdhKeySignaturePayload('', 'peer-A', 'PUBKEY_B64'), null);
   assert.equal(buildEcdhKeySignaturePayload('ROOM42', '', 'PUBKEY_B64'), null);
   assert.equal(buildEcdhKeySignaturePayload('ROOM42', 'peer-A', ''), null);
-  assert.equal(buildEcdhKeySignaturePayload('ROOM:42', 'peer-A', 'PUBKEY_B64'), null);
-  assert.equal(buildEcdhKeySignaturePayload('ROOM42', 'peer:A', 'PUBKEY_B64'), null);
-  assert.equal(buildEcdhKeySignaturePayload('ROOM42', 'peer-A', 'PUB:KEY'), null);
-  assert.equal(buildEcdhKeySignaturePayload(null, 'peer-A', 'PUBKEY_B64'), null);
+  assert.equal(
+    buildEcdhKeySignaturePayload('ROOM:42', 'peer-A', 'PUBKEY_B64'),
+    null,
+  );
+  assert.equal(
+    buildEcdhKeySignaturePayload('ROOM42', 'peer:A', 'PUBKEY_B64'),
+    null,
+  );
+  assert.equal(
+    buildEcdhKeySignaturePayload('ROOM42', 'peer-A', 'PUB:KEY'),
+    null,
+  );
+  assert.equal(
+    buildEcdhKeySignaturePayload(null, 'peer-A', 'PUBKEY_B64'),
+    null,
+  );
 });
 
 test('CryptoManager 临时 ECDH 公钥签名验证与防静默覆盖', async () => {
@@ -323,34 +397,76 @@ test('CryptoManager 临时 ECDH 公钥签名验证与防静默覆盖', async () 
 
   // 有效签名通过
   assert.equal(
-    await peerA.verifyEphemeralPublicKey(deviceKeyB, roomCode, peerBId, pubB1, sigB1),
-    true
+    await peerA.verifyEphemeralPublicKey(
+      deviceKeyB,
+      roomCode,
+      peerBId,
+      pubB1,
+      sigB1,
+    ),
+    true,
   );
 
   // 错房间、错 peerId、错公钥、错 deviceKey、缺失或损坏签名全部拒绝
   assert.equal(
-    await peerA.verifyEphemeralPublicKey(deviceKeyB, 'OTHER1', peerBId, pubB1, sigB1),
-    false
+    await peerA.verifyEphemeralPublicKey(
+      deviceKeyB,
+      'OTHER1',
+      peerBId,
+      pubB1,
+      sigB1,
+    ),
+    false,
   );
   assert.equal(
-    await peerA.verifyEphemeralPublicKey(deviceKeyB, roomCode, 'peer-OTHER', pubB1, sigB1),
-    false
+    await peerA.verifyEphemeralPublicKey(
+      deviceKeyB,
+      roomCode,
+      'peer-OTHER',
+      pubB1,
+      sigB1,
+    ),
+    false,
   );
   assert.equal(
-    await peerA.verifyEphemeralPublicKey(deviceKeyB, roomCode, peerBId, pubB2, sigB1),
-    false
+    await peerA.verifyEphemeralPublicKey(
+      deviceKeyB,
+      roomCode,
+      peerBId,
+      pubB2,
+      sigB1,
+    ),
+    false,
   );
   assert.equal(
-    await peerA.verifyEphemeralPublicKey(otherDeviceKey, roomCode, peerBId, pubB1, sigB1),
-    false
+    await peerA.verifyEphemeralPublicKey(
+      otherDeviceKey,
+      roomCode,
+      peerBId,
+      pubB1,
+      sigB1,
+    ),
+    false,
   );
   assert.equal(
-    await peerA.verifyEphemeralPublicKey(deviceKeyB, roomCode, peerBId, pubB1, ''),
-    false
+    await peerA.verifyEphemeralPublicKey(
+      deviceKeyB,
+      roomCode,
+      peerBId,
+      pubB1,
+      '',
+    ),
+    false,
   );
   assert.equal(
-    await peerA.verifyEphemeralPublicKey(deviceKeyB, roomCode, peerBId, pubB1, 'not-valid-base64!!!'),
-    false
+    await peerA.verifyEphemeralPublicKey(
+      deviceKeyB,
+      roomCode,
+      peerBId,
+      pubB1,
+      'not-valid-base64!!!',
+    ),
+    false,
   );
 
   // 初次导入成功，重复导入相同公钥幂等
@@ -362,13 +478,15 @@ test('CryptoManager 临时 ECDH 公钥签名验证与防静默覆盖', async () 
   // 未显式 reset 时拒绝用不同公钥覆盖
   await assert.rejects(
     () => peerA.importPeerPublicKey(peerBId, pubB2),
-    /Refusing to overwrite existing ECDH public key/
+    /Refusing to overwrite existing ECDH public key/,
   );
   assert.equal(peerA.getPeerPublicKey(peerBId), pubB1);
   assert.equal(peerA.sharedSecrets.get(peerBId), secret1);
 
   // 显式 reset: true 后允许替换
-  const secret2 = await peerA.importPeerPublicKey(peerBId, pubB2, { reset: true });
+  const secret2 = await peerA.importPeerPublicKey(peerBId, pubB2, {
+    reset: true,
+  });
   assert.notEqual(secret2, secret1);
   assert.equal(peerA.getPeerPublicKey(peerBId), pubB2);
 });
@@ -394,7 +512,7 @@ test('WebRTCManager handleKeyExchange 校验设备签名并阻断会话中密钥
       cryptoManager: cryptoA,
       roomCode,
       getPeerDeviceKey: (id) => (id === peerBId ? deviceKeyB : null),
-    }
+    },
   );
   webrtcA.setMyPeerId(peerAId);
 
@@ -405,7 +523,7 @@ test('WebRTCManager handleKeyExchange 校验设备签名并阻断会话中密钥
       cryptoManager: cryptoB,
       roomCode,
       getPeerDeviceKey: (id) => (id === peerAId ? deviceKeyA : null),
-    }
+    },
   );
   webrtcB.setMyPeerId(peerBId);
 
@@ -416,17 +534,38 @@ test('WebRTCManager handleKeyExchange 校验设备签名并阻断会话中密钥
     assert.equal(sentByA.length, 0);
 
     // 2. 绑定到其他房间或 peerId 的签名必须被拒绝
-    const wrongRoomSig = await cryptoB.signEphemeralPublicKey('WRONG1', peerBId, pubB1);
-    await webrtcA.handleKeyExchange(peerBId, { publicKey: pubB1, publicKeySignature: wrongRoomSig });
+    const wrongRoomSig = await cryptoB.signEphemeralPublicKey(
+      'WRONG1',
+      peerBId,
+      pubB1,
+    );
+    await webrtcA.handleKeyExchange(peerBId, {
+      publicKey: pubB1,
+      publicKeySignature: wrongRoomSig,
+    });
     assert.equal(cryptoA.getPeerPublicKey(peerBId), null);
 
-    const wrongPeerSig = await cryptoB.signEphemeralPublicKey(roomCode, 'peer-SPOOF', pubB1);
-    await webrtcA.handleKeyExchange(peerBId, { publicKey: pubB1, publicKeySignature: wrongPeerSig });
+    const wrongPeerSig = await cryptoB.signEphemeralPublicKey(
+      roomCode,
+      'peer-SPOOF',
+      pubB1,
+    );
+    await webrtcA.handleKeyExchange(peerBId, {
+      publicKey: pubB1,
+      publicKeySignature: wrongPeerSig,
+    });
     assert.equal(cryptoA.getPeerPublicKey(peerBId), null);
 
     // 3. 合法签名导入成功，并回发已签名的 key-exchange
-    const validSigB1 = await cryptoB.signEphemeralPublicKey(roomCode, peerBId, pubB1);
-    await webrtcA.handleKeyExchange(peerBId, { publicKey: pubB1, publicKeySignature: validSigB1 });
+    const validSigB1 = await cryptoB.signEphemeralPublicKey(
+      roomCode,
+      peerBId,
+      pubB1,
+    );
+    await webrtcA.handleKeyExchange(peerBId, {
+      publicKey: pubB1,
+      publicKeySignature: validSigB1,
+    });
     assert.equal(cryptoA.getPeerPublicKey(peerBId), pubB1);
     assert.equal(sentByA.length, 1);
     assert.equal(sentByA[0].type, 'key-exchange');
@@ -434,7 +573,10 @@ test('WebRTCManager handleKeyExchange 校验设备签名并阻断会话中密钥
 
     // B 校验 A 回发的签名后成功建立相同会话密钥
     await webrtcB.handleKeyExchange(peerAId, sentByA[0].data);
-    assert.equal(cryptoB.getPeerPublicKey(peerAId), await cryptoA.exportPublicKey());
+    assert.equal(
+      cryptoB.getPeerPublicKey(peerAId),
+      await cryptoA.exportPublicKey(),
+    );
     const ct = await cryptoA.encryptText(peerBId, 'signed-ecdh-ok');
     assert.equal(await cryptoB.decryptText(peerAId, ct), 'signed-ecdh-ok');
 
@@ -442,7 +584,11 @@ test('WebRTCManager handleKeyExchange 校验设备签名并阻断会话中密钥
     await webrtcA.handleKeyExchange(peerBId, { publicKey: pubAttacker });
     assert.equal(cryptoA.getPeerPublicKey(peerBId), pubB1);
 
-    const signedNewKeyByB = await cryptoB.signEphemeralPublicKey(roomCode, peerBId, pubAttacker);
+    const signedNewKeyByB = await cryptoB.signEphemeralPublicKey(
+      roomCode,
+      peerBId,
+      pubAttacker,
+    );
     await webrtcA.handleKeyExchange(peerBId, {
       publicKey: pubAttacker,
       publicKeySignature: signedNewKeyByB,
@@ -481,7 +627,7 @@ test('WebRTCManager handleOffer / handleAnswer 拒绝无效签名与静默覆盖
       cryptoManager: cryptoA,
       roomCode,
       getPeerDeviceKey: (id) => (id === peerBId ? deviceKeyB : null),
-    }
+    },
   );
   webrtcA.setMyPeerId(peerAId);
 
@@ -513,7 +659,11 @@ test('WebRTCManager handleOffer / handleAnswer 拒绝无效签名与静默覆盖
     assert.equal(sentByA.length, 0);
 
     // 2. handleOffer 接受合法签名并回发带签名的 answer
-    const validSigB = await cryptoB.signEphemeralPublicKey(roomCode, peerBId, pubB);
+    const validSigB = await cryptoB.signEphemeralPublicKey(
+      roomCode,
+      peerBId,
+      pubB,
+    );
     await webrtcA.handleOffer(peerBId, {
       sdp: { type: 'offer', sdp: 'v=0-offer' },
       publicKey: pubB,
@@ -527,7 +677,11 @@ test('WebRTCManager handleOffer / handleAnswer 拒绝无效签名与静默覆盖
 
     // 3. handleAnswer 拒绝会话中用不同公钥覆盖
     mockPc.signalingState = 'have-local-offer';
-    const evilSig = await cryptoB.signEphemeralPublicKey(roomCode, peerBId, pubEvil);
+    const evilSig = await cryptoB.signEphemeralPublicKey(
+      roomCode,
+      peerBId,
+      pubEvil,
+    );
     await webrtcA.handleAnswer(peerBId, {
       sdp: { type: 'answer', sdp: 'v=0-evil-answer' },
       publicKey: pubEvil,
@@ -556,7 +710,7 @@ test('无 deviceKey 的旧版对端：首次导入后仍拒绝无签名重协商
       cryptoManager: cryptoLocal,
       roomCode: 'LEG001',
       getPeerDeviceKey: () => null,
-    }
+    },
   );
   webrtc.setMyPeerId('peer-local');
 

@@ -99,42 +99,54 @@ test('buildIdentityChallengeTranscript produces domain-separated transcript and 
   });
   assert.equal(
     valid,
-    `${IDENTITY_CHALLENGE_DOMAIN}|peer-T|peer-V|KEY_T|KEY_V|nonce-123|ECDH_T|ECDH_V`
+    `${IDENTITY_CHALLENGE_DOMAIN}|peer-T|peer-V|KEY_T|KEY_V|nonce-123|ECDH_T|ECDH_V`,
   );
 
   // Missing required fields -> fail closed (null)
   assert.equal(buildIdentityChallengeTranscript({}), null);
-  assert.equal(buildIdentityChallengeTranscript({
-    responderPeerId: '',
-    challengerPeerId: 'peer-V',
-    responderDeviceKey: 'KEY_T',
-    challengerDeviceKey: 'KEY_V',
-    nonce: 'nonce-123',
-  }), null);
-  assert.equal(buildIdentityChallengeTranscript({
-    responderPeerId: 'peer-T',
-    challengerPeerId: 'peer-V',
-    responderDeviceKey: 'KEY_T',
-    challengerDeviceKey: '',
-    nonce: 'nonce-123',
-  }), null);
+  assert.equal(
+    buildIdentityChallengeTranscript({
+      responderPeerId: '',
+      challengerPeerId: 'peer-V',
+      responderDeviceKey: 'KEY_T',
+      challengerDeviceKey: 'KEY_V',
+      nonce: 'nonce-123',
+    }),
+    null,
+  );
+  assert.equal(
+    buildIdentityChallengeTranscript({
+      responderPeerId: 'peer-T',
+      challengerPeerId: 'peer-V',
+      responderDeviceKey: 'KEY_T',
+      challengerDeviceKey: '',
+      nonce: 'nonce-123',
+    }),
+    null,
+  );
 
   // Delimiter injection ('|') in any field -> fail closed (null)
-  assert.equal(buildIdentityChallengeTranscript({
-    responderPeerId: 'peer-T',
-    challengerPeerId: 'peer-V',
-    responderDeviceKey: 'KEY_T',
-    challengerDeviceKey: 'KEY_V',
-    nonce: 'nonce|injected',
-  }), null);
-  assert.equal(buildIdentityChallengeTranscript({
-    responderPeerId: 'peer-T',
-    challengerPeerId: 'peer-V',
-    responderDeviceKey: 'KEY_T',
-    challengerDeviceKey: 'KEY_V',
-    nonce: 'nonce-123',
-    responderEcdhKey: 'bad|key',
-  }), null);
+  assert.equal(
+    buildIdentityChallengeTranscript({
+      responderPeerId: 'peer-T',
+      challengerPeerId: 'peer-V',
+      responderDeviceKey: 'KEY_T',
+      challengerDeviceKey: 'KEY_V',
+      nonce: 'nonce|injected',
+    }),
+    null,
+  );
+  assert.equal(
+    buildIdentityChallengeTranscript({
+      responderPeerId: 'peer-T',
+      challengerPeerId: 'peer-V',
+      responderDeviceKey: 'KEY_T',
+      challengerDeviceKey: 'KEY_V',
+      nonce: 'nonce-123',
+      responderEcdhKey: 'bad|key',
+    }),
+    null,
+  );
 });
 
 test('legitimate identity challenge-response succeeds both without and with ECDH binding', async () => {
@@ -164,7 +176,14 @@ test('legitimate identity challenge-response succeeds both without and with ECDH
     challengerDeviceKey: victimDeviceKey,
     nonce: nonce1,
   });
-  assert.equal(await victim.verifyIdentityChallenge(trustedDeviceKey, verifierPayload1, sig1), true);
+  assert.equal(
+    await victim.verifyIdentityChallenge(
+      trustedDeviceKey,
+      verifierPayload1,
+      sig1,
+    ),
+    true,
+  );
 
   // 2. With ECDH session keys established
   const victimEcdh = await victim.exportPublicKey();
@@ -193,7 +212,14 @@ test('legitimate identity challenge-response succeeds both without and with ECDH
     responderEcdhKey: victim.getPeerPublicKey(trustedId),
     challengerEcdhKey: await victim.exportPublicKey(),
   });
-  assert.equal(await victim.verifyIdentityChallenge(trustedDeviceKey, verifierPayload2, sig2), true);
+  assert.equal(
+    await victim.verifyIdentityChallenge(
+      trustedDeviceKey,
+      verifierPayload2,
+      sig2,
+    ),
+    true,
+  );
 });
 
 test('challenge-reflection attack: signature from T for challenger A2 fails when replayed by A1 to V', async () => {
@@ -218,7 +244,8 @@ test('challenge-reflection attack: signature from T for challenger A2 fails when
     challengerDeviceKey: victimDeviceKey,
     nonce,
   });
-  const reflectedSignature = await trusted.signIdentityChallenge(reflectedPayload);
+  const reflectedSignature =
+    await trusted.signIdentityChallenge(reflectedPayload);
 
   // Attacker replays T's signature from A1 back to V.
   // V verifies against (responderPeerId = A1, challengerPeerId = V, ...).
@@ -232,9 +259,13 @@ test('challenge-reflection attack: signature from T for challenger A2 fails when
   const verified = await victim.verifyIdentityChallenge(
     trustedDeviceKey,
     expectedVictimPayload,
-    reflectedSignature
+    reflectedSignature,
   );
-  assert.equal(verified, false, 'reflected signature must fail verification when peer IDs differ');
+  assert.equal(
+    verified,
+    false,
+    'reflected signature must fail verification when peer IDs differ',
+  );
 });
 
 test('ECDH key mismatch fails identity verification even when peer IDs and device keys match', async () => {
@@ -277,9 +308,13 @@ test('ECDH key mismatch fails identity verification even when peer IDs and devic
     challengerEcdhKey: await victim.exportPublicKey(),
   });
   assert.equal(
-    await victim.verifyIdentityChallenge(trustedDeviceKey, verifierPayload, sig),
+    await victim.verifyIdentityChallenge(
+      trustedDeviceKey,
+      verifierPayload,
+      sig,
+    ),
     false,
-    'mismatched ECDH session key must fail identity verification'
+    'mismatched ECDH session key must fail identity verification',
   );
 });
 
@@ -305,7 +340,11 @@ test('normalizeDeviceKey accepts valid P-256 SPKI base64 keys and strips malform
     {},
   ];
   for (const bad of invalidKeys) {
-    assert.equal(normalizeDeviceKey(bad), '', `expected empty string for ${JSON.stringify(bad)}`);
+    assert.equal(
+      normalizeDeviceKey(bad),
+      '',
+      `expected empty string for ${JSON.stringify(bad)}`,
+    );
   }
 });
 
@@ -319,44 +358,56 @@ test('Room.handleJoin strips duplicate deviceKey claims from second connection w
   const room = createRoomWithSockets([wsTrusted, wsAttacker, wsVictim]);
 
   // 1. Legitimate trusted peer joins with its real deviceKey
-  await room.webSocketMessage(wsTrusted, JSON.stringify({
-    type: 'join',
-    data: { name: 'Trusted', deviceType: 'desktop', deviceKey: trustedKey },
-  }));
+  await room.webSocketMessage(
+    wsTrusted,
+    JSON.stringify({
+      type: 'join',
+      data: { name: 'Trusted', deviceType: 'desktop', deviceKey: trustedKey },
+    }),
+  );
   assert.equal(wsTrusted.deserializeAttachment().deviceKey, trustedKey);
 
   // 2. Attacker opens a second connection and attempts to spoof Trusted's deviceKey
-  await room.webSocketMessage(wsAttacker, JSON.stringify({
-    type: 'join',
-    data: { name: 'Attacker', deviceType: 'desktop', deviceKey: trustedKey },
-  }));
+  await room.webSocketMessage(
+    wsAttacker,
+    JSON.stringify({
+      type: 'join',
+      data: { name: 'Attacker', deviceType: 'desktop', deviceKey: trustedKey },
+    }),
+  );
   assert.equal(
     wsAttacker.deserializeAttachment().deviceKey,
     '',
-    'duplicate deviceKey on another connection must be stripped'
+    'duplicate deviceKey on another connection must be stripped',
   );
 
   // Broadcast to Trusted must show empty deviceKey for Attacker
   const attackerBroadcast = wsTrusted.sent.find(
-    (m) => m.type === 'peer-joined' && m.data.name === 'Attacker'
+    (m) => m.type === 'peer-joined' && m.data.name === 'Attacker',
   );
   assert.ok(attackerBroadcast);
   assert.equal(attackerBroadcast.data.deviceKey, '');
 
   // 3. Victim joins with a malformed short deviceKey -> join still succeeds, deviceKey stripped to ''
-  await room.webSocketMessage(wsVictim, JSON.stringify({
-    type: 'join',
-    data: { name: 'Victim', deviceType: 'mobile', deviceKey: 'SMK' },
-  }));
+  await room.webSocketMessage(
+    wsVictim,
+    JSON.stringify({
+      type: 'join',
+      data: { name: 'Victim', deviceType: 'mobile', deviceKey: 'SMK' },
+    }),
+  );
   assert.equal(wsVictim.deserializeAttachment().deviceKey, '');
   const victimJoined = wsVictim.sent.find((m) => m.type === 'joined');
   assert.ok(victimJoined);
 
   // 4. Same socket (wsTrusted) re-joins -> keeps its own deviceKey
-  await room.webSocketMessage(wsTrusted, JSON.stringify({
-    type: 'join',
-    data: { name: 'Trusted', deviceType: 'desktop', deviceKey: trustedKey },
-  }));
+  await room.webSocketMessage(
+    wsTrusted,
+    JSON.stringify({
+      type: 'join',
+      data: { name: 'Trusted', deviceType: 'desktop', deviceKey: trustedKey },
+    }),
+  );
   assert.equal(wsTrusted.deserializeAttachment().deviceKey, trustedKey);
 });
 
@@ -365,8 +416,14 @@ test('Room.handleSignaling rejects self-addressed identity messages and enforces
   const wsB = createMockWebSocket();
   const room = createRoomWithSockets([wsA, wsB]);
 
-  await room.webSocketMessage(wsA, JSON.stringify({ type: 'join', data: { name: 'PeerA' } }));
-  await room.webSocketMessage(wsB, JSON.stringify({ type: 'join', data: { name: 'PeerB' } }));
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({ type: 'join', data: { name: 'PeerA' } }),
+  );
+  await room.webSocketMessage(
+    wsB,
+    JSON.stringify({ type: 'join', data: { name: 'PeerB' } }),
+  );
 
   const idA = wsA.deserializeAttachment().id;
   const idB = wsB.deserializeAttachment().id;
@@ -374,25 +431,38 @@ test('Room.handleSignaling rejects self-addressed identity messages and enforces
   wsB.sent.length = 0;
 
   // Self-addressed identity-challenge and identity-response must be dropped
-  await room.webSocketMessage(wsA, JSON.stringify({
-    type: 'identity-challenge',
-    to: idA,
-    data: { nonce: 'self-nonce' },
-  }));
-  await room.webSocketMessage(wsA, JSON.stringify({
-    type: 'identity-response',
-    to: idA,
-    data: { nonce: 'self-nonce', signature: 'sig' },
-  }));
-  assert.equal(wsA.sent.length, 0, 'self-addressed identity signaling must not be delivered');
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({
+      type: 'identity-challenge',
+      to: idA,
+      data: { nonce: 'self-nonce' },
+    }),
+  );
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({
+      type: 'identity-response',
+      to: idA,
+      data: { nonce: 'self-nonce', signature: 'sig' },
+    }),
+  );
+  assert.equal(
+    wsA.sent.length,
+    0,
+    'self-addressed identity signaling must not be delivered',
+  );
 
   // Peer-to-peer identity-challenge overwrites any spoofed `from` with server-derived idA
-  await room.webSocketMessage(wsA, JSON.stringify({
-    type: 'identity-challenge',
-    from: 'spoofed-peer-id',
-    to: idB,
-    data: { nonce: 'n1', bindEcdh: false },
-  }));
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({
+      type: 'identity-challenge',
+      from: 'spoofed-peer-id',
+      to: idB,
+      data: { nonce: 'n1', bindEcdh: false },
+    }),
+  );
   assert.equal(wsB.sent.length, 1);
   assert.equal(wsB.sent[0].type, 'identity-challenge');
   assert.equal(wsB.sent[0].from, idA);

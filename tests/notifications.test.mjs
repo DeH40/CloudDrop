@@ -47,7 +47,9 @@ class StubElement {
       toggle: (c, on) => (on ? this._classes.add(c) : this._classes.delete(c)),
     };
   }
-  get textContent() { return this._textContent; }
+  get textContent() {
+    return this._textContent;
+  }
   set textContent(val) {
     this._textContent = val == null ? '' : String(val);
     this._innerHTML = this._textContent
@@ -55,8 +57,12 @@ class StubElement {
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;');
   }
-  get innerHTML() { return this._innerHTML; }
-  set innerHTML(val) { this._innerHTML = String(val); }
+  get innerHTML() {
+    return this._innerHTML;
+  }
+  set innerHTML(val) {
+    this._innerHTML = String(val);
+  }
   appendChild(child) {
     this.children.push(child);
     return child;
@@ -79,9 +85,15 @@ const storageData = new Map();
 
 globalThis.localStorage = {
   getItem: (k) => (storageData.has(k) ? storageData.get(k) : null),
-  setItem: (k, v) => { storageData.set(k, String(v)); },
-  removeItem: (k) => { storageData.delete(k); },
-  clear: () => { storageData.clear(); },
+  setItem: (k, v) => {
+    storageData.set(k, String(v));
+  },
+  removeItem: (k) => {
+    storageData.delete(k);
+  },
+  clear: () => {
+    storageData.clear();
+  },
 };
 
 globalThis.document = {
@@ -94,13 +106,17 @@ globalThis.document = {
   addEventListener: () => {},
 };
 
-const { DEFAULT_SETTINGS, STORAGE_KEYS } = await import('../public/js/config.js');
+const { DEFAULT_SETTINGS, STORAGE_KEYS } = await import(
+  '../public/js/config.js'
+);
 const ui = await import('../public/js/ui.js');
 const { SettingsMixin } = await import('../public/js/settings.js');
 const { i18n } = await import('../public/js/i18n.js');
 
 // Load English translations into i18n so toast assertions verify real localized strings
-const enLocale = JSON.parse(readFileSync(join(ROOT_DIR, 'public/locales/en.json'), 'utf8'));
+const enLocale = JSON.parse(
+  readFileSync(join(ROOT_DIR, 'public/locales/en.json'), 'utf8'),
+);
 i18n.locale = 'en';
 i18n.fallbackLocale = 'en';
 i18n.translations.en = enLocale;
@@ -129,7 +145,13 @@ function createHost(initialSettings = {}) {
   const host = Object.create(SettingsMixin);
   host.settings = { ...DEFAULT_SETTINGS, ...initialSettings };
   host.webrtc = null;
-  host._bindToggleSync('settingsNotifications', 'popoverNotifications', 'enableNotifications', null, true);
+  host._bindToggleSync(
+    'settingsNotifications',
+    'popoverNotifications',
+    'enableNotifications',
+    null,
+    true,
+  );
 
   return { host, modalToggle, popoverToggle, toastContainer };
 }
@@ -138,23 +160,44 @@ test('DEFAULT_SETTINGS disables notifications by default and index.html toggles 
   assert.equal(DEFAULT_SETTINGS.enableNotifications, false);
 
   const html = readFileSync(join(ROOT_DIR, 'public/index.html'), 'utf8');
-  const settingsMatch = html.match(/<input[^>]*id="settingsNotifications"[^>]*>/);
+  const settingsMatch = html.match(
+    /<input[^>]*id="settingsNotifications"[^>]*>/,
+  );
   const popoverMatch = html.match(/<input[^>]*id="popoverNotifications"[^>]*>/);
 
-  assert.ok(settingsMatch, 'settingsNotifications input should exist in index.html');
-  assert.ok(popoverMatch, 'popoverNotifications input should exist in index.html');
-  assert.equal(/\bchecked\b/.test(settingsMatch[0]), false, 'settingsNotifications must not be checked by default');
-  assert.equal(/\bchecked\b/.test(popoverMatch[0]), false, 'popoverNotifications must not be checked by default');
+  assert.ok(
+    settingsMatch,
+    'settingsNotifications input should exist in index.html',
+  );
+  assert.ok(
+    popoverMatch,
+    'popoverNotifications input should exist in index.html',
+  );
+  assert.equal(
+    /\bchecked\b/.test(settingsMatch[0]),
+    false,
+    'settingsNotifications must not be checked by default',
+  );
+  assert.equal(
+    /\bchecked\b/.test(popoverMatch[0]),
+    false,
+    'popoverNotifications must not be checked by default',
+  );
 });
 
 test('app.js checkNotificationPermission never calls requestNotificationPermission on startup', () => {
   const appSource = readFileSync(join(ROOT_DIR, 'public/js/app.js'), 'utf8');
-  const methodMatch = appSource.match(/checkNotificationPermission\(\)\s*\{[\s\S]*?\n  \}/);
-  assert.ok(methodMatch, 'checkNotificationPermission() should exist in app.js');
+  const methodMatch = appSource.match(
+    /checkNotificationPermission\(\)\s*\{[\s\S]*?\n {2}\}/,
+  );
+  assert.ok(
+    methodMatch,
+    'checkNotificationPermission() should exist in app.js',
+  );
   assert.equal(
     methodMatch[0].includes('requestNotificationPermission'),
     false,
-    'checkNotificationPermission() must not request notification permission on startup'
+    'checkNotificationPermission() must not request notification permission on startup',
   );
 });
 
@@ -196,10 +239,18 @@ test('syncNotificationPermission resets stale enableNotifications: true when per
 
     assert.equal(result, false, `state=${state} should return false`);
     assert.equal(requestCalls, 0, `state=${state} must not prompt on startup`);
-    assert.equal(host.settings.enableNotifications, false, `state=${state} should reset setting to false`);
+    assert.equal(
+      host.settings.enableNotifications,
+      false,
+      `state=${state} should reset setting to false`,
+    );
 
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.SETTINGS));
-    assert.equal(saved.enableNotifications, false, `state=${state} should persist false to localStorage`);
+    assert.equal(
+      saved.enableNotifications,
+      false,
+      `state=${state} should persist false to localStorage`,
+    );
   }
 });
 
@@ -212,7 +263,10 @@ test('requestNotificationPermission reports granted, denied, blocked, and unsupp
   let calls = 0;
   setWindowNotification({
     permission: 'granted',
-    requestPermission: async () => { calls++; return 'granted'; },
+    requestPermission: async () => {
+      calls++;
+      return 'granted';
+    },
   });
   assert.equal(await ui.requestNotificationPermission(), 'granted');
   assert.equal(calls, 0);
@@ -220,7 +274,10 @@ test('requestNotificationPermission reports granted, denied, blocked, and unsupp
   // Already denied -> blocked (must not call requestPermission)
   setWindowNotification({
     permission: 'denied',
-    requestPermission: async () => { calls++; return 'denied'; },
+    requestPermission: async () => {
+      calls++;
+      return 'denied';
+    },
   });
   assert.equal(await ui.requestNotificationPermission(), 'blocked');
   assert.equal(calls, 0);
@@ -228,7 +285,10 @@ test('requestNotificationPermission reports granted, denied, blocked, and unsupp
   // Default -> user grants
   setWindowNotification({
     permission: 'default',
-    requestPermission: async () => { calls++; return 'granted'; },
+    requestPermission: async () => {
+      calls++;
+      return 'granted';
+    },
   });
   assert.equal(await ui.requestNotificationPermission(), 'granted');
   assert.equal(calls, 1);
@@ -236,7 +296,10 @@ test('requestNotificationPermission reports granted, denied, blocked, and unsupp
   // Default -> user denies
   setWindowNotification({
     permission: 'default',
-    requestPermission: async () => { calls++; return 'denied'; },
+    requestPermission: async () => {
+      calls++;
+      return 'denied';
+    },
   });
   assert.equal(await ui.requestNotificationPermission(), 'denied');
   assert.equal(calls, 2);
@@ -246,10 +309,15 @@ test('toggle enables notifications when default permission is granted on click',
   let calls = 0;
   setWindowNotification({
     permission: 'default',
-    requestPermission: async () => { calls++; return 'granted'; },
+    requestPermission: async () => {
+      calls++;
+      return 'granted';
+    },
   });
 
-  const { host, modalToggle, popoverToggle, toastContainer } = createHost({ enableNotifications: false });
+  const { host, modalToggle, popoverToggle, toastContainer } = createHost({
+    enableNotifications: false,
+  });
   modalToggle.checked = true;
   await modalToggle.dispatchAsync('change', { target: modalToggle });
 
@@ -264,10 +332,15 @@ test('toggle keeps both checkboxes unchecked and shows denied toast when prompt 
   let calls = 0;
   setWindowNotification({
     permission: 'default',
-    requestPermission: async () => { calls++; return 'denied'; },
+    requestPermission: async () => {
+      calls++;
+      return 'denied';
+    },
   });
 
-  const { host, modalToggle, popoverToggle, toastContainer } = createHost({ enableNotifications: false });
+  const { host, modalToggle, popoverToggle, toastContainer } = createHost({
+    enableNotifications: false,
+  });
   popoverToggle.checked = true;
   modalToggle.checked = true;
   await popoverToggle.dispatchAsync('change', { target: popoverToggle });
@@ -278,17 +351,26 @@ test('toggle keeps both checkboxes unchecked and shows denied toast when prompt 
   assert.equal(modalToggle.checked, false);
   assert.equal(toastContainer.children.length, 1);
   assert.equal(toastContainer.children[0].className, 'toast warning');
-  assert.ok(toastContainer.children[0].innerHTML.includes(enLocale.toast.notificationPermissionDenied));
+  assert.ok(
+    toastContainer.children[0].innerHTML.includes(
+      enLocale.toast.notificationPermissionDenied,
+    ),
+  );
 });
 
 test('toggle keeps both checkboxes unchecked and shows blocked guidance toast when permission is already denied', async () => {
   let calls = 0;
   setWindowNotification({
     permission: 'denied',
-    requestPermission: async () => { calls++; return 'denied'; },
+    requestPermission: async () => {
+      calls++;
+      return 'denied';
+    },
   });
 
-  const { host, modalToggle, popoverToggle, toastContainer } = createHost({ enableNotifications: false });
+  const { host, modalToggle, popoverToggle, toastContainer } = createHost({
+    enableNotifications: false,
+  });
   modalToggle.checked = true;
   popoverToggle.checked = true;
   await modalToggle.dispatchAsync('change', { target: modalToggle });
@@ -299,13 +381,19 @@ test('toggle keeps both checkboxes unchecked and shows blocked guidance toast wh
   assert.equal(popoverToggle.checked, false);
   assert.equal(toastContainer.children.length, 1);
   assert.equal(toastContainer.children[0].className, 'toast warning');
-  assert.ok(toastContainer.children[0].innerHTML.includes(enLocale.toast.notificationPermissionBlocked));
+  assert.ok(
+    toastContainer.children[0].innerHTML.includes(
+      enLocale.toast.notificationPermissionBlocked,
+    ),
+  );
 });
 
 test('toggle keeps both checkboxes unchecked and shows unsupported toast when Notification API is missing', async () => {
   setWindowNotification(undefined);
 
-  const { host, modalToggle, popoverToggle, toastContainer } = createHost({ enableNotifications: false });
+  const { host, modalToggle, popoverToggle, toastContainer } = createHost({
+    enableNotifications: false,
+  });
   modalToggle.checked = true;
   await modalToggle.dispatchAsync('change', { target: modalToggle });
 
@@ -314,17 +402,26 @@ test('toggle keeps both checkboxes unchecked and shows unsupported toast when No
   assert.equal(popoverToggle.checked, false);
   assert.equal(toastContainer.children.length, 1);
   assert.equal(toastContainer.children[0].className, 'toast warning');
-  assert.ok(toastContainer.children[0].innerHTML.includes(enLocale.toast.notificationNotSupported));
+  assert.ok(
+    toastContainer.children[0].innerHTML.includes(
+      enLocale.toast.notificationNotSupported,
+    ),
+  );
 });
 
 test('toggle enables immediately when permission is already granted and disables without prompting', async () => {
   let calls = 0;
   setWindowNotification({
     permission: 'granted',
-    requestPermission: async () => { calls++; return 'granted'; },
+    requestPermission: async () => {
+      calls++;
+      return 'granted';
+    },
   });
 
-  const { host, modalToggle, popoverToggle } = createHost({ enableNotifications: false });
+  const { host, modalToggle, popoverToggle } = createHost({
+    enableNotifications: false,
+  });
   modalToggle.checked = true;
   await modalToggle.dispatchAsync('change', { target: modalToggle });
 
@@ -350,8 +447,17 @@ test('all locale files are valid JSON and include notification warning toast str
 
   for (const file of files) {
     const data = JSON.parse(readFileSync(join(localesDir, file), 'utf8'));
-    assert.ok(data.toast?.notificationPermissionDenied, `${file}: missing toast.notificationPermissionDenied`);
-    assert.ok(data.toast?.notificationPermissionBlocked, `${file}: missing toast.notificationPermissionBlocked`);
-    assert.ok(data.toast?.notificationNotSupported, `${file}: missing toast.notificationNotSupported`);
+    assert.ok(
+      data.toast?.notificationPermissionDenied,
+      `${file}: missing toast.notificationPermissionDenied`,
+    );
+    assert.ok(
+      data.toast?.notificationPermissionBlocked,
+      `${file}: missing toast.notificationPermissionBlocked`,
+    );
+    assert.ok(
+      data.toast?.notificationNotSupported,
+      `${file}: missing toast.notificationNotSupported`,
+    );
   }
 });

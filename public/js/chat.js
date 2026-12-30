@@ -51,7 +51,7 @@ export const ChatMixin = {
       messageType: 'image',
       imageData: imageDataUrl,
       timestamp: Date.now(),
-      sending: true
+      sending: true,
     };
     const messageIndex = this.getMessageHistory(peerId).length;
     this.saveMessage(peerId, tempMessage);
@@ -61,7 +61,7 @@ export const ChatMixin = {
       // Create message payload
       const payload = JSON.stringify({
         type: 'image',
-        data: imageDataUrl
+        data: imageDataUrl,
       });
 
       await this.webrtc.sendText(peerId, payload);
@@ -75,7 +75,10 @@ export const ChatMixin = {
       if (e.message === ERROR_CODES.MESSAGE_TOO_LARGE) {
         ui.showToast(i18n.t('errors.messageTooLarge'), 'error');
       } else {
-        ui.showToast(i18n.t('chat.imageSendFailed', { error: e.message }), 'error');
+        ui.showToast(
+          i18n.t('chat.imageSendFailed', { error: e.message }),
+          'error',
+        );
       }
       return false;
     }
@@ -120,7 +123,7 @@ export const ChatMixin = {
             }
 
             resolve(result);
-          } catch (err) {
+          } catch (_err) {
             reject(new Error(i18n.t('errors.imageLoadFailed')));
           }
         };
@@ -143,7 +146,10 @@ export const ChatMixin = {
       previewImg.src = dataUrl;
       preview.style.display = 'block';
     } catch (e) {
-      ui.showToast(i18n.t('chat.imagePreviewFailed', { error: e.message }), 'error');
+      ui.showToast(
+        i18n.t('chat.imagePreviewFailed', { error: e.message }),
+        'error',
+      );
     }
   },
 
@@ -166,7 +172,10 @@ export const ChatMixin = {
 
   openChatPanel(peer) {
     this.currentChatPeer = peer;
-    document.getElementById('chatTitle').textContent = i18n.t('chat.titleWithPeer', { name: peer.name });
+    document.getElementById('chatTitle').textContent = i18n.t(
+      'chat.titleWithPeer',
+      { name: peer.name },
+    );
     this.renderChatHistory(peer.id);
     document.getElementById('chatPanel').classList.add('active');
 
@@ -211,15 +220,22 @@ export const ChatMixin = {
     }
 
     // 需要全量重建：强制标记、会话切换、历史缩短或容器与计数不一致
-    if (forceRebuild || peerChanged || renderedCount > messages.length || container.children.length !== renderedCount) {
+    if (
+      forceRebuild ||
+      peerChanged ||
+      renderedCount > messages.length ||
+      container.children.length !== renderedCount
+    ) {
       container.innerHTML = '';
       this.renderedChatCounts.set(peerId, 0);
     }
 
     // 增量追加新消息
-    let current = this.renderedChatCounts.get(peerId) || 0;
+    const current = this.renderedChatCounts.get(peerId) || 0;
     for (let i = current; i < messages.length; i++) {
-      container.appendChild(this.buildChatMessageElement(peerId, messages[i], i));
+      container.appendChild(
+        this.buildChatMessageElement(peerId, messages[i], i),
+      );
     }
     this.renderedChatCounts.set(peerId, messages.length);
     this.renderedChatPeer = peerId;
@@ -271,9 +287,12 @@ export const ChatMixin = {
     if (msg.messageType === 'image' && msg.imageData) {
       // 防注入：仅接受 data:image/ 前缀的字符串，且通过 DOM 属性赋值，
       // 绝不把对端数据拼进 innerHTML
-      const safeSrc = (typeof msg.imageData === 'string' &&
+      const safeSrc =
+        typeof msg.imageData === 'string' &&
         msg.imageData.startsWith('data:image/') &&
-        msg.imageData.length < 300000) ? msg.imageData : null;
+        msg.imageData.length < 300000
+          ? msg.imageData
+          : null;
 
       if (safeSrc) {
         const imgEl = document.createElement('img');
@@ -348,7 +367,10 @@ export const ChatMixin = {
     }
 
     // Add click event for retry on failed messages (text and image)
-    if (msg.failed && (!msg.messageType || (msg.messageType === 'image' && msg.imageData))) {
+    if (
+      msg.failed &&
+      (!msg.messageType || (msg.messageType === 'image' && msg.imageData))
+    ) {
       msgEl.style.cursor = 'pointer';
       msgEl.addEventListener('click', () => this.retryMessage(peerId, index));
     }
@@ -398,7 +420,7 @@ export const ChatMixin = {
         btn.classList.remove('copied');
         btn.title = originalTitle;
       }, 1500);
-    } catch (e) {
+    } catch (_e) {
       ui.showToast(i18n.t('toast.copyFailed'), 'error');
     }
   },
@@ -406,7 +428,7 @@ export const ChatMixin = {
   async copyImageToClipboard(dataUrl, btn) {
     try {
       // Check if browser supports clipboard write
-      if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined') {
+      if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
         ui.showToast(i18n.t('chat.copyNotSupported'), 'warning');
         return;
       }
@@ -417,7 +439,7 @@ export const ChatMixin = {
 
       // Copy as image
       const item = new ClipboardItem({
-        [blob.type]: blob
+        [blob.type]: blob,
       });
       await navigator.clipboard.write([item]);
 
@@ -440,7 +462,7 @@ export const ChatMixin = {
     const messages = this.getMessageHistory(peerId);
     const msg = messages[messageIndex];
 
-    if (!msg || !msg.failed) return;
+    if (!msg?.failed) return;
     if (msg.messageType === 'image' && !msg.imageData) return;
 
     // Reset status to sending
@@ -450,9 +472,10 @@ export const ChatMixin = {
     this.refreshChatMessage(peerId, messageIndex);
 
     try {
-      const payload = msg.messageType === 'image'
-        ? JSON.stringify({ type: 'image', data: msg.imageData })
-        : msg.text;
+      const payload =
+        msg.messageType === 'image'
+          ? JSON.stringify({ type: 'image', data: msg.imageData })
+          : msg.text;
       await this.webrtc.sendText(peerId, payload);
       // Mark as sent
       msg.sending = false;

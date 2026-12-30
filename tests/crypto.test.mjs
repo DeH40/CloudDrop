@@ -45,11 +45,22 @@ test('Base64 round trips handle empty, boundary, and multi-chunk (>8KB) payloads
     }
 
     const encoded = cm.arrayBufferToBase64(input.buffer);
-    assert.equal(encoded, Buffer.from(input).toString('base64'), `base64 mismatch for size ${size}`);
+    assert.equal(
+      encoded,
+      Buffer.from(input).toString('base64'),
+      `base64 mismatch for size ${size}`,
+    );
 
     const decoded = cm.base64ToArrayBuffer(encoded);
-    assert.ok(decoded instanceof ArrayBuffer, `expected ArrayBuffer for size ${size}`);
-    assert.deepEqual(new Uint8Array(decoded), input, `round-trip mismatch for size ${size}`);
+    assert.ok(
+      decoded instanceof ArrayBuffer,
+      `expected ArrayBuffer for size ${size}`,
+    );
+    assert.deepEqual(
+      new Uint8Array(decoded),
+      input,
+      `round-trip mismatch for size ${size}`,
+    );
   }
 });
 
@@ -83,7 +94,10 @@ test('_buildAesGcmParams encodes string AAD as UTF-8 and preserves BufferSource 
   assert.equal(stringParams.name, 'AES-GCM');
   assert.equal(stringParams.iv, iv);
   assert.ok(stringParams.additionalData instanceof Uint8Array);
-  assert.deepEqual(stringParams.additionalData, new TextEncoder().encode('file-1:0:4:中文'));
+  assert.deepEqual(
+    stringParams.additionalData,
+    new TextEncoder().encode('file-1:0:4:中文'),
+  );
 
   const rawAad = new Uint8Array([1, 2, 3, 4]);
   const bufferParams = cm._buildAesGcmParams(iv, rawAad);
@@ -96,7 +110,7 @@ test('encrypt/decrypt and room-key encrypt/decrypt work with undefined and strin
   const peerKp = await crypto.subtle.generateKey(
     { name: 'ECDH', namedCurve: 'P-256' },
     true,
-    ['deriveKey', 'deriveBits']
+    ['deriveKey', 'deriveBits'],
   );
   const peerPub = await crypto.subtle.exportKey('spki', peerKp.publicKey);
   await cm.importPeerPublicKey('peer-1', cm.arrayBufferToBase64(peerPub));
@@ -106,25 +120,45 @@ test('encrypt/decrypt and room-key encrypt/decrypt work with undefined and strin
 
   // Peer encrypt/decrypt without AAD
   const peerNoAad = await cm.encrypt('peer-1', plaintext);
-  const peerNoAadDec = await cm.decrypt('peer-1', peerNoAad.encrypted, peerNoAad.iv);
+  const peerNoAadDec = await cm.decrypt(
+    'peer-1',
+    peerNoAad.encrypted,
+    peerNoAad.iv,
+  );
   assert.deepEqual(new Uint8Array(peerNoAadDec), plaintext);
 
   // Peer encrypt/decrypt with string AAD
   const peerWithAad = await cm.encrypt('peer-1', plaintext, 'chunk:0:1');
-  const peerWithAadDec = await cm.decrypt('peer-1', peerWithAad.encrypted, peerWithAad.iv, 'chunk:0:1');
+  const peerWithAadDec = await cm.decrypt(
+    'peer-1',
+    peerWithAad.encrypted,
+    peerWithAad.iv,
+    'chunk:0:1',
+  );
   assert.deepEqual(new Uint8Array(peerWithAadDec), plaintext);
-  await assert.rejects(() => cm.decrypt('peer-1', peerWithAad.encrypted, peerWithAad.iv, 'chunk:1:1'));
+  await assert.rejects(() =>
+    cm.decrypt('peer-1', peerWithAad.encrypted, peerWithAad.iv, 'chunk:1:1'),
+  );
 
   // Room-key encrypt/decrypt without AAD
   const roomNoAad = await cm.encryptWithRoomKey(plaintext);
-  const roomNoAadDec = await cm.decryptWithRoomKey(roomNoAad.encrypted, roomNoAad.iv);
+  const roomNoAadDec = await cm.decryptWithRoomKey(
+    roomNoAad.encrypted,
+    roomNoAad.iv,
+  );
   assert.deepEqual(new Uint8Array(roomNoAadDec), plaintext);
 
   // Room-key encrypt/decrypt with string AAD
   const roomWithAad = await cm.encryptWithRoomKey(plaintext, 'room:0:1');
-  const roomWithAadDec = await cm.decryptWithRoomKey(roomWithAad.encrypted, roomWithAad.iv, 'room:0:1');
+  const roomWithAadDec = await cm.decryptWithRoomKey(
+    roomWithAad.encrypted,
+    roomWithAad.iv,
+    'room:0:1',
+  );
   assert.deepEqual(new Uint8Array(roomWithAadDec), plaintext);
-  await assert.rejects(() => cm.decryptWithRoomKey(roomWithAad.encrypted, roomWithAad.iv, 'room:1:1'));
+  await assert.rejects(() =>
+    cm.decryptWithRoomKey(roomWithAad.encrypted, roomWithAad.iv, 'room:1:1'),
+  );
 });
 
 // ============================================================================
@@ -143,8 +177,11 @@ test('hash, hashPasswordForServer, and calculateChallengeResponse produce lowerc
   assert.equal(passwordHash, expectedSha256Hex('myPass!123:RM9988:clouddrop'));
   assert.match(passwordHash, /^[0-9a-f]{64}$/);
 
-  const challengeResp = await cm.calculateChallengeResponse(passwordHash, 'nonce-xyz-42');
-  assert.equal(challengeResp, expectedSha256Hex(passwordHash + 'nonce-xyz-42'));
+  const challengeResp = await cm.calculateChallengeResponse(
+    passwordHash,
+    'nonce-xyz-42',
+  );
+  assert.equal(challengeResp, expectedSha256Hex(`${passwordHash}nonce-xyz-42`));
   assert.match(challengeResp, /^[0-9a-f]{64}$/);
 });
 
@@ -152,12 +189,17 @@ test('SettingsMixin.getDeviceFingerprint delegates to cryptoManager.hash when id
   const originalPersistent = cryptoManager.identityPersistent;
   try {
     cryptoManager.identityPersistent = false;
-    assert.equal(await SettingsMixin.getDeviceFingerprint({ deviceKey: 'DEVKEY123' }), null);
+    assert.equal(
+      await SettingsMixin.getDeviceFingerprint({ deviceKey: 'DEVKEY123' }),
+      null,
+    );
 
     cryptoManager.identityPersistent = true;
     assert.equal(await SettingsMixin.getDeviceFingerprint({}), null);
 
-    const fp = await SettingsMixin.getDeviceFingerprint({ deviceKey: 'DEVKEY123' });
+    const fp = await SettingsMixin.getDeviceFingerprint({
+      deviceKey: 'DEVKEY123',
+    });
     assert.equal(fp, expectedSha256Hex('key:DEVKEY123'));
     assert.match(fp, /^[0-9a-f]{64}$/);
   } finally {

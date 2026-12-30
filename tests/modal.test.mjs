@@ -25,7 +25,7 @@ class El {
       add: (c) => this._classes.add(c),
       remove: (c) => this._classes.delete(c),
       contains: (c) => this._classes.has(c),
-      toggle: (c, on) => (on ? this._classes.add(c) : this._classes.delete(c))
+      toggle: (c, on) => (on ? this._classes.add(c) : this._classes.delete(c)),
     };
   }
   addEventListener(type, fn) {
@@ -34,14 +34,24 @@ class El {
   }
   removeEventListener(type, fn) {
     const l = this._listeners.get(type);
-    if (l) this._listeners.set(type, l.filter((f) => f !== fn));
+    if (l)
+      this._listeners.set(
+        type,
+        l.filter((f) => f !== fn),
+      );
   }
   dispatch(type, ev = {}) {
     for (const fn of this._listeners.get(type) || []) fn(ev);
   }
-  click() { this.dispatch('click', {}); }
-  closest(sel) { return sel === '.modal' ? this._modal : null; }
-  querySelector() { return null; }
+  click() {
+    this.dispatch('click', {});
+  }
+  closest(sel) {
+    return sel === '.modal' ? this._modal : null;
+  }
+  querySelector() {
+    return null;
+  }
 }
 
 function buildDom(modalIds) {
@@ -57,7 +67,13 @@ function buildDom(modalIds) {
     byId.set(id, modal);
   }
   // showConfirmDialog 需要的子元素
-  for (const id of ['confirmIcon', 'confirmTitle', 'confirmMessage', 'confirmOk', 'confirmCancel']) {
+  for (const id of [
+    'confirmIcon',
+    'confirmTitle',
+    'confirmMessage',
+    'confirmOk',
+    'confirmCancel',
+  ]) {
     byId.set(id, new El(id, 'button'));
   }
 
@@ -72,20 +88,31 @@ function buildDom(modalIds) {
       if (!docListeners.has(type)) docListeners.set(type, []);
       docListeners.get(type).push(fn);
     },
-    dispatch: (type, ev) => { for (const fn of docListeners.get(type) || []) fn(ev); }
+    dispatch: (type, ev) => {
+      for (const fn of docListeners.get(type) || []) fn(ev);
+    },
   };
   return byId;
 }
 
-const MODALS = ['receiveModal', 'transferModal', 'fileDownloadModal', 'confirmDialog'];
+const MODALS = [
+  'receiveModal',
+  'transferModal',
+  'fileDownloadModal',
+  'confirmDialog',
+];
 const byId = buildDom(MODALS);
 const ui = await import('../public/js/ui.js');
 ui.setupModalCloseHandlers();
 
 const isOpen = (id) => byId.get(id).classList.contains('active');
 const locked = () => document.body.style.overflow === 'hidden';
-const pressEsc = () => document.dispatch('keydown', { key: 'Escape', preventDefault() {} });
-const reset = () => { ui.hideAllModals(); for (const id of MODALS) ui.unregisterModal(id); };
+const pressEsc = () =>
+  document.dispatch('keydown', { key: 'Escape', preventDefault() {} });
+const reset = () => {
+  ui.hideAllModals();
+  for (const id of MODALS) ui.unregisterModal(id);
+};
 
 test('body 滚动锁按打开栈计数，关上层不解底层的锁', () => {
   reset();
@@ -109,7 +136,10 @@ test('接收弹窗：遮罩与 Esc 都必须触发拒绝语义', () => {
   reset();
   let declines = 0;
   ui.registerModal('receiveModal', {
-    onDismiss: () => { declines++; ui.hideModal('receiveModal'); }
+    onDismiss: () => {
+      declines++;
+      ui.hideModal('receiveModal');
+    },
   });
 
   ui.showModal('receiveModal');
@@ -128,7 +158,10 @@ test('传输中 / 等待确认中：遮罩与 Esc 不得关闭弹窗', () => {
   let busy = true;
   ui.registerModal('transferModal', {
     dismissible: () => !busy,
-    onDismiss: () => { cancels++; ui.hideModal('transferModal'); }
+    onDismiss: () => {
+      cancels++;
+      ui.hideModal('transferModal');
+    },
   });
 
   ui.showModal('transferModal');
@@ -154,7 +187,11 @@ test('Esc 只关最上层，不会连带关掉下层', () => {
 
   pressEsc();
   assert.equal(isOpen('confirmDialog'), false, '顶层应关闭');
-  assert.equal(isOpen('transferModal'), true, '下层不可关闭的弹窗不应被连带关掉');
+  assert.equal(
+    isOpen('transferModal'),
+    true,
+    '下层不可关闭的弹窗不应被连带关掉',
+  );
   assert.equal(ui.getTopModal(), 'transferModal');
 });
 
@@ -162,7 +199,10 @@ test('下载弹窗：关闭语义只走一次，可用于释放 Blob 并推进�
   reset();
   let cleanups = 0;
   ui.registerModal('fileDownloadModal', {
-    onDismiss: () => { cleanups++; ui.hideModal('fileDownloadModal'); }
+    onDismiss: () => {
+      cleanups++;
+      ui.hideModal('fileDownloadModal');
+    },
   });
   ui.showModal('fileDownloadModal');
   byId.get('fileDownloadModal').backdrop.click();
@@ -176,7 +216,7 @@ test('showConfirmDialog：Esc 必须 resolve(false) 而不是悬挂', async () =
   pressEsc();
   const settled = await Promise.race([
     p,
-    new Promise((r) => setTimeout(() => r('HUNG'), 200))
+    new Promise((r) => setTimeout(() => r('HUNG'), 200)),
   ]);
   assert.equal(settled, false, 'Promise 必须 settle 为 false');
   assert.equal(locked(), false);
@@ -191,7 +231,11 @@ test('showConfirmDialog：连续调用不残留监听器与 policy', async () =>
   ok.click();
   assert.equal(await p1, true);
   assert.equal(ok._listeners.get('click').length, 0, '确认按钮监听器应被移除');
-  assert.equal(cancel._listeners.get('click').length, 0, '取消按钮监听器应被移除');
+  assert.equal(
+    cancel._listeners.get('click').length,
+    0,
+    '取消按钮监听器应被移除',
+  );
 
   // policy 已注销 → 退化为直接隐藏，不会调用上一次的 onCancel
   ui.showModal('confirmDialog');
@@ -210,11 +254,17 @@ const { ERROR_CODES } = await import('../public/js/config.js');
 function fakeSender(entries) {
   const sent = [];
   const map = new Map();
-  const ctx = { pendingFileRequests: map, signaling: { send: (m) => sent.push(m) } };
+  const ctx = {
+    pendingFileRequests: map,
+    signaling: { send: (m) => sent.push(m) },
+  };
   for (const [id, peerId] of entries) {
     map.set(id, {
       peerId,
-      reject: (err) => { map.delete(id); ctx.rejections.push([id, err.message]); }
+      reject: (err) => {
+        map.delete(id);
+        ctx.rejections.push([id, err.message]);
+      },
     });
   }
   ctx.rejections = [];
@@ -224,29 +274,55 @@ function fakeSender(entries) {
 
 test('撤回待确认请求：reject 为 FILE_CANCELLED 并通知对方关掉确认框', () => {
   const ctx = fakeSender([['file-1', 'peerA']]);
-  const n = WebRTCManager.prototype.cancelPendingFileRequests.call(ctx, 'peerA');
+  const n = WebRTCManager.prototype.cancelPendingFileRequests.call(
+    ctx,
+    'peerA',
+  );
 
   assert.equal(n, 1);
   assert.deepEqual(ctx.rejections, [['file-1', ERROR_CODES.FILE_CANCELLED]]);
-  assert.deepEqual(ctx.sent, [{
-    type: 'file-cancel',
-    to: 'peerA',
-    data: { fileId: 'file-1', reason: 'user' }
-  }], '必须发 file-cancel，否则对方确认框会一直挂着');
+  assert.deepEqual(
+    ctx.sent,
+    [
+      {
+        type: 'file-cancel',
+        to: 'peerA',
+        data: { fileId: 'file-1', reason: 'user' },
+      },
+    ],
+    '必须发 file-cancel，否则对方确认框会一直挂着',
+  );
   assert.equal(ctx.pendingFileRequests.size, 0);
 });
 
 test('撤回待确认请求：只影响指定 peer，且批量请求用 batchId', () => {
-  const ctx = fakeSender([['file-1', 'peerA'], ['batch-9', 'peerA'], ['file-2', 'peerB']]);
-  const n = WebRTCManager.prototype.cancelPendingFileRequests.call(ctx, 'peerA');
+  const ctx = fakeSender([
+    ['file-1', 'peerA'],
+    ['batch-9', 'peerA'],
+    ['file-2', 'peerB'],
+  ]);
+  const n = WebRTCManager.prototype.cancelPendingFileRequests.call(
+    ctx,
+    'peerA',
+  );
 
   assert.equal(n, 2);
-  assert.deepEqual(ctx.sent.map((m) => m.data.fileId), ['file-1', 'batch-9']);
-  assert.deepEqual([...ctx.pendingFileRequests.keys()], ['file-2'], '其他 peer 的请求不应被撤回');
+  assert.deepEqual(
+    ctx.sent.map((m) => m.data.fileId),
+    ['file-1', 'batch-9'],
+  );
+  assert.deepEqual(
+    [...ctx.pendingFileRequests.keys()],
+    ['file-2'],
+    '其他 peer 的请求不应被撤回',
+  );
 });
 
 test('撤回待确认请求：无待确认时返回 0 且不发消息', () => {
   const ctx = fakeSender([]);
-  assert.equal(WebRTCManager.prototype.cancelPendingFileRequests.call(ctx, 'peerA'), 0);
+  assert.equal(
+    WebRTCManager.prototype.cancelPendingFileRequests.call(ctx, 'peerA'),
+    0,
+  );
   assert.deepEqual(ctx.sent, []);
 });

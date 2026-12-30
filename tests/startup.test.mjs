@@ -26,15 +26,30 @@ class FakeClassList {
   constructor(initial = []) {
     this.set = new Set(initial);
   }
-  add(...names) { names.forEach(n => this.set.add(n)); }
-  remove(...names) { names.forEach(n => this.set.delete(n)); }
-  contains(name) { return this.set.has(name); }
+  add(...names) {
+    names.forEach((n) => {
+      this.set.add(n);
+    });
+  }
+  remove(...names) {
+    names.forEach((n) => {
+      this.set.delete(n);
+    });
+  }
+  contains(name) {
+    return this.set.has(name);
+  }
   toggle(name, force) {
     if (force === undefined) {
-      if (this.set.has(name)) { this.set.delete(name); return false; }
-      this.set.add(name); return true;
+      if (this.set.has(name)) {
+        this.set.delete(name);
+        return false;
+      }
+      this.set.add(name);
+      return true;
     }
-    if (force) this.set.add(name); else this.set.delete(name);
+    if (force) this.set.add(name);
+    else this.set.delete(name);
     return !!force;
   }
 }
@@ -60,7 +75,9 @@ class FakeElement {
     this.focused = false;
     this.listeners = new Map();
   }
-  get textContent() { return this._textContent; }
+  get textContent() {
+    return this._textContent;
+  }
   set textContent(val) {
     this._textContent = String(val ?? '');
     this._innerHTML = this._textContent
@@ -68,13 +85,19 @@ class FakeElement {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
   }
-  get innerHTML() { return this._innerHTML; }
-  set innerHTML(val) { this._innerHTML = String(val ?? ''); }
+  get innerHTML() {
+    return this._innerHTML;
+  }
+  set innerHTML(val) {
+    this._innerHTML = String(val ?? '');
+  }
   setAttribute(k, v) {
     this.attributes.set(k, String(v));
     if (k === 'id') this.id = String(v);
   }
-  getAttribute(k) { return this.attributes.get(k) ?? null; }
+  getAttribute(k) {
+    return this.attributes.get(k) ?? null;
+  }
   addEventListener(type, fn) {
     if (!this.listeners.has(type)) this.listeners.set(type, []);
     this.listeners.get(type).push(fn);
@@ -98,9 +121,11 @@ class FakeElement {
   }
   contains(node) {
     if (node === this) return true;
-    return this.children.some(c => c.contains?.(node));
+    return this.children.some((c) => c.contains?.(node));
   }
-  focus() { this.focused = true; }
+  focus() {
+    this.focused = true;
+  }
   querySelector(sel) {
     return this.querySelectorAll(sel)[0] || null;
   }
@@ -109,7 +134,9 @@ class FakeElement {
     const match = (el) => {
       if (sel.startsWith('.')) {
         const cls = sel.slice(1);
-        return el.classList.contains(cls) || el.className.split(/\s+/).includes(cls);
+        return (
+          el.classList.contains(cls) || el.className.split(/\s+/).includes(cls)
+        );
       }
       if (sel.startsWith('[') && sel.endsWith(']')) {
         const attr = sel.slice(1, -1);
@@ -131,10 +158,18 @@ class FakeElement {
 function createStorage() {
   const map = new Map();
   return {
-    getItem(k) { return map.has(k) ? map.get(k) : null; },
-    setItem(k, v) { map.set(k, String(v)); },
-    removeItem(k) { map.delete(k); },
-    clear() { map.clear(); }
+    getItem(k) {
+      return map.has(k) ? map.get(k) : null;
+    },
+    setItem(k, v) {
+      map.set(k, String(v));
+    },
+    removeItem(k) {
+      map.delete(k);
+    },
+    clear() {
+      map.clear();
+    },
   };
 }
 
@@ -197,15 +232,21 @@ function createDomEnvironment(search = '') {
     body,
     hidden: false,
     title: 'CloudDrop',
-    getElementById(id) { return elementsById.get(id) || null; },
-    createElement(tag) { return new FakeElement(tag); },
+    getElementById(id) {
+      return elementsById.get(id) || null;
+    },
+    createElement(tag) {
+      return new FakeElement(tag);
+    },
     querySelector(sel) {
       if (sel.startsWith('#')) return elementsById.get(sel.slice(1)) || null;
       return root.querySelector(sel);
     },
-    querySelectorAll(sel) { return root.querySelectorAll(sel); },
+    querySelectorAll(sel) {
+      return root.querySelectorAll(sel);
+    },
     addEventListener() {},
-    removeEventListener() {}
+    removeEventListener() {},
   };
 
   const url = `https://cloudrop.test/${search}`;
@@ -215,7 +256,7 @@ function createDomEnvironment(search = '') {
     pathname: '/',
     protocol: 'https:',
     host: 'cloudrop.test',
-    search
+    search,
   };
 
   const winListeners = new Map();
@@ -232,8 +273,10 @@ function createDomEnvironment(search = '') {
     },
     removeEventListener() {},
     dispatchEvent(evt) {
-      (winListeners.get(evt.type) || []).forEach(fn => fn(evt));
-    }
+      (winListeners.get(evt.type) || []).forEach((fn) => {
+        fn(evt);
+      });
+    },
   };
 
   return { doc, win, loc, elementsById };
@@ -274,14 +317,14 @@ const EN_LOCALE = {
   common: {
     connecting: 'Connecting...',
     connected: 'Connected',
-    disconnected: 'Disconnected'
+    disconnected: 'Disconnected',
   },
   header: {
     connectionStatus: {
       connecting: 'Connecting to server',
       connected: 'Connected to server',
-      disconnected: 'Disconnected from server'
-    }
+      disconnected: 'Disconnected from server',
+    },
   },
   room: {
     autoAssigning: 'Auto-assigning...',
@@ -291,31 +334,31 @@ const EN_LOCALE = {
     clickToCreateSecure: 'Click to create secure room',
     secureSessionRestored: 'Secure room session restored',
     passwordError: 'Incorrect password',
-    passwordRequired: 'Password required'
+    passwordRequired: 'Password required',
   },
   toast: {
-    peerJoined: '{{name}} joined'
+    peerJoined: '{{name}} joined',
   },
   deviceNames: {
     adjectives: ['Swift'],
-    nouns: ['Falcon']
+    nouns: ['Falcon'],
   },
   deviceTypes: {
     desktop: 'Desktop',
     mobile: 'Mobile',
-    tablet: 'Tablet'
+    tablet: 'Tablet',
   },
   transfer: {
     modes: {
-      waiting: 'Waiting'
-    }
+      waiting: 'Waiting',
+    },
   },
   chat: {
-    placeholder: 'Type a message'
+    placeholder: 'Type a message',
   },
   seo: {
-    title: 'CloudDrop EN'
-  }
+    title: 'CloudDrop EN',
+  },
 };
 
 // Bootstrap minimal globals BEFORE importing app.js so auto-init stays disabled
@@ -326,12 +369,19 @@ globalThis.location = initialEnv.loc;
 globalThis.localStorage = createStorage();
 globalThis.sessionStorage = createStorage();
 Object.defineProperty(globalThis, 'navigator', {
-  value: { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0.0.0', language: 'en-US', maxTouchPoints: 0 },
-  configurable: true
+  value: {
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0.0.0',
+    language: 'en-US',
+    maxTouchPoints: 0,
+  },
+  configurable: true,
 });
 globalThis.WebSocket = FakeWebSocket;
 globalThis.CustomEvent = class CustomEvent {
-  constructor(type, init = {}) { this.type = type; this.detail = init.detail; }
+  constructor(type, init = {}) {
+    this.type = type;
+    this.detail = init.detail;
+  }
 };
 
 const { CloudDrop } = await import('../public/js/app.js');
@@ -355,7 +405,9 @@ function setupTestEnv(search = '') {
 function stubAppUIHooks(app) {
   let setupListenersCalled = 0;
   let bootstrapUICalled = 0;
-  app.setupEventListeners = () => { setupListenersCalled++; };
+  app.setupEventListeners = () => {
+    setupListenersCalled++;
+  };
   const origBootstrap = app.bootstrapUI.bind(app);
   app.bootstrapUI = async () => {
     bootstrapUICalled++;
@@ -365,8 +417,12 @@ function stubAppUIHooks(app) {
     await origBootstrap();
   };
   return {
-    get setupListenersCalled() { return setupListenersCalled; },
-    get bootstrapUICalled() { return bootstrapUICalled; }
+    get setupListenersCalled() {
+      return setupListenersCalled;
+    },
+    get bootstrapUICalled() {
+      return bootstrapUICalled;
+    },
   };
 }
 
@@ -380,11 +436,14 @@ test('默认首页（无 ?room=）：在 /locales/*.json 完成前即启动 conn
     if (String(url).startsWith('/locales/')) {
       return localeDeferred.promise.then(() => ({
         ok: true,
-        json: async () => EN_LOCALE
+        json: async () => EN_LOCALE,
       }));
     }
     if (String(url) === '/api/ice-servers') {
-      return Promise.resolve({ ok: true, json: async () => ({ iceServers: [] }) });
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ iceServers: [] }),
+      });
     }
     throw new Error(`Unexpected fetch: ${url}`);
   };
@@ -400,7 +459,11 @@ test('默认首页（无 ?room=）：在 /locales/*.json 完成前即启动 conn
 
   // 1. connectWebSocket MUST have started while /locales/en.json is still pending!
   assert.ok(fetchCalls.includes('/locales/en.json'));
-  assert.equal(FakeWebSocket.instances.length, 1, 'WebSocket should open before locale JSON resolves');
+  assert.equal(
+    FakeWebSocket.instances.length,
+    1,
+    'WebSocket should open before locale JSON resolves',
+  );
   assert.equal(hooks.setupListenersCalled, 1);
   assert.equal(hooks.bootstrapUICalled, 1);
 
@@ -408,41 +471,79 @@ test('默认首页（无 ?room=）：在 /locales/*.json 完成前即启动 conn
   ws.triggerOpen();
 
   // 2. Prewarmed identity key -> join frame sent synchronously inside ws.onopen!
-  assert.equal(ws.sent.length, 1, 'join frame should be sent synchronously when device key is prewarmed');
+  assert.equal(
+    ws.sent.length,
+    1,
+    'join frame should be sent synchronously when device key is prewarmed',
+  );
   assert.equal(ws.sent[0].type, 'join');
-  assert.ok(ws.sent[0].data.deviceKey, 'join frame should include prewarmed deviceKey');
+  assert.ok(
+    ws.sent[0].data.deviceKey,
+    'join frame should include prewarmed deviceKey',
+  );
 
   // 3. Before locale JSON resolves, connection status must NOT show raw key 'common.connected'
-  const statusText = env.elementsById.get('connectionStatus').querySelector('.status-text').textContent;
+  const statusText = env.elementsById
+    .get('connectionStatus')
+    .querySelector('.status-text').textContent;
   assert.notEqual(statusText, 'common.connected');
-  assert.notEqual(env.elementsById.get('roomCode').textContent, 'room.autoAssigning');
+  assert.notEqual(
+    env.elementsById.get('roomCode').textContent,
+    'room.autoAssigning',
+  );
 
   // 4. Simulate server sending `joined` BEFORE locale JSON resolves
-  ws.triggerMessage({ type: 'joined', peerId: 'peer-self', roomCode: 'AUTO99', peers: [] });
+  ws.triggerMessage({
+    type: 'joined',
+    peerId: 'peer-self',
+    roomCode: 'AUTO99',
+    peers: [],
+  });
   const toastContainer = env.elementsById.get('toastContainer');
-  assert.equal(toastContainer.children.length, 0, 'startup autoAssigned toast should wait for i18n readiness');
+  assert.equal(
+    toastContainer.children.length,
+    0,
+    'startup autoAssigned toast should wait for i18n readiness',
+  );
 
   // 5. Now resolve /locales/en.json
   localeDeferred.resolve();
   await app._i18nReady;
-  await new Promise(r => setTimeout(r, 10));
+  await new Promise((r) => setTimeout(r, 10));
 
   // Verify localized UI re-applied cleanly
-  assert.equal(env.elementsById.get('connectionStatus').querySelector('.status-text').textContent, 'Connected');
-  assert.equal(env.elementsById.get('connectionStatus').title, 'Connected to server');
+  assert.equal(
+    env.elementsById.get('connectionStatus').querySelector('.status-text')
+      .textContent,
+    'Connected',
+  );
+  assert.equal(
+    env.elementsById.get('connectionStatus').title,
+    'Connected to server',
+  );
   assert.equal(env.elementsById.get('roomCode').textContent, 'AUTO99');
-  assert.equal(env.elementsById.get('roomLockIcon').title, 'Click to create secure room');
+  assert.equal(
+    env.elementsById.get('roomLockIcon').title,
+    'Click to create secure room',
+  );
   assert.equal(env.elementsById.get('currentLanguageCode').textContent, 'EN');
 
   // First-visit auto-generated device name regenerated in English and broadcast via name-changed
   assert.equal(app.deviceName, 'Swift Falcon');
   assert.equal(env.elementsById.get('deviceName').textContent, 'Swift Falcon');
-  assert.ok(ws.sent.some(m => m.type === 'name-changed' && m.data.name === 'Swift Falcon'));
+  assert.ok(
+    ws.sent.some(
+      (m) => m.type === 'name-changed' && m.data.name === 'Swift Falcon',
+    ),
+  );
 
   // Deferred autoAssigned toast rendered with localized text (no raw key)
   assert.equal(toastContainer.children.length, 1);
   assert.match(toastContainer.children[0].innerHTML, /Joined room AUTO99/);
-  assert.doesNotMatch(toastContainer.children[0].innerHTML, /room\.autoAssigned/);
+  assert.doesNotMatch(
+    toastContainer.children[0].innerHTML,
+    /room\.autoAssigned/,
+  );
 
   app.webrtc?.destroy();
 });
@@ -456,13 +557,22 @@ test('分享 ?room= 链接（无密码）：check-password 与 locales 并发在
   globalThis.fetch = (url) => {
     fetchCalls.push(String(url));
     if (String(url).startsWith('/locales/')) {
-      return localeDeferred.promise.then(() => ({ ok: true, json: async () => EN_LOCALE }));
+      return localeDeferred.promise.then(() => ({
+        ok: true,
+        json: async () => EN_LOCALE,
+      }));
     }
     if (String(url).startsWith('/api/room/check-password')) {
-      return pwDeferred.promise.then(() => ({ ok: true, json: async () => ({ hasPassword: false }) }));
+      return pwDeferred.promise.then(() => ({
+        ok: true,
+        json: async () => ({ hasPassword: false }),
+      }));
     }
     if (String(url) === '/api/ice-servers') {
-      return Promise.resolve({ ok: true, json: async () => ({ iceServers: [] }) });
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ iceServers: [] }),
+      });
     }
     throw new Error(`Unexpected fetch: ${url}`);
   };
@@ -473,16 +583,33 @@ test('分享 ?room= 链接（无密码）：check-password 与 locales 并发在
   const initPromise = app.init();
 
   // Both fetches MUST be in flight before either resolves!
-  assert.ok(fetchCalls.includes('/locales/en.json'), 'locale fetch should start immediately');
-  assert.ok(fetchCalls.includes('/api/room/check-password?room=ABC123'), 'check-password should start in parallel');
-  assert.equal(FakeWebSocket.instances.length, 0, 'WebSocket should wait for password check');
+  assert.ok(
+    fetchCalls.includes('/locales/en.json'),
+    'locale fetch should start immediately',
+  );
+  assert.ok(
+    fetchCalls.includes('/api/room/check-password?room=ABC123'),
+    'check-password should start in parallel',
+  );
+  assert.equal(
+    FakeWebSocket.instances.length,
+    0,
+    'WebSocket should wait for password check',
+  );
 
   // Resolve password check while locale JSON is still pending
   pwDeferred.resolve();
   await initPromise;
 
-  assert.equal(FakeWebSocket.instances.length, 1, 'WebSocket should connect right after password check confirms no password');
-  assert.equal(FakeWebSocket.instances[0].url, 'wss://cloudrop.test/ws?room=ABC123');
+  assert.equal(
+    FakeWebSocket.instances.length,
+    1,
+    'WebSocket should connect right after password check confirms no password',
+  );
+  assert.equal(
+    FakeWebSocket.instances[0].url,
+    'wss://cloudrop.test/ws?room=ABC123',
+  );
 
   // Cleanup pending locale fetch
   localeDeferred.resolve();
@@ -497,10 +624,16 @@ test('加密 ?room= 链接（无缓存密码）：等待 i18n 就绪后才弹密
 
   globalThis.fetch = (url) => {
     if (String(url).startsWith('/locales/')) {
-      return localeDeferred.promise.then(() => ({ ok: true, json: async () => EN_LOCALE }));
+      return localeDeferred.promise.then(() => ({
+        ok: true,
+        json: async () => EN_LOCALE,
+      }));
     }
     if (String(url).startsWith('/api/room/check-password')) {
-      return pwDeferred.promise.then(() => ({ ok: true, json: async () => ({ hasPassword: true }) }));
+      return pwDeferred.promise.then(() => ({
+        ok: true,
+        json: async () => ({ hasPassword: true }),
+      }));
     }
     throw new Error(`Unexpected fetch: ${url}`);
   };
@@ -512,38 +645,73 @@ test('加密 ?room= 链接（无缓存密码）：等待 i18n 就绪后才弹密
   pwDeferred.resolve();
 
   // Let microtasks run while locale is still pending
-  await new Promise(r => setTimeout(r, 10));
+  await new Promise((r) => setTimeout(r, 10));
 
   const joinModal = env.elementsById.get('joinRoomModal');
-  assert.equal(FakeWebSocket.instances.length, 0, 'must not connect WebSocket before password entry');
-  assert.equal(hooks.setupListenersCalled, 1, 'setupEventListeners must run on password-prompt path');
-  assert.equal(hooks.bootstrapUICalled, 1, 'bootstrapUI must run on password-prompt path');
-  assert.equal(joinModal.classList.contains('active'), false, 'password modal must wait for i18n readiness');
+  assert.equal(
+    FakeWebSocket.instances.length,
+    0,
+    'must not connect WebSocket before password entry',
+  );
+  assert.equal(
+    hooks.setupListenersCalled,
+    1,
+    'setupEventListeners must run on password-prompt path',
+  );
+  assert.equal(
+    hooks.bootstrapUICalled,
+    1,
+    'bootstrapUI must run on password-prompt path',
+  );
+  assert.equal(
+    joinModal.classList.contains('active'),
+    false,
+    'password modal must wait for i18n readiness',
+  );
 
   // Now resolve locale JSON
   localeDeferred.resolve();
   await initPromise;
 
-  assert.equal(joinModal.classList.contains('active'), true, 'password modal should open once i18n is ready');
+  assert.equal(
+    joinModal.classList.contains('active'),
+    true,
+    'password modal should open once i18n is ready',
+  );
   assert.equal(env.elementsById.get('roomInput').value, 'SEC999');
-  assert.equal(env.elementsById.get('joinRoomPasswordSection').style.display, 'block');
+  assert.equal(
+    env.elementsById.get('joinRoomPasswordSection').style.display,
+    'block',
+  );
   assert.equal(joinModal.querySelector('[data-i18n]').textContent, 'Join Room');
 });
 
 test('加密 ?room= 链接（sessionStorage 有缓存密码）：不等待 i18n 即自动恢复连接，恢复提示 toast 等 i18n 就绪后显示', async () => {
   const env = setupTestEnv('?room=sec888&lang=en');
-  sessionStorage.setItem('clouddrop_secure_room', JSON.stringify({ roomCode: 'SEC888', password: 'secret-password' }));
+  sessionStorage.setItem(
+    'clouddrop_secure_room',
+    JSON.stringify({ roomCode: 'SEC888', password: 'secret-password' }),
+  );
 
   const localeDeferred = createDeferred();
   globalThis.fetch = (url) => {
     if (String(url).startsWith('/locales/')) {
-      return localeDeferred.promise.then(() => ({ ok: true, json: async () => EN_LOCALE }));
+      return localeDeferred.promise.then(() => ({
+        ok: true,
+        json: async () => EN_LOCALE,
+      }));
     }
     if (String(url).startsWith('/api/room/check-password')) {
-      return Promise.resolve({ ok: true, json: async () => ({ hasPassword: true }) });
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ hasPassword: true }),
+      });
     }
     if (String(url) === '/api/ice-servers') {
-      return Promise.resolve({ ok: true, json: async () => ({ iceServers: [] }) });
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ iceServers: [] }),
+      });
     }
     throw new Error(`Unexpected fetch: ${url}`);
   };
@@ -556,12 +724,20 @@ test('加密 ?room= 链接（sessionStorage 有缓存密码）：不等待 i18n 
   // Connected without waiting for locale JSON
   assert.equal(FakeWebSocket.instances.length, 1);
   assert.equal(app.isSecureRoom, true);
-  assert.equal(env.elementsById.get('roomLockIcon').classList.contains('locked'), true);
+  assert.equal(
+    env.elementsById.get('roomLockIcon').classList.contains('locked'),
+    true,
+  );
 
   const ws = FakeWebSocket.instances[0];
   ws.triggerOpen();
   ws.triggerMessage({ type: 'auth-success' });
-  ws.triggerMessage({ type: 'joined', peerId: 'peer-sec', roomCode: 'SEC888', peers: [] });
+  ws.triggerMessage({
+    type: 'joined',
+    peerId: 'peer-sec',
+    roomCode: 'SEC888',
+    peers: [],
+  });
 
   // Toast waits for i18n
   const toastContainer = env.elementsById.get('toastContainer');
@@ -569,11 +745,17 @@ test('加密 ?room= 链接（sessionStorage 有缓存密码）：不等待 i18n 
 
   localeDeferred.resolve();
   await app._i18nReady;
-  await new Promise(r => setTimeout(r, 10));
+  await new Promise((r) => setTimeout(r, 10));
 
   assert.equal(toastContainer.children.length, 1);
-  assert.match(toastContainer.children[0].innerHTML, /Secure room session restored/);
-  assert.equal(env.elementsById.get('roomLockIcon').title, 'Secure room active');
+  assert.match(
+    toastContainer.children[0].innerHTML,
+    /Secure room session restored/,
+  );
+  assert.equal(
+    env.elementsById.get('roomLockIcon').title,
+    'Secure room active',
+  );
 
   if (app._secureJoinTimeout) clearTimeout(app._secureJoinTimeout);
   cryptoManager.clearRoomPassword();
@@ -594,7 +776,7 @@ test('CryptoManager：并发 getOrCreateIdentityKeyPair / getDevicePublicKey 最
 
   crypto.subtle.generateKey = async (...args) => {
     if (args[0]?.name === 'ECDSA') generateCalls++;
-    await new Promise(r => setTimeout(r, 15));
+    await new Promise((r) => setTimeout(r, 15));
     return origGenerate(...args);
   };
   crypto.subtle.exportKey = async (...args) => {
@@ -607,14 +789,34 @@ test('CryptoManager：并发 getOrCreateIdentityKeyPair / getDevicePublicKey 最
       cm.getOrCreateIdentityKeyPair(),
       cm.getOrCreateIdentityKeyPair(),
       cm.getDevicePublicKey(),
-      cm.getDevicePublicKey()
+      cm.getDevicePublicKey(),
     ]);
 
-    assert.equal(kp1, kp2, 'concurrent getOrCreateIdentityKeyPair must return same keypair');
-    assert.equal(pk1, pk2, 'concurrent getDevicePublicKey must return same SPKI');
-    assert.equal(generateCalls, 1, 'ECDSA identity keypair should only be generated once');
-    assert.equal(exportCalls, 1, 'SPKI public key should only be exported once');
-    assert.equal(cm.getCachedDevicePublicKey(), pk1, 'SPKI key should be cached synchronously');
+    assert.equal(
+      kp1,
+      kp2,
+      'concurrent getOrCreateIdentityKeyPair must return same keypair',
+    );
+    assert.equal(
+      pk1,
+      pk2,
+      'concurrent getDevicePublicKey must return same SPKI',
+    );
+    assert.equal(
+      generateCalls,
+      1,
+      'ECDSA identity keypair should only be generated once',
+    );
+    assert.equal(
+      exportCalls,
+      1,
+      'SPKI public key should only be exported once',
+    );
+    assert.equal(
+      cm.getCachedDevicePublicKey(),
+      pk1,
+      'SPKI key should be cached synchronously',
+    );
 
     // Subsequent call hits cache without re-exporting
     const pk3 = await cm.getDevicePublicKey();
@@ -629,15 +831,19 @@ test('CryptoManager：并发 getOrCreateIdentityKeyPair / getDevicePublicKey 最
 test('CryptoManager：并发 generateKeyPair + exportPublicKey + importPeerPublicKey 共享同一 ECDH 密钥生成', async () => {
   const cm = new CryptoManager();
   const peerKp = await crypto.subtle.generateKey(
-    { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits'],
   );
-  const peerSpki = cm.arrayBufferToBase64(await crypto.subtle.exportKey('spki', peerKp.publicKey));
+  const peerSpki = cm.arrayBufferToBase64(
+    await crypto.subtle.exportKey('spki', peerKp.publicKey),
+  );
 
   let ecdhGenCalls = 0;
   const origGenerate = crypto.subtle.generateKey.bind(crypto.subtle);
   crypto.subtle.generateKey = async (...args) => {
     if (args[0]?.name === 'ECDH') ecdhGenCalls++;
-    await new Promise(r => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 20));
     return origGenerate(...args);
   };
 
@@ -645,13 +851,20 @@ test('CryptoManager：并发 generateKeyPair + exportPublicKey + importPeerPubli
     const [kp, pubKey, sharedSecret] = await Promise.all([
       cm.generateKeyPair(),
       cm.exportPublicKey(),
-      cm.importPeerPublicKey('early-peer', peerSpki)
+      cm.importPeerPublicKey('early-peer', peerSpki),
     ]);
 
-    assert.equal(ecdhGenCalls, 1, 'ECDH keypair should be generated only once even with concurrent signaling');
+    assert.equal(
+      ecdhGenCalls,
+      1,
+      'ECDH keypair should be generated only once even with concurrent signaling',
+    );
     assert.ok(kp.privateKey && kp.publicKey);
     assert.ok(typeof pubKey === 'string' && pubKey.length > 0);
-    assert.ok(sharedSecret, 'importPeerPublicKey must succeed when called during in-flight generateKeyPair');
+    assert.ok(
+      sharedSecret,
+      'importPeerPublicKey must succeed when called during in-flight generateKeyPair',
+    );
     assert.equal(cm.hasSharedSecret('early-peer'), true);
   } finally {
     crypto.subtle.generateKey = origGenerate;
@@ -665,13 +878,27 @@ test('性能回归：模拟网络延迟下并行启动从 init 到 join 发出�
 
   globalThis.fetch = (url) => {
     if (String(url).startsWith('/locales/')) {
-      return new Promise(resolve => setTimeout(() => resolve({ ok: true, json: async () => EN_LOCALE }), LOCALE_DELAY_MS));
+      return new Promise((resolve) =>
+        setTimeout(
+          () => resolve({ ok: true, json: async () => EN_LOCALE }),
+          LOCALE_DELAY_MS,
+        ),
+      );
     }
     if (String(url).startsWith('/api/room/check-password')) {
-      return new Promise(resolve => setTimeout(() => resolve({ ok: true, json: async () => ({ hasPassword: false }) }), PW_DELAY_MS));
+      return new Promise((resolve) =>
+        setTimeout(
+          () =>
+            resolve({ ok: true, json: async () => ({ hasPassword: false }) }),
+          PW_DELAY_MS,
+        ),
+      );
     }
     if (String(url) === '/api/ice-servers') {
-      return Promise.resolve({ ok: true, json: async () => ({ iceServers: [] }) });
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ iceServers: [] }),
+      });
     }
     throw new Error(`Unexpected fetch: ${url}`);
   };
@@ -691,7 +918,7 @@ test('性能回归：模拟网络延迟下并行启动从 init 到 join 发出�
   // Parallel connects right after PW_DELAY_MS (~50ms), well below the serial sum.
   assert.ok(
     elapsedToJoin < LOCALE_DELAY_MS + PW_DELAY_MS - 15,
-    `Expected parallel startup (${elapsedToJoin.toFixed(1)}ms) to beat serial sum (${LOCALE_DELAY_MS + PW_DELAY_MS}ms)`
+    `Expected parallel startup (${elapsedToJoin.toFixed(1)}ms) to beat serial sum (${LOCALE_DELAY_MS + PW_DELAY_MS}ms)`,
   );
 
   await app._i18nReady;

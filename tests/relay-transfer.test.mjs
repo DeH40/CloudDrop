@@ -38,10 +38,13 @@ function makeTestFile(name, chunkCount, tailOffset = 100) {
       const sub = bytes.subarray(start, Math.min(end, bytes.length));
       return {
         async arrayBuffer() {
-          return sub.buffer.slice(sub.byteOffset, sub.byteOffset + sub.byteLength);
-        }
+          return sub.buffer.slice(
+            sub.byteOffset,
+            sub.byteOffset + sub.byteLength,
+          );
+        },
       };
-    }
+    },
   };
 }
 
@@ -72,18 +75,29 @@ async function createRelayPair(options = {}) {
       return;
     }
     if (msg.type === 'relay-data') {
-      rxQueue = rxQueue.then(() => receiver.handleRelayData(senderId, msg.data));
+      rxQueue = rxQueue.then(() =>
+        receiver.handleRelayData(senderId, msg.data),
+      );
     } else if (msg.type === 'file-request') {
-      if (options.autoAcceptBatch && msg.data.batchId && Array.isArray(msg.data.files)) {
+      if (
+        options.autoAcceptBatch &&
+        msg.data.batchId &&
+        Array.isArray(msg.data.files)
+      ) {
         for (const meta of msg.data.files) {
           receiver.authorizeIncomingTransfer(senderId, meta.fileId, meta);
         }
         txQueue = txQueue.then(() =>
-          sender.handleFileResponse(receiverId, { fileId: msg.data.batchId, accepted: true })
+          sender.handleFileResponse(receiverId, {
+            fileId: msg.data.batchId,
+            accepted: true,
+          }),
         );
       }
     } else if (msg.type === 'file-cancel') {
-      rxQueue = rxQueue.then(() => receiver.handleFileCancel(senderId, msg.data));
+      rxQueue = rxQueue.then(() =>
+        receiver.handleFileCancel(senderId, msg.data),
+      );
     }
   };
 
@@ -93,9 +107,13 @@ async function createRelayPair(options = {}) {
       return;
     }
     if (msg.type === 'relay-data') {
-      txQueue = txQueue.then(() => sender.handleRelayData(receiverId, msg.data));
+      txQueue = txQueue.then(() =>
+        sender.handleRelayData(receiverId, msg.data),
+      );
     } else if (msg.type === 'file-cancel') {
-      txQueue = txQueue.then(() => sender.handleFileCancel(receiverId, msg.data));
+      txQueue = txQueue.then(() =>
+        sender.handleFileCancel(receiverId, msg.data),
+      );
     }
   };
 
@@ -146,16 +164,26 @@ test('1, 2, 3, and 4 chunk relay transfers complete under 500ms without 10.5s st
 
       assert.ok(
         elapsedMs < 500,
-        `${chunkCount}-chunk relay transfer took ${Math.round(elapsedMs)}ms (expected < 500ms)`
+        `${chunkCount}-chunk relay transfer took ${Math.round(elapsedMs)}ms (expected < 500ms)`,
       );
       assert.equal(pair.receivedFiles.length, 1);
-      const delivered = new Uint8Array(await pair.receivedFiles[0].blob.arrayBuffer());
+      const delivered = new Uint8Array(
+        await pair.receivedFiles[0].blob.arrayBuffer(),
+      );
       assert.deepEqual(delivered, file.bytes);
 
       const fileEndAckSent = pair.receiverMessages.some(
-        (m) => m.type === 'relay-data' && m.data.type === 'file-end-ack' && m.data.fileId === fileId && m.data.ok === true
+        (m) =>
+          m.type === 'relay-data' &&
+          m.data.type === 'file-end-ack' &&
+          m.data.fileId === fileId &&
+          m.data.ok === true,
       );
-      assert.equal(fileEndAckSent, true, 'receiver must complete with file-end-ack');
+      assert.equal(
+        fileEndAckSent,
+        true,
+        'receiver must complete with file-end-ack',
+      );
     } finally {
       pair.cleanup();
     }
@@ -181,10 +209,12 @@ test('5-chunk relay transfer avoids previous 500ms fixed delay and completes rig
     // 5 chunks * 40ms CHUNK_INTERVAL = ~200ms; previously took >700ms with the 500ms sleep
     assert.ok(
       elapsedMs < 500,
-      `5-chunk relay transfer took ${Math.round(elapsedMs)}ms (expected < 500ms)`
+      `5-chunk relay transfer took ${Math.round(elapsedMs)}ms (expected < 500ms)`,
     );
     assert.equal(pair.receivedFiles.length, 1);
-    const delivered = new Uint8Array(await pair.receivedFiles[0].blob.arrayBuffer());
+    const delivered = new Uint8Array(
+      await pair.receivedFiles[0].blob.arrayBuffer(),
+    );
     assert.deepEqual(delivered, file.bytes);
   } finally {
     pair.cleanup();
@@ -211,7 +241,11 @@ test('new sender finishes immediately when paired with unmodified receiver that 
         if (pendingAcks.length >= RELAY.ACK_BATCH_SIZE) {
           const batch = pendingAcks.splice(0, pendingAcks.length);
           queueMicrotask(() =>
-            sender.handleRelayData(receiverId, { type: 'ack', fileId: payload.fileId, acks: batch })
+            sender.handleRelayData(receiverId, {
+              type: 'ack',
+              fileId: payload.fileId,
+              acks: batch,
+            }),
           );
         }
       } else if (payload.type === 'file-end') {
@@ -219,14 +253,22 @@ test('new sender finishes immediately when paired with unmodified receiver that 
           flushedOnFileEnd = true;
           const batch = pendingAcks.splice(0, pendingAcks.length);
           queueMicrotask(() =>
-            sender.handleRelayData(receiverId, { type: 'ack', fileId: payload.fileId, acks: batch })
+            sender.handleRelayData(receiverId, {
+              type: 'ack',
+              fileId: payload.fileId,
+              acks: batch,
+            }),
           );
         }
         queueMicrotask(() =>
-          sender.handleRelayData(receiverId, { type: 'file-end-ack', fileId: payload.fileId, ok: true })
+          sender.handleRelayData(receiverId, {
+            type: 'file-end-ack',
+            fileId: payload.fileId,
+            ok: true,
+          }),
         );
       }
-    }
+    },
   };
 
   sender = new WebRTCManager(legacyReceiverSignaling);
@@ -240,9 +282,16 @@ test('new sender finishes immediately when paired with unmodified receiver that 
     await sender._sendFileDataViaRelay(receiverId, file, fileId);
     const elapsedMs = performance.now() - t0;
 
-    assert.ok(elapsedMs < 500, `transfer with unmodified receiver took ${Math.round(elapsedMs)}ms`);
+    assert.ok(
+      elapsedMs < 500,
+      `transfer with unmodified receiver took ${Math.round(elapsedMs)}ms`,
+    );
     assert.equal(receivedChunks.size, 3);
-    assert.equal(flushedOnFileEnd, true, 'unmodified receiver should flush trailing ACKs only on file-end');
+    assert.equal(
+      flushedOnFileEnd,
+      true,
+      'unmodified receiver should flush trailing ACKs only on file-end',
+    );
   } finally {
     sender.destroy();
     cryptoManager.removePeer(receiverId);
@@ -266,12 +315,14 @@ test('multi-file relay batch via sendFiles completes sequentially without per-fi
     // 1+2+3+4 = 10 chunks * 40ms = ~400ms; previously 4 * 10.5s = ~42s
     assert.ok(
       elapsedMs < 1500,
-      `4-file relay batch took ${Math.round(elapsedMs)}ms (expected < 1500ms)`
+      `4-file relay batch took ${Math.round(elapsedMs)}ms (expected < 1500ms)`,
     );
     assert.equal(pair.receivedFiles.length, files.length);
     for (let i = 0; i < files.length; i++) {
       assert.equal(pair.receivedFiles[i].name, files[i].name);
-      const delivered = new Uint8Array(await pair.receivedFiles[i].blob.arrayBuffer());
+      const delivered = new Uint8Array(
+        await pair.receivedFiles[i].blob.arrayBuffer(),
+      );
       assert.deepEqual(delivered, files[i].bytes);
     }
   } finally {
@@ -293,8 +344,15 @@ test('mid-transfer dropped chunk triggers _getOldestPendingChunk retransmission 
       if (msg.type === 'relay-data' && msg.data.type === 'chunk') {
         if (msg.data.retry) {
           retransmitCount++;
-          assert.equal(typeof msg.data.data, 'string', 'retransmitted chunk must carry base64 string');
-          assert.ok(msg.data.data.length > 0, 'retransmitted chunk base64 must be non-empty');
+          assert.equal(
+            typeof msg.data.data,
+            'string',
+            'retransmitted chunk must carry base64 string',
+          );
+          assert.ok(
+            msg.data.data.length > 0,
+            'retransmitted chunk base64 must be non-empty',
+          );
           // Allow retransmitted chunks and subsequent ACKs through
           suppressedFirstWindow = false;
           return true;
@@ -308,7 +366,11 @@ test('mid-transfer dropped chunk triggers _getOldestPendingChunk retransmission 
     },
     onReceiverSend(msg) {
       // Hold back ACKs until the sender has hit ACK_TIMEOUT and retransmitted
-      if (suppressedFirstWindow && msg.type === 'relay-data' && msg.data.type === 'ack') {
+      if (
+        suppressedFirstWindow &&
+        msg.type === 'relay-data' &&
+        msg.data.type === 'ack'
+      ) {
         return false;
       }
       return true;
@@ -328,9 +390,14 @@ test('mid-transfer dropped chunk triggers _getOldestPendingChunk retransmission 
 
     await pair.sender._sendFileDataViaRelay(pair.receiverId, file, fileId);
 
-    assert.ok(retransmitCount >= 1, 'sender must retransmit timed-out oldest pending chunk');
+    assert.ok(
+      retransmitCount >= 1,
+      'sender must retransmit timed-out oldest pending chunk',
+    );
     assert.equal(pair.receivedFiles.length, 1);
-    const delivered = new Uint8Array(await pair.receivedFiles[0].blob.arrayBuffer());
+    const delivered = new Uint8Array(
+      await pair.receivedFiles[0].blob.arrayBuffer(),
+    );
     assert.deepEqual(delivered, file.bytes);
   } finally {
     RELAY.ACK_TIMEOUT = origAckTimeout;
@@ -379,9 +446,15 @@ test('dropped tail chunk recovers via receiver retransmit-request before file-en
     await pair.sender._sendFileDataViaRelay(pair.receiverId, file, fileId);
 
     assert.equal(droppedTailOnce, true);
-    assert.equal(sawRetransmitRequest, true, 'receiver must request missing tail chunk on file-end');
+    assert.equal(
+      sawRetransmitRequest,
+      true,
+      'receiver must request missing tail chunk on file-end',
+    );
     assert.equal(pair.receivedFiles.length, 1);
-    const delivered = new Uint8Array(await pair.receivedFiles[0].blob.arrayBuffer());
+    const delivered = new Uint8Array(
+      await pair.receivedFiles[0].blob.arrayBuffer(),
+    );
     assert.deepEqual(delivered, file.bytes);
   } finally {
     pair.cleanup();
@@ -396,7 +469,9 @@ test('cancelling a relay transfer while sliding window is full wakes waiter imme
     for (const cancelMode of ['cancelTransfer', 'handleFileCancel']) {
       let chunksSent = 0;
       let windowFilledResolve;
-      const windowFilled = new Promise((r) => { windowFilledResolve = r; });
+      const windowFilled = new Promise((r) => {
+        windowFilledResolve = r;
+      });
 
       const pair = await createRelayPair({
         onSenderSend(msg) {
@@ -429,24 +504,37 @@ test('cancelling a relay transfer while sliding window is full wakes waiter imme
           totalChunks: chunkCount,
         });
 
-        const sendPromise = pair.sender._sendFileDataViaRelay(pair.receiverId, file, fileId);
+        const sendPromise = pair.sender._sendFileDataViaRelay(
+          pair.receiverId,
+          file,
+          fileId,
+        );
         await windowFilled;
 
         const transfer = pair.sender.activeTransfers.get(fileId);
-        assert.equal(typeof transfer?.wakeWaiter, 'function', 'sender must be blocked in event-driven waiter');
+        assert.equal(
+          typeof transfer?.wakeWaiter,
+          'function',
+          'sender must be blocked in event-driven waiter',
+        );
 
         const tCancel = performance.now();
         if (cancelMode === 'cancelTransfer') {
           pair.sender.cancelTransfer(fileId, pair.receiverId);
         } else {
-          pair.sender.handleFileCancel(pair.receiverId, { fileId, reason: 'user' });
+          pair.sender.handleFileCancel(pair.receiverId, {
+            fileId,
+            reason: 'user',
+          });
         }
 
-        await assert.rejects(sendPromise, { message: ERROR_CODES.FILE_CANCELLED });
+        await assert.rejects(sendPromise, {
+          message: ERROR_CODES.FILE_CANCELLED,
+        });
         const wakeElapsedMs = performance.now() - tCancel;
         assert.ok(
           wakeElapsedMs < 100,
-          `${cancelMode} took ${Math.round(wakeElapsedMs)}ms to wake waiter (expected < 100ms)`
+          `${cancelMode} took ${Math.round(wakeElapsedMs)}ms to wake waiter (expected < 100ms)`,
         );
       } finally {
         pair.cleanup();

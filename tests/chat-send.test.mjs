@@ -27,10 +27,14 @@ class El {
     this._listeners = new Map();
     this.focused = false;
     this.classList = {
-      add: (...cs) => { for (const c of cs) this._classes.add(c); },
-      remove: (...cs) => { for (const c of cs) this._classes.delete(c); },
+      add: (...cs) => {
+        for (const c of cs) this._classes.add(c);
+      },
+      remove: (...cs) => {
+        for (const c of cs) this._classes.delete(c);
+      },
       contains: (c) => this._classes.has(c),
-      toggle: (c, on) => (on ? this._classes.add(c) : this._classes.delete(c))
+      toggle: (c, on) => (on ? this._classes.add(c) : this._classes.delete(c)),
     };
   }
 
@@ -39,7 +43,12 @@ class El {
   }
 
   set className(val) {
-    this._classes = new Set(String(val || '').trim().split(/\s+/).filter(Boolean));
+    this._classes = new Set(
+      String(val || '')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean),
+    );
   }
 
   get innerHTML() {
@@ -61,7 +70,8 @@ class El {
 
   replaceChild(newChild, oldChild) {
     const idx = this.children.indexOf(oldChild);
-    if (idx === -1) throw new Error('Node to replace is not a child of this node');
+    if (idx === -1)
+      throw new Error('Node to replace is not a child of this node');
     oldChild.parentNode = null;
     newChild.parentNode = this;
     this.children[idx] = newChild;
@@ -82,16 +92,24 @@ class El {
 
   removeEventListener(type, fn) {
     const list = this._listeners.get(type);
-    if (list) this._listeners.set(type, list.filter((f) => f !== fn));
+    if (list)
+      this._listeners.set(
+        type,
+        list.filter((f) => f !== fn),
+      );
   }
 
   dispatch(type, ev = {}) {
     const event = {
       type,
       target: this,
-      stopPropagation() { this._stopped = true; },
-      preventDefault() { this._defaultPrevented = true; },
-      ...ev
+      stopPropagation() {
+        this._stopped = true;
+      },
+      preventDefault() {
+        this._defaultPrevented = true;
+      },
+      ...ev,
     };
     const results = [];
     for (const fn of this._listeners.get(type) || []) {
@@ -117,7 +135,8 @@ class El {
       return this._copyBtn;
     }
     for (const child of this.children) {
-      if (sel.startsWith('.') && child.classList.contains(sel.slice(1))) return child;
+      if (sel.startsWith('.') && child.classList.contains(sel.slice(1)))
+        return child;
       if (child.tagName.toLowerCase() === sel.toLowerCase()) return child;
       const found = child.querySelector?.(sel);
       if (found) return found;
@@ -139,7 +158,7 @@ function setupDom() {
     ['chatPanel', 'div'],
     ['imageFullscreenModal', 'div'],
     ['fullscreenImage', 'img'],
-    ['toastContainer', 'div']
+    ['toastContainer', 'div'],
   ];
   for (const [id, tag] of ids) {
     byId.set(id, new El(id, tag));
@@ -151,7 +170,7 @@ function setupDom() {
     createElement: (tag) => new El('', tag),
     querySelector: () => null,
     querySelectorAll: () => [],
-    addEventListener: () => {}
+    addEventListener: () => {},
   };
   globalThis.requestAnimationFrame = (cb) => cb();
 }
@@ -178,7 +197,7 @@ function createAppInstance(sendTextImpl) {
     sendText: async (peerId, payload) => {
       app.sentPayloads.push({ peerId, payload });
       if (sendTextImpl) return await sendTextImpl(peerId, payload);
-    }
+    },
   };
   // Render initial empty state for peer-1
   app.renderChatHistory('peer-1');
@@ -219,7 +238,11 @@ test('text send success transitions optimistic node from .sending to sent in pla
   // Node replaced in place with sent state
   assert.equal(container.children.length, 1);
   const sentEl = container.children[0];
-  assert.notEqual(sentEl, sendingEl, 'refreshChatMessage should replace optimistic DOM node');
+  assert.notEqual(
+    sentEl,
+    sendingEl,
+    'refreshChatMessage should replace optimistic DOM node',
+  );
   assert.equal(sentEl.classList.contains('sending'), false);
   assert.equal(sentEl.classList.contains('failed'), false);
   assert.equal((sentEl._listeners.get('click') || []).length, 0);
@@ -291,13 +314,21 @@ test('queued image plus typed text sends only the image and leaves text untouche
   // First click sends only the queued image
   await Promise.all(sendBtn.click());
 
-  assert.equal(app.sentPayloads.length, 1, 'must not double-send text alongside image');
+  assert.equal(
+    app.sentPayloads.length,
+    1,
+    'must not double-send text alongside image',
+  );
   const parsed = JSON.parse(app.sentPayloads[0].payload);
   assert.equal(parsed.type, 'image');
   assert.equal(parsed.data, sampleImage);
   assert.equal(app.pendingImage, null);
   assert.equal(preview.style.display, 'none');
-  assert.equal(input.value, 'Caption for next message', 'typed text must remain untouched');
+  assert.equal(
+    input.value,
+    'Caption for next message',
+    'typed text must remain untouched',
+  );
 
   // Second send sends the remaining typed text
   await Promise.all(sendBtn.click());
@@ -332,8 +363,15 @@ test('failed image message disables fullscreen click and supports click-to-retry
 
   // Clicking the img element while failed should NOT open fullscreen, and should bubble to retry
   const imgEl = failedImgMsg.querySelector('img');
-  assert.ok(imgEl, 'image element should be rendered inside failed image message');
-  assert.equal((imgEl._listeners.get('click') || []).length, 0, 'fullscreen click must be suppressed while failed');
+  assert.ok(
+    imgEl,
+    'image element should be rendered inside failed image message',
+  );
+  assert.equal(
+    (imgEl._listeners.get('click') || []).length,
+    0,
+    'fullscreen click must be suppressed while failed',
+  );
 
   // Click triggers retry (bubbling from imgEl to failedImgMsg)
   await Promise.all(failedImgMsg.click());
@@ -355,16 +393,23 @@ test('failed image message disables fullscreen click and supports click-to-retry
 test('over-budget image shows error without saving a failed bubble or clearing preview', async () => {
   const app = createAppInstance();
   const container = byId.get('chatMessages');
-  const oversized = 'data:image/jpeg;base64,' + 'A'.repeat(100001);
+  const oversized = `data:image/jpeg;base64,${'A'.repeat(100001)}`;
   app.pendingImage = { dataUrl: oversized, file: { name: 'huge.jpg' } };
 
   await app.handleSendChat();
 
   assert.equal(app.sentPayloads.length, 0);
   assert.equal(app.getMessageHistory('peer-1').length, 0);
-  assert.equal(app.pendingImage.dataUrl, oversized, 'preview should not be cleared when budget check fails');
+  assert.equal(
+    app.pendingImage.dataUrl,
+    oversized,
+    'preview should not be cleared when budget check fails',
+  );
   // Container still shows empty state rather than a failed bubble
-  assert.equal(container.children[0].classList.contains('chat-empty-state'), true);
+  assert.equal(
+    container.children[0].classList.contains('chat-empty-state'),
+    true,
+  );
 });
 
 test('switching peers during in-flight send updates stored state without clobbering active peer DOM', async () => {
@@ -372,7 +417,11 @@ test('switching peers during in-flight send updates stored state without clobber
   const app = createAppInstance(() => gate.promise);
 
   // Seed peer-2 with an existing message
-  app.saveMessage('peer-2', { type: 'received', text: 'Hi from Bob', timestamp: Date.now() });
+  app.saveMessage('peer-2', {
+    type: 'received',
+    text: 'Hi from Bob',
+    timestamp: Date.now(),
+  });
 
   const input = byId.get('chatInput');
   const container = byId.get('chatMessages');
@@ -394,7 +443,11 @@ test('switching peers during in-flight send updates stored state without clobber
   // peer-1 stored state updated, peer-2 DOM untouched
   assert.equal(app.getMessageHistory('peer-1')[0].sending, false);
   assert.equal(app.renderedChatPeer, 'peer-2');
-  assert.equal(container.children[0], bobEl, 'peer-2 DOM must not be overwritten');
+  assert.equal(
+    container.children[0],
+    bobEl,
+    'peer-2 DOM must not be overwritten',
+  );
 
   // Switching back to peer-1 renders the updated sent state
   app.openChatPanel({ id: 'peer-1', name: 'Alice' });

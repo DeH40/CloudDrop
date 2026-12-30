@@ -25,12 +25,18 @@ function transpileToDataUrl(source) {
   return `data:text/javascript;base64,${Buffer.from(outputText, 'utf8').toString('base64')}`;
 }
 
-const roomSource = readFileSync(fileURLToPath(new URL('../src/room.ts', import.meta.url)), 'utf8');
+const roomSource = readFileSync(
+  fileURLToPath(new URL('../src/room.ts', import.meta.url)),
+  'utf8',
+);
 const roomModule = await import(transpileToDataUrl(roomSource));
 const { Room } = roomModule;
 
 async function sha256Hex(input) {
-  const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+  const hashBuffer = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(input),
+  );
   return Array.from(new Uint8Array(hashBuffer))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
@@ -45,7 +51,9 @@ function makeWsRequest(bucket, roomCode = 'CAP001') {
   if (bucket !== undefined) {
     headers.set('X-Client-Bucket', bucket);
   }
-  return new Request(`https://clouddrop.example/ws?room=${roomCode}`, { headers });
+  return new Request(`https://clouddrop.example/ws?room=${roomCode}`, {
+    headers,
+  });
 }
 
 function createRoomHarness({ passwordHash = null } = {}) {
@@ -170,15 +178,30 @@ test('Room.handleWebSocket enforces MAX_CONNECTIONS_PER_BUCKET (429) and preserv
     // Accept up to MAX_CONNECTIONS_PER_BUCKET connections from bucketA and join each one
     for (let i = 0; i < Room.MAX_CONNECTIONS_PER_BUCKET; i++) {
       const res = await harness.room.fetch(makeWsRequest(bucketA));
-      assert.equal(res.status, 101, `connection ${i + 1} from bucketA should succeed`);
+      assert.equal(
+        res.status,
+        101,
+        `connection ${i + 1} from bucketA should succeed`,
+      );
       const serverWs = harness.sockets[harness.sockets.length - 1];
       await harness.room.webSocketMessage(
         serverWs,
-        JSON.stringify({ type: 'join', data: { name: `peer-${i}`, deviceType: 'desktop' } })
+        JSON.stringify({
+          type: 'join',
+          data: { name: `peer-${i}`, deviceType: 'desktop' },
+        }),
       );
       const att = serverWs.deserializeAttachment();
-      assert.equal(att.clientBucket, bucketA, 'handleJoin must preserve clientBucket');
-      assert.equal(typeof att.connectedAt, 'number', 'handleJoin must preserve connectedAt');
+      assert.equal(
+        att.clientBucket,
+        bucketA,
+        'handleJoin must preserve clientBucket',
+      );
+      assert.equal(
+        typeof att.connectedAt,
+        'number',
+        'handleJoin must preserve connectedAt',
+      );
     }
 
     const pairsBeforeReject = harness.getPairCreations();
@@ -189,7 +212,7 @@ test('Room.handleWebSocket enforces MAX_CONNECTIONS_PER_BUCKET (429) and preserv
     assert.equal(
       harness.getPairCreations(),
       pairsBeforeReject,
-      'must reject before creating WebSocketPair'
+      'must reject before creating WebSocketPair',
     );
 
     // Another bucket can still connect
@@ -218,12 +241,14 @@ test('Room.handleWebSocket enforces MAX_CONNECTIONS_PER_ROOM (503) across bucket
     const pairsBeforeReject = harness.getPairCreations();
 
     // 51st connection from a brand new bucket must fail with 503 before allocating WebSocketPair
-    const rejectedRes = await harness.room.fetch(makeWsRequest('bucket-overflow'));
+    const rejectedRes = await harness.room.fetch(
+      makeWsRequest('bucket-overflow'),
+    );
     assert.equal(rejectedRes.status, 503);
     assert.equal(
       harness.getPairCreations(),
       pairsBeforeReject,
-      'must reject with 503 before creating WebSocketPair'
+      'must reject with 503 before creating WebSocketPair',
     );
 
     // Closing one socket frees a room slot
@@ -254,10 +279,14 @@ test('Expired unauthenticated sockets are swept on handleWebSocket and alarm whi
     const authResp1 = await sha256Hex(passwordHash + challenge1.data.nonce);
     await harness.room.webSocketMessage(
       authWs,
-      JSON.stringify({ type: 'auth', data: { response: authResp1 } })
+      JSON.stringify({ type: 'auth', data: { response: authResp1 } }),
     );
     assert.equal(authWs.deserializeAttachment().isAuthenticated, true);
-    assert.equal(harness.getAlarm(), null, 'no alarm needed when all sockets are authenticated');
+    assert.equal(
+      harness.getAlarm(),
+      null,
+      'no alarm needed when all sockets are authenticated',
+    );
 
     // 2. Connect an unauthenticated socket (staleWs) while authenticated peer is active
     clock.advance(5_000);
@@ -271,7 +300,7 @@ test('Expired unauthenticated sockets are swept on handleWebSocket and alarm whi
     assert.equal(
       harness.getAlarm(),
       expectedExpiry1,
-      'alarm must be scheduled for unauthenticated socket even when authenticated peers exist'
+      'alarm must be scheduled for unauthenticated socket even when authenticated peers exist',
     );
 
     // 3. Connect a second unauthenticated socket (freshWs) 10s later
@@ -280,18 +309,42 @@ test('Expired unauthenticated sockets are swept on handleWebSocket and alarm whi
     assert.equal(res3.status, 101);
     const freshWs = harness.sockets[2];
     const expectedExpiry2 = clock.now + Room.UNAUTHENTICATED_GRACE_MS + 1;
-    assert.equal(harness.getAlarm(), expectedExpiry1, 'alarm should keep earliest expiry');
+    assert.equal(
+      harness.getAlarm(),
+      expectedExpiry1,
+      'alarm should keep earliest expiry',
+    );
 
     // 4. Advance past staleWs expiry (but before freshWs expiry) and trigger alarm
     clock.advance(Room.UNAUTHENTICATED_GRACE_MS - 10_000 + 1);
     await harness.room.alarm();
 
-    assert.equal(staleWs.readyState, 3, 'expired unauthenticated socket must be closed');
+    assert.equal(
+      staleWs.readyState,
+      3,
+      'expired unauthenticated socket must be closed',
+    );
     assert.equal(staleWs.closeEvents[0].code, 4003);
-    assert.equal(freshWs.readyState, 1, 'non-expired unauthenticated socket must remain open');
-    assert.equal(authWs.readyState, 1, 'authenticated peer must NOT be disconnected');
-    assert.equal(harness.storage.get('passwordHash'), passwordHash, 'passwordHash must remain intact');
-    assert.equal(harness.getAlarm(), expectedExpiry2, 'alarm must reschedule for remaining unauth socket');
+    assert.equal(
+      freshWs.readyState,
+      1,
+      'non-expired unauthenticated socket must remain open',
+    );
+    assert.equal(
+      authWs.readyState,
+      1,
+      'authenticated peer must NOT be disconnected',
+    );
+    assert.equal(
+      harness.storage.get('passwordHash'),
+      passwordHash,
+      'passwordHash must remain intact',
+    );
+    assert.equal(
+      harness.getAlarm(),
+      expectedExpiry2,
+      'alarm must reschedule for remaining unauth socket',
+    );
 
     // 5. Fill bucket-flood with unauthenticated sockets, then expire them and verify handleWebSocket sweeps them
     for (let i = 1; i < Room.MAX_CONNECTIONS_PER_BUCKET; i++) {
@@ -304,11 +357,13 @@ test('Expired unauthenticated sockets are swept on handleWebSocket and alarm whi
 
     // Advance past UNAUTHENTICATED_GRACE_MS so all unauthenticated sockets in bucket-flood expire
     clock.advance(Room.UNAUTHENTICATED_GRACE_MS + 1);
-    const afterSweepRes = await harness.room.fetch(makeWsRequest('bucket-flood'));
+    const afterSweepRes = await harness.room.fetch(
+      makeWsRequest('bucket-flood'),
+    );
     assert.equal(
       afterSweepRes.status,
       101,
-      'handleWebSocket must sweep expired unauthenticated sockets before enforcing caps'
+      'handleWebSocket must sweep expired unauthenticated sockets before enforcing caps',
     );
     assert.equal(freshWs.readyState, 3);
     assert.equal(freshWs.closeEvents[0].code, 4003);
@@ -334,20 +389,35 @@ test('Room.alarm does not prematurely destroy an idle password-protected room wh
     const res = await harness.room.fetch(makeWsRequest('bucket-probe'));
     assert.equal(res.status, 101);
     const probeWs = harness.sockets[0];
-    assert.equal(harness.getAlarm(), clock.now + Room.UNAUTHENTICATED_GRACE_MS + 1);
+    assert.equal(
+      harness.getAlarm(),
+      clock.now + Room.UNAUTHENTICATED_GRACE_MS + 1,
+    );
 
     // Alarm fires after 30s -> closes probeWs (4003), preserves passwordHash, restores inactivity alarm
     clock.advance(Room.UNAUTHENTICATED_GRACE_MS + 1);
     await harness.room.alarm();
     assert.equal(probeWs.readyState, 3);
     assert.equal(probeWs.closeEvents[0].code, 4003);
-    assert.equal(harness.storage.get('passwordHash'), passwordHash, 'room must not be destroyed before SECURE_ROOM_TTL');
-    assert.equal(harness.getAlarm(), initialInactivityAlarm, 'inactivity alarm must be restored');
+    assert.equal(
+      harness.storage.get('passwordHash'),
+      passwordHash,
+      'room must not be destroyed before SECURE_ROOM_TTL',
+    );
+    assert.equal(
+      harness.getAlarm(),
+      initialInactivityAlarm,
+      'inactivity alarm must be restored',
+    );
 
     // Advance to initialInactivityAlarm -> now the empty secure room is destroyed
     clock.advance(initialInactivityAlarm - clock.now);
     await harness.room.alarm();
-    assert.equal(harness.storage.get('passwordHash'), undefined, 'room must be destroyed once SECURE_ROOM_TTL elapses');
+    assert.equal(
+      harness.storage.get('passwordHash'),
+      undefined,
+      'room must be destroyed once SECURE_ROOM_TTL elapses',
+    );
   } finally {
     clock.restore();
     harness.restore();
@@ -372,15 +442,19 @@ test('Expired unauthenticated socket is closed with 4003 if it sends a message a
     const authResp = await sha256Hex(passwordHash + challenge.data.nonce);
     await harness.room.webSocketMessage(
       lateWs,
-      JSON.stringify({ type: 'auth', data: { response: authResp } })
+      JSON.stringify({ type: 'auth', data: { response: authResp } }),
     );
 
-    assert.equal(lateWs.readyState, 3, 'late unauthenticated socket must be closed');
+    assert.equal(
+      lateWs.readyState,
+      3,
+      'late unauthenticated socket must be closed',
+    );
     assert.equal(lateWs.closeEvents[0].code, 4003);
     assert.equal(
       lateWs.sent.some((m) => m.type === 'auth-success'),
       false,
-      'must not authenticate after grace period'
+      'must not authenticate after grace period',
     );
   } finally {
     clock.restore();

@@ -25,13 +25,22 @@ function transpileToDataUrl(source) {
   return `data:text/javascript;base64,${Buffer.from(outputText, 'utf8').toString('base64')}`;
 }
 
-const roomSource = readFileSync(fileURLToPath(new URL('../src/room.ts', import.meta.url)), 'utf8');
+const roomSource = readFileSync(
+  fileURLToPath(new URL('../src/room.ts', import.meta.url)),
+  'utf8',
+);
 const roomDataUrl = transpileToDataUrl(roomSource);
 const roomModule = await import(roomDataUrl);
 const { Room, isAllowedWebSocketOrigin } = roomModule;
 
-const indexSource = readFileSync(fileURLToPath(new URL('../src/index.ts', import.meta.url)), 'utf8');
-const indexSourceRewritten = indexSource.replace(/from ['"]\.\/room['"]/g, `from '${roomDataUrl}'`);
+const indexSource = readFileSync(
+  fileURLToPath(new URL('../src/index.ts', import.meta.url)),
+  'utf8',
+);
+const indexSourceRewritten = indexSource.replace(
+  /from ['"]\.\/room['"]/g,
+  `from '${roomDataUrl}'`,
+);
 const indexModule = await import(transpileToDataUrl(indexSourceRewritten));
 const worker = indexModule.default;
 
@@ -100,7 +109,10 @@ function createRoomInstance(env = {}) {
 test('isAllowedWebSocketOrigin accepts exact same-origin HTTP and HTTPS requests', () => {
   const cases = [
     ['https://clouddrop.example/ws', 'https://clouddrop.example'],
-    ['https://clouddrop.example:8443/ws?room=ABC123', 'https://clouddrop.example:8443'],
+    [
+      'https://clouddrop.example:8443/ws?room=ABC123',
+      'https://clouddrop.example:8443',
+    ],
     ['http://localhost:8787/ws', 'http://localhost:8787'],
     ['http://127.0.0.1:18801/ws', 'http://127.0.0.1:18801'],
   ];
@@ -109,7 +121,7 @@ test('isAllowedWebSocketOrigin accepts exact same-origin HTTP and HTTPS requests
     assert.equal(
       isAllowedWebSocketOrigin(req, new URL(reqUrl), {}),
       true,
-      `expected ${origin} to be allowed for ${reqUrl}`
+      `expected ${origin} to be allowed for ${reqUrl}`,
     );
   }
 });
@@ -119,8 +131,10 @@ test('isAllowedWebSocketOrigin rejects missing Origin header', () => {
   const req = makeWsRequest(reqUrl, undefined);
   assert.equal(isAllowedWebSocketOrigin(req, new URL(reqUrl), {}), false);
   assert.equal(
-    isAllowedWebSocketOrigin(req, new URL(reqUrl), { ALLOWED_ORIGINS: 'https://clouddrop.example' }),
-    false
+    isAllowedWebSocketOrigin(req, new URL(reqUrl), {
+      ALLOWED_ORIGINS: 'https://clouddrop.example',
+    }),
+    false,
   );
 });
 
@@ -138,7 +152,7 @@ test('isAllowedWebSocketOrigin rejects foreign Origin headers', () => {
     assert.equal(
       isAllowedWebSocketOrigin(req, new URL(reqUrl), {}),
       false,
-      `expected foreign origin ${origin} to be rejected`
+      `expected foreign origin ${origin} to be rejected`,
     );
   }
 });
@@ -164,7 +178,7 @@ test('isAllowedWebSocketOrigin rejects malformed and non-HTTP(S) Origin headers'
     assert.equal(
       isAllowedWebSocketOrigin(req, new URL(reqUrl), {}),
       false,
-      `expected malformed origin ${JSON.stringify(origin)} to be rejected`
+      `expected malformed origin ${JSON.stringify(origin)} to be rejected`,
     );
   }
 });
@@ -172,25 +186,42 @@ test('isAllowedWebSocketOrigin rejects malformed and non-HTTP(S) Origin headers'
 test('isAllowedWebSocketOrigin supports comma-separated ALLOWED_ORIGINS without wildcards', () => {
   const reqUrl = 'https://worker.internal/ws';
   const env = {
-    ALLOWED_ORIGINS: ' https://app.example.com , https://staging.example.com:8443 , * , https://*.example.com , bad-entry ',
+    ALLOWED_ORIGINS:
+      ' https://app.example.com , https://staging.example.com:8443 , * , https://*.example.com , bad-entry ',
   };
 
   assert.equal(
-    isAllowedWebSocketOrigin(makeWsRequest(reqUrl, 'https://app.example.com'), new URL(reqUrl), env),
-    true
+    isAllowedWebSocketOrigin(
+      makeWsRequest(reqUrl, 'https://app.example.com'),
+      new URL(reqUrl),
+      env,
+    ),
+    true,
   );
   assert.equal(
-    isAllowedWebSocketOrigin(makeWsRequest(reqUrl, 'https://staging.example.com:8443'), new URL(reqUrl), env),
-    true
+    isAllowedWebSocketOrigin(
+      makeWsRequest(reqUrl, 'https://staging.example.com:8443'),
+      new URL(reqUrl),
+      env,
+    ),
+    true,
   );
   // Wildcard entries in ALLOWED_ORIGINS must never allow arbitrary origins
   assert.equal(
-    isAllowedWebSocketOrigin(makeWsRequest(reqUrl, 'https://untrusted.example'), new URL(reqUrl), env),
-    false
+    isAllowedWebSocketOrigin(
+      makeWsRequest(reqUrl, 'https://untrusted.example'),
+      new URL(reqUrl),
+      env,
+    ),
+    false,
   );
   assert.equal(
-    isAllowedWebSocketOrigin(makeWsRequest(reqUrl, 'https://sub.example.com'), new URL(reqUrl), env),
-    false
+    isAllowedWebSocketOrigin(
+      makeWsRequest(reqUrl, 'https://sub.example.com'),
+      new URL(reqUrl),
+      env,
+    ),
+    false,
   );
 });
 
@@ -199,35 +230,62 @@ test('isAllowedWebSocketOrigin supports comma-separated ALLOWED_ORIGINS without 
 // ============================================================================
 
 test('Worker /ws rejects missing, foreign, and malformed Origin with 403 and security headers without calling DO', async () => {
-  for (const origin of [undefined, 'https://untrusted.example', 'null', 'not-a-url']) {
+  for (const origin of [
+    undefined,
+    'https://untrusted.example',
+    'null',
+    'not-a-url',
+  ]) {
     const { env, getForwardedRequest } = createMockRoomEnv();
-    const res = await worker.fetch(makeWsRequest('https://clouddrop.example/ws', origin), env, {});
+    const res = await worker.fetch(
+      makeWsRequest('https://clouddrop.example/ws', origin),
+      env,
+      {},
+    );
     assert.equal(res.status, 403, `expected 403 for origin=${String(origin)}`);
     assert.equal(await res.text(), 'Forbidden origin');
     assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
     assert.equal(res.headers.get('X-Frame-Options'), 'DENY');
-    assert.equal(getForwardedRequest(), null, 'must not route rejected request to Durable Object');
+    assert.equal(
+      getForwardedRequest(),
+      null,
+      'must not route rejected request to Durable Object',
+    );
   }
 });
 
 test('Worker /ws forwards matching same-origin and ALLOWED_ORIGINS requests to Durable Object', async () => {
   const sameOriginCase = createMockRoomEnv();
   const res1 = await worker.fetch(
-    makeWsRequest('https://clouddrop.example/ws?room=ABC123', 'https://clouddrop.example'),
+    makeWsRequest(
+      'https://clouddrop.example/ws?room=ABC123',
+      'https://clouddrop.example',
+    ),
     sameOriginCase.env,
-    {}
+    {},
   );
   assert.equal(res1.status, 200);
-  assert.ok(sameOriginCase.getForwardedRequest(), 'same-origin request should be forwarded to DO');
+  assert.ok(
+    sameOriginCase.getForwardedRequest(),
+    'same-origin request should be forwarded to DO',
+  );
 
-  const allowlistCase = createMockRoomEnv({ ALLOWED_ORIGINS: 'https://custom.example' });
+  const allowlistCase = createMockRoomEnv({
+    ALLOWED_ORIGINS: 'https://custom.example',
+  });
   const res2 = await worker.fetch(
-    makeWsRequest('https://clouddrop.example/ws?room=ABC123', 'https://custom.example'),
+    makeWsRequest(
+      'https://clouddrop.example/ws?room=ABC123',
+      'https://custom.example',
+    ),
     allowlistCase.env,
-    {}
+    {},
   );
   assert.equal(res2.status, 200);
-  assert.ok(allowlistCase.getForwardedRequest(), 'allowlisted origin request should be forwarded to DO');
+  assert.ok(
+    allowlistCase.getForwardedRequest(),
+    'allowlisted origin request should be forwarded to DO',
+  );
 });
 
 // ============================================================================
@@ -238,24 +296,31 @@ test('Room.fetch /ws enforces Origin validation directly on Durable Object upgra
   const { room, getAcceptedSocket } = createRoomInstance();
 
   // Missing Upgrade header still returns 426
-  const noUpgradeRes = await room.fetch(new Request('https://clouddrop.example/ws'));
+  const noUpgradeRes = await room.fetch(
+    new Request('https://clouddrop.example/ws'),
+  );
   assert.equal(noUpgradeRes.status, 426);
 
   // Missing Origin -> 403
-  const missingOriginRes = await room.fetch(makeWsRequest('https://clouddrop.example/ws', undefined));
+  const missingOriginRes = await room.fetch(
+    makeWsRequest('https://clouddrop.example/ws', undefined),
+  );
   assert.equal(missingOriginRes.status, 403);
   assert.equal(getAcceptedSocket(), null);
 
   // Foreign Origin -> 403
   const foreignOriginRes = await room.fetch(
-    makeWsRequest('https://clouddrop.example/ws', 'https://untrusted.example')
+    makeWsRequest('https://clouddrop.example/ws', 'https://untrusted.example'),
   );
   assert.equal(foreignOriginRes.status, 403);
   assert.equal(getAcceptedSocket(), null);
 
   // Malformed Origin -> 403
   const malformedOriginRes = await room.fetch(
-    makeWsRequest('https://clouddrop.example/ws', 'https://clouddrop.example/extra')
+    makeWsRequest(
+      'https://clouddrop.example/ws',
+      'https://clouddrop.example/extra',
+    ),
   );
   assert.equal(malformedOriginRes.status, 403);
   assert.equal(getAcceptedSocket(), null);
@@ -290,17 +355,28 @@ test('Room.fetch /ws accepts matching same-origin and ALLOWED_ORIGINS requests',
   try {
     const sameOrigin = createRoomInstance();
     const res1 = await sameOrigin.room.fetch(
-      makeWsRequest('https://clouddrop.example/ws', 'https://clouddrop.example')
+      makeWsRequest(
+        'https://clouddrop.example/ws',
+        'https://clouddrop.example',
+      ),
     );
     assert.equal(res1.status, 101);
-    assert.ok(sameOrigin.getAcceptedSocket(), 'same-origin WebSocket should be accepted');
+    assert.ok(
+      sameOrigin.getAcceptedSocket(),
+      'same-origin WebSocket should be accepted',
+    );
 
-    const allowlisted = createRoomInstance({ ALLOWED_ORIGINS: 'https://custom.example' });
+    const allowlisted = createRoomInstance({
+      ALLOWED_ORIGINS: 'https://custom.example',
+    });
     const res2 = await allowlisted.room.fetch(
-      makeWsRequest('https://clouddrop.example/ws', 'https://custom.example')
+      makeWsRequest('https://clouddrop.example/ws', 'https://custom.example'),
     );
     assert.equal(res2.status, 101);
-    assert.ok(allowlisted.getAcceptedSocket(), 'allowlisted WebSocket should be accepted');
+    assert.ok(
+      allowlisted.getAcceptedSocket(),
+      'allowlisted WebSocket should be accepted',
+    );
   } finally {
     globalThis.WebSocketPair = prevWebSocketPair;
     globalThis.Response = prevResponse;

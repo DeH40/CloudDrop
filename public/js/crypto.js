@@ -39,7 +39,8 @@ function openIdentityDb() {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error || new Error('identity db open failed'));
+      req.onerror = () =>
+        reject(req.error || new Error('identity db open failed'));
     } catch (e) {
       reject(e);
     }
@@ -75,7 +76,11 @@ export const ECDH_KEY_SIGNATURE_DOMAIN = 'ecdh-key-v1';
  * 绑定房间号、发送方 peerId 和 Base64 SPKI 格式的临时 ECDH 公钥。
  * 任一必填字段缺失或包含分隔符 ':' 时 fail-closed 返回 null。
  */
-export function buildEcdhKeySignaturePayload(roomCode, senderPeerId, publicKeyBase64) {
+export function buildEcdhKeySignaturePayload(
+  roomCode,
+  senderPeerId,
+  publicKeyBase64,
+) {
   const fields = [roomCode, senderPeerId, publicKeyBase64];
   for (const field of fields) {
     if (typeof field !== 'string' || !field || field.includes(':')) {
@@ -151,19 +156,22 @@ export class CryptoManager {
     if (this.keyPair) return this.keyPair;
     if (this._keyPairPromise) return this._keyPairPromise;
 
-    this._keyPairPromise = crypto.subtle.generateKey(
-      {
-        name: 'ECDH',
-        namedCurve: 'P-256'
-      },
-      true, // extractable
-      ['deriveKey', 'deriveBits']
-    ).then((keyPair) => {
-      this.keyPair = keyPair;
-      return keyPair;
-    }).finally(() => {
-      this._keyPairPromise = null;
-    });
+    this._keyPairPromise = crypto.subtle
+      .generateKey(
+        {
+          name: 'ECDH',
+          namedCurve: 'P-256',
+        },
+        true, // extractable
+        ['deriveKey', 'deriveBits'],
+      )
+      .then((keyPair) => {
+        this.keyPair = keyPair;
+        return keyPair;
+      })
+      .finally(() => {
+        this._keyPairPromise = null;
+      });
 
     return this._keyPairPromise;
   }
@@ -173,7 +181,7 @@ export class CryptoManager {
    * @returns {Promise<string>} Base64-encoded public key
    */
   async exportPublicKey() {
-    const keyPair = this.keyPair || await this.generateKeyPair();
+    const keyPair = this.keyPair || (await this.generateKeyPair());
     const exported = await crypto.subtle.exportKey('spki', keyPair.publicKey);
     return this.arrayBufferToBase64(exported);
   }
@@ -185,18 +193,25 @@ export class CryptoManager {
    * @param {{ reset?: boolean }} [options] - Set reset: true to explicitly replace an existing key
    */
   async importPeerPublicKey(peerId, publicKeyBase64, options = {}) {
-    const reset = Boolean(options && options.reset);
+    const reset = Boolean(options?.reset);
     const existingKey = this.peerPublicKeys.get(peerId);
 
     if (existingKey && existingKey !== publicKeyBase64 && !reset) {
-      throw new Error(`Refusing to overwrite existing ECDH public key for peer: ${peerId}`);
+      throw new Error(
+        `Refusing to overwrite existing ECDH public key for peer: ${peerId}`,
+      );
     }
 
-    if (existingKey && existingKey === publicKeyBase64 && this.sharedSecrets.has(peerId) && !reset) {
+    if (
+      existingKey &&
+      existingKey === publicKeyBase64 &&
+      this.sharedSecrets.has(peerId) &&
+      !reset
+    ) {
       return this.sharedSecrets.get(peerId);
     }
 
-    const keyPair = this.keyPair || await this.generateKeyPair();
+    const keyPair = this.keyPair || (await this.generateKeyPair());
     const publicKeyBuffer = this.base64ToArrayBuffer(publicKeyBase64);
 
     const peerPublicKey = await crypto.subtle.importKey(
@@ -204,31 +219,33 @@ export class CryptoManager {
       publicKeyBuffer,
       {
         name: 'ECDH',
-        namedCurve: 'P-256'
+        namedCurve: 'P-256',
       },
       false,
-      []
+      [],
     );
 
     // Derive shared secret using ECDH
     const sharedSecret = await crypto.subtle.deriveKey(
       {
         name: 'ECDH',
-        public: peerPublicKey
+        public: peerPublicKey,
       },
       keyPair.privateKey,
       {
         name: 'AES-GCM',
-        length: 256
+        length: 256,
       },
       false,
-      ['encrypt', 'decrypt']
+      ['encrypt', 'decrypt'],
     );
 
     // Re-check after async crypto ops to prevent concurrent overwrite races
     const currentKey = this.peerPublicKeys.get(peerId);
     if (currentKey && currentKey !== publicKeyBase64 && !reset) {
-      throw new Error(`Refusing to overwrite existing ECDH public key for peer: ${peerId}`);
+      throw new Error(
+        `Refusing to overwrite existing ECDH public key for peer: ${peerId}`,
+      );
     }
 
     this.peerPublicKeys.set(peerId, publicKeyBase64);
@@ -269,7 +286,9 @@ export class CryptoManager {
     const identityParts = [myDeviceKey, peerDeviceKey || ''].sort();
     const hashBuffer = await crypto.subtle.digest(
       'SHA-256',
-      new TextEncoder().encode(ecdhParts.join('|') + '||' + identityParts.join('|'))
+      new TextEncoder().encode(
+        `${ecdhParts.join('|')}||${identityParts.join('|')}`,
+      ),
     );
     return new Uint8Array(hashBuffer);
   }
@@ -286,11 +305,13 @@ export class CryptoManager {
     if (!bytes) return null;
 
     const fingerprint = Array.from(bytes)
-      .map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+      .map((x) => x.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase();
 
     return {
       quick: fingerprint.slice(0, 8),
-      fingerprint
+      fingerprint,
     };
   }
 
@@ -364,7 +385,11 @@ export class CryptoManager {
 
     const params = this._buildAesGcmParams(iv, additionalData);
 
-    const decrypted = await crypto.subtle.decrypt(params, sharedKey, encryptedData);
+    const decrypted = await crypto.subtle.decrypt(
+      params,
+      sharedKey,
+      encryptedData,
+    );
 
     return decrypted;
   }
@@ -391,11 +416,17 @@ export class CryptoManager {
     }
 
     // Layer 2: Peer-to-peer encryption（AAD 绑定分块元数据，防换序/替换）
-    const { encrypted, iv: peerIv } = await this.encrypt(peerId, data, aadBytes);
+    const { encrypted, iv: peerIv } = await this.encrypt(
+      peerId,
+      data,
+      aadBytes,
+    );
 
     // Format: [room_iv_length (1 byte)][room_iv (0 or 12 bytes)][peer_iv (12 bytes)][encrypted_data]
     const roomIvLength = roomIv ? roomIv.length : 0;
-    const result = new Uint8Array(1 + roomIvLength + peerIv.length + encrypted.byteLength);
+    const result = new Uint8Array(
+      1 + roomIvLength + peerIv.length + encrypted.byteLength,
+    );
 
     result[0] = roomIvLength; // Store room IV length
     let offset = 1;
@@ -542,21 +573,21 @@ export class CryptoManager {
           this.identityPersistent = true;
           return this.identityKeyPair;
         }
-      } catch (e) {
+      } catch (_e) {
         // IndexedDB 不可用：使用会话级身份
       }
 
       const generated = await crypto.subtle.generateKey(
         { name: 'ECDSA', namedCurve: 'P-256' },
         false, // 不可导出
-        ['sign', 'verify']
+        ['sign', 'verify'],
       );
       this.identityKeyPair = generated;
 
       try {
         await idbPut('device-identity', generated);
         this.identityPersistent = true;
-      } catch (e) {
+      } catch (_e) {
         // 持久化失败：身份随会话变化，信任回退到旧指纹
         console.warn('[Crypto] 设备身份无法持久化，信任验证回退到旧逻辑');
       }
@@ -603,7 +634,7 @@ export class CryptoManager {
     const signature = await crypto.subtle.sign(
       { name: 'ECDSA', hash: 'SHA-256' },
       keyPair.privateKey,
-      new TextEncoder().encode(payload)
+      new TextEncoder().encode(payload),
     );
     return this.arrayBufferToBase64(signature);
   }
@@ -617,13 +648,13 @@ export class CryptoManager {
       this.base64ToArrayBuffer(publicKeyBase64),
       { name: 'ECDSA', namedCurve: 'P-256' },
       false,
-      ['verify']
+      ['verify'],
     );
     return crypto.subtle.verify(
       { name: 'ECDSA', hash: 'SHA-256' },
       publicKey,
       this.base64ToArrayBuffer(signatureBase64),
-      new TextEncoder().encode(payload)
+      new TextEncoder().encode(payload),
     );
   }
 
@@ -635,8 +666,12 @@ export class CryptoManager {
    * @returns {Promise<string>} Base64 ECDSA 签名
    */
   async signEphemeralPublicKey(roomCode, senderPeerId, publicKeyBase64 = null) {
-    const keyBase64 = publicKeyBase64 || await this.exportPublicKey();
-    const payload = buildEcdhKeySignaturePayload(roomCode, senderPeerId, keyBase64);
+    const keyBase64 = publicKeyBase64 || (await this.exportPublicKey());
+    const payload = buildEcdhKeySignaturePayload(
+      roomCode,
+      senderPeerId,
+      keyBase64,
+    );
     if (!payload) {
       throw new Error('Invalid parameters for ephemeral ECDH key signature');
     }
@@ -657,23 +692,35 @@ export class CryptoManager {
     roomCode,
     senderPeerId,
     publicKeyBase64,
-    signatureBase64
+    signatureBase64,
   ) {
     if (
-      typeof devicePublicKeyBase64 !== 'string' || !devicePublicKeyBase64 ||
-      typeof signatureBase64 !== 'string' || !signatureBase64
+      typeof devicePublicKeyBase64 !== 'string' ||
+      !devicePublicKeyBase64 ||
+      typeof signatureBase64 !== 'string' ||
+      !signatureBase64
     ) {
       return false;
     }
 
-    const payload = buildEcdhKeySignaturePayload(roomCode, senderPeerId, publicKeyBase64);
+    const payload = buildEcdhKeySignaturePayload(
+      roomCode,
+      senderPeerId,
+      publicKeyBase64,
+    );
     if (!payload) {
       return false;
     }
 
     try {
-      return Boolean(await this.verifyIdentityChallenge(devicePublicKeyBase64, payload, signatureBase64));
-    } catch (e) {
+      return Boolean(
+        await this.verifyIdentityChallenge(
+          devicePublicKeyBase64,
+          payload,
+          signatureBase64,
+        ),
+      );
+    } catch (_e) {
       return false;
     }
   }
@@ -707,7 +754,7 @@ export class CryptoManager {
       passwordBuffer,
       'PBKDF2',
       false,
-      ['deriveKey']
+      ['deriveKey'],
     );
 
     // Derive AES-GCM key using PBKDF2 (100,000 iterations for security)
@@ -716,15 +763,15 @@ export class CryptoManager {
         name: 'PBKDF2',
         salt: saltBuffer,
         iterations: 100000,
-        hash: 'SHA-256'
+        hash: 'SHA-256',
       },
       keyMaterial,
       {
         name: 'AES-GCM',
-        length: 256
+        length: 256,
       },
       false,
-      ['encrypt', 'decrypt']
+      ['encrypt', 'decrypt'],
     );
 
     return roomKey;
@@ -800,7 +847,11 @@ export class CryptoManager {
 
     const params = this._buildAesGcmParams(iv, aad);
 
-    const decrypted = await crypto.subtle.decrypt(params, this.roomKey, encryptedData);
+    const decrypted = await crypto.subtle.decrypt(
+      params,
+      this.roomKey,
+      encryptedData,
+    );
 
     return decrypted;
   }
@@ -828,7 +879,10 @@ export class CryptoManager {
     const CHUNK_SIZE = 8192; // 8KB per chunk to avoid call-stack issues
     let binary = '';
     for (let i = 0; i < bytes.byteLength; i += CHUNK_SIZE) {
-      const chunk = bytes.subarray(i, Math.min(i + CHUNK_SIZE, bytes.byteLength));
+      const chunk = bytes.subarray(
+        i,
+        Math.min(i + CHUNK_SIZE, bytes.byteLength),
+      );
       binary += String.fromCharCode.apply(null, chunk);
     }
     return btoa(binary);
@@ -854,7 +908,7 @@ export class CryptoManager {
   async hash(data) {
     const hashBuffer = await crypto.subtle.digest('SHA-256', data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
   /**

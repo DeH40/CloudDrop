@@ -21,17 +21,24 @@ export interface Env {
 // Each unique client previously triggered a fresh Cloudflare TURN API call -
 // expensive and abusable. Cache at module scope and throttle by IP.
 // =============================================================================
-let cachedIceServers: { iceServers: unknown[]; expiresAt: number } | null = null;
+let cachedIceServers: { iceServers: unknown[]; expiresAt: number } | null =
+  null;
 
-const TURN_CREDENTIAL_TTL_SECONDS = 3600;       // 1 hour TURN credential lifetime
-const TURN_CACHE_TTL_MS = 45 * 60 * 1000;       // Cache credentials for 45 minutes
+const TURN_CREDENTIAL_TTL_SECONDS = 3600; // 1 hour TURN credential lifetime
+const TURN_CACHE_TTL_MS = 45 * 60 * 1000; // Cache credentials for 45 minutes
 const TURN_CACHE_MIN_REMAINING_MS = 15 * 60 * 1000; // Refresh when < 15 minutes remain
 
-const iceServersRequestLimits = new Map<string, { count: number; resetAt: number }>();
-const ICE_SERVERS_MAX_PER_IP = 10;         // 10 requests
-const ICE_SERVERS_WINDOW_MS = 60 * 1000;   // per minute, per IP
+const iceServersRequestLimits = new Map<
+  string,
+  { count: number; resetAt: number }
+>();
+const ICE_SERVERS_MAX_PER_IP = 10; // 10 requests
+const ICE_SERVERS_WINDOW_MS = 60 * 1000; // per minute, per IP
 
-function isSameHttpOrigin(originValue: string, expectedOrigin: string): boolean {
+function isSameHttpOrigin(
+  originValue: string,
+  expectedOrigin: string,
+): boolean {
   if (!originValue || originValue === '*' || expectedOrigin === 'null') {
     return false;
   }
@@ -49,7 +56,10 @@ function isSameHttpOrigin(originValue: string, expectedOrigin: string): boolean 
   }
 }
 
-function isSameHttpRefererOrigin(refererValue: string, expectedOrigin: string): boolean {
+function isSameHttpRefererOrigin(
+  refererValue: string,
+  expectedOrigin: string,
+): boolean {
   if (!refererValue || expectedOrigin === 'null') {
     return false;
   }
@@ -72,7 +82,10 @@ function isSameHttpRefererOrigin(refererValue: string, expectedOrigin: string): 
  * Allows Fetch Metadata `Sec-Fetch-Site: same-origin` (provided any present Origin/Referer
  * does not conflict), or matching Origin / Referer when Sec-Fetch-Site is absent.
  */
-export function isAllowedIceServersRequest(request: Request, url: URL): boolean {
+export function isAllowedIceServersRequest(
+  request: Request,
+  url: URL,
+): boolean {
   const expectedOrigin = url.origin;
   if (expectedOrigin === 'null') {
     return false;
@@ -129,7 +142,7 @@ function getRateLimitClientIP(request: Request): string | null {
 
 function isIceServersRateLimited(ip: string): boolean {
   const now = Date.now();
-  let entry = iceServersRequestLimits.get(ip);
+  const entry = iceServersRequestLimits.get(ip);
 
   if (!entry || now > entry.resetAt) {
     // Map 只增不删会无限增长：超过阈值时顺带清理过期条目
@@ -138,7 +151,10 @@ function isIceServersRateLimited(ip: string): boolean {
         if (now > v.resetAt) iceServersRequestLimits.delete(k);
       }
     }
-    iceServersRequestLimits.set(ip, { count: 1, resetAt: now + ICE_SERVERS_WINDOW_MS });
+    iceServersRequestLimits.set(ip, {
+      count: 1,
+      resetAt: now + ICE_SERVERS_WINDOW_MS,
+    });
     return false;
   }
 
@@ -150,7 +166,8 @@ const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Frame-Options': 'DENY',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=()',
+  'Permissions-Policy':
+    'camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=()',
 };
 
 /** 给 Worker 路由响应统一附加安全头（静态资源由 public/_headers 覆盖） */
@@ -167,7 +184,11 @@ function withSecurityHeaders(response: Response): Response {
 }
 
 export default {
-  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: Env,
+    _ctx: ExecutionContext,
+  ): Promise<Response> {
     const url = new URL(request.url);
 
     // Handle WebSocket upgrade requests
@@ -200,13 +221,14 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
 
   if (!isAllowedWebSocketOrigin(request, url, env)) {
-    return withSecurityHeaders(new Response('Forbidden origin', { status: 403 }));
+    return withSecurityHeaders(
+      new Response('Forbidden origin', { status: 403 }),
+    );
   }
 
   // Check for explicit room parameter first
   const explicitRoom = url.searchParams.get('room');
 
-  let roomId: string;
   let roomCode: string; // User-friendly room code to display
 
   if (explicitRoom && /^[a-zA-Z0-9]{6}$/.test(explicitRoom)) {
@@ -214,15 +236,16 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
     roomCode = explicitRoom.toUpperCase();
   } else {
     // Auto-assign room based on client IP
-    const clientIP = request.headers.get('CF-Connecting-IP') ||
-                     request.headers.get('X-Forwarded-For')?.split(',')[0] ||
-                     'default';
+    const clientIP =
+      request.headers.get('CF-Connecting-IP') ||
+      request.headers.get('X-Forwarded-For')?.split(',')[0] ||
+      'default';
     const ipHash = await generateRoomId(clientIP);
     roomCode = ipHash.substring(0, 6).toUpperCase();
   }
 
   // Unified: roomId is always derived from roomCode
-  roomId = `room-${roomCode.toLowerCase()}`;
+  const roomId = `room-${roomCode.toLowerCase()}`;
 
   // 客户端网段桶（IPv4 /24、IPv6 /64 哈希）：供房间内 per-IP 爆破计数。
   // 仅信任 Cloudflare 边缘注入的 CF-Connecting-IP；缺失时不合并到共享 'local-dev' 桶，
@@ -245,10 +268,12 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
     headers.delete('X-Client-Bucket');
   }
 
-  return roomStub.fetch(new Request(wsUrl.toString(), {
-    headers,
-    method: request.method,
-  }));
+  return roomStub.fetch(
+    new Request(wsUrl.toString(), {
+      headers,
+      method: request.method,
+    }),
+  );
 }
 
 function isLoopbackIP(ip: string): boolean {
@@ -267,7 +292,9 @@ function isLoopbackIP(ip: string): boolean {
  * non-Cloudflare environments) so unrelated clients are not merged into a
  * single shared lockout bucket.
  */
-export async function resolveClientBucket(request: Request): Promise<string | null> {
+export async function resolveClientBucket(
+  request: Request,
+): Promise<string | null> {
   const cfConnectingIP = request.headers.get('CF-Connecting-IP')?.trim();
   if (!cfConnectingIP || isLoopbackIP(cfConnectingIP)) {
     return null;
@@ -287,7 +314,7 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'GET') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), {
       status: 405,
-      headers: { ...jsonHeaders, 'Allow': 'GET' },
+      headers: { ...jsonHeaders, Allow: 'GET' },
     });
   }
 
@@ -302,12 +329,12 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
   // Prioritize China-accessible servers, with global fallbacks
   const defaultIceServers = [
     // China-accessible STUN servers (prioritized)
-    { urls: 'stun:stun.miwifi.com:3478' },      // Xiaomi - China
-    { urls: 'stun:stun.yy.com:3478' },          // YY - China
+    { urls: 'stun:stun.miwifi.com:3478' }, // Xiaomi - China
+    { urls: 'stun:stun.yy.com:3478' }, // YY - China
     // Global STUN servers
-    { urls: 'stun:stun.cloudflare.com:3478' },  // Cloudflare
-    { urls: 'stun:stun.syncthing.net:3478' },   // Syncthing
-    { urls: 'stun:stun.nextcloud.com:3478' },   // Nextcloud
+    { urls: 'stun:stun.cloudflare.com:3478' }, // Cloudflare
+    { urls: 'stun:stun.syncthing.net:3478' }, // Syncthing
+    { urls: 'stun:stun.nextcloud.com:3478' }, // Nextcloud
   ];
 
   // If TURN credentials are configured, fetch dynamic credentials
@@ -324,10 +351,16 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
 
     try {
       // Serve from cache while at least 15m of cache lifetime remains (TTL is 1h, cached 45m)
-      if (cachedIceServers && cachedIceServers.expiresAt - Date.now() > TURN_CACHE_MIN_REMAINING_MS) {
-        return new Response(JSON.stringify({ iceServers: cachedIceServers.iceServers }), {
-          headers: jsonHeaders,
-        });
+      if (
+        cachedIceServers &&
+        cachedIceServers.expiresAt - Date.now() > TURN_CACHE_MIN_REMAINING_MS
+      ) {
+        return new Response(
+          JSON.stringify({ iceServers: cachedIceServers.iceServers }),
+          {
+            headers: jsonHeaders,
+          },
+        );
       }
 
       const response = await fetch(
@@ -335,26 +368,32 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
         {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${env.TURN_KEY_API_TOKEN}`,
+            Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ ttl: TURN_CREDENTIAL_TTL_SECONDS }), // 1 hour
-        }
+        },
       );
 
       if (response.ok) {
-        const data = await response.json() as { iceServers: unknown[] };
+        const data = (await response.json()) as { iceServers: unknown[] };
         // Filter out port 53 URLs (blocked by browsers)
         const filteredServers = data.iceServers.map((server: unknown) => {
           const s = server as { urls?: string | string[] };
           if (Array.isArray(s.urls)) {
-            return { ...s, urls: s.urls.filter((url: string) => !url.includes(':53')) };
+            return {
+              ...s,
+              urls: s.urls.filter((url: string) => !url.includes(':53')),
+            };
           }
           return s;
         });
 
         // TTL 1h：缓存 45m，剩余 <15m 时刷新（保证返回给客户端的凭据至少有 30m 有效期）
-        cachedIceServers = { iceServers: filteredServers, expiresAt: Date.now() + TURN_CACHE_TTL_MS };
+        cachedIceServers = {
+          iceServers: filteredServers,
+          expiresAt: Date.now() + TURN_CACHE_TTL_MS,
+        };
 
         return new Response(JSON.stringify({ iceServers: filteredServers }), {
           headers: jsonHeaders,
@@ -404,7 +443,10 @@ export async function generateRoomId(ip: string): Promise<string> {
   const data = encoder.encode(networkPart);
   const hash = await crypto.subtle.digest('SHA-256', data);
   const hashArray = Array.from(new Uint8Array(hash));
-  return hashArray.slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+  return hashArray
+    .slice(0, 8)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 /**
@@ -425,29 +467,38 @@ export function expandIPv6(ip: string): string {
     const missing = 8 - left.length - right.length;
     const middle = Array(missing).fill('0000');
     const full = [...left, ...middle, ...right];
-    return full.map(g => g.padStart(4, '0')).join(':');
+    return full.map((g) => g.padStart(4, '0')).join(':');
   }
 
   // Already full, just pad each group
-  return ip.split(':').map(g => g.padStart(4, '0')).join(':');
+  return ip
+    .split(':')
+    .map((g) => g.padStart(4, '0'))
+    .join(':');
 }
 
 /**
  * Handle room password check
  * Forwards request to the appropriate Room Durable Object
  */
-async function handleCheckRoomPassword(request: Request, env: Env): Promise<Response> {
+async function handleCheckRoomPassword(
+  request: Request,
+  env: Env,
+): Promise<Response> {
   const url = new URL(request.url);
   const roomParam = url.searchParams.get('room');
 
   if (!roomParam || !/^[a-zA-Z0-9]{6}$/.test(roomParam)) {
-    return new Response(JSON.stringify({
-      success: false,
-      error: 'Invalid room code format'
-    }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: 'Invalid room code format',
+      }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
   }
 
   const roomId = `room-${roomParam.toLowerCase()}`;
@@ -458,8 +509,10 @@ async function handleCheckRoomPassword(request: Request, env: Env): Promise<Resp
   const roomUrl = new URL(request.url);
   roomUrl.pathname = '/check-password';
 
-  return roomStub.fetch(new Request(roomUrl.toString(), {
-    method: 'GET',
-    headers: request.headers,
-  }));
+  return roomStub.fetch(
+    new Request(roomUrl.toString(), {
+      method: 'GET',
+      headers: request.headers,
+    }),
+  );
 }

@@ -42,10 +42,9 @@ export function _resetDbCache() {
 
 function isFileRecord(record) {
   return Boolean(
-    record &&
-    record.file &&
-    typeof record.file === 'object' &&
-    typeof record.file.size === 'number'
+    record?.file &&
+      typeof record.file === 'object' &&
+      typeof record.file.size === 'number',
   );
 }
 
@@ -78,7 +77,8 @@ export const shareStore = {
           const tx = db.transaction(STORE, 'readonly');
           const req = tx.objectStore(STORE).getAll();
           req.onsuccess = () => resolve(req.result || []);
-          req.onerror = () => reject(req.error || new Error('share getAll failed'));
+          req.onerror = () =>
+            reject(req.error || new Error('share getAll failed'));
         } catch (e) {
           reject(e);
         }
@@ -93,7 +93,8 @@ export const shareStore = {
           hasExpired = true;
           continue;
         }
-        const createdAt = typeof record.createdAt === 'number' ? record.createdAt : 0;
+        const createdAt =
+          typeof record.createdAt === 'number' ? record.createdAt : 0;
         if (now - createdAt > ttlMs) {
           hasExpired = true;
           continue;
@@ -106,7 +107,7 @@ export const shareStore = {
       }
 
       return valid;
-    } catch (e) {
+    } catch (_e) {
       return [];
     }
   },
@@ -121,11 +122,11 @@ export const shareStore = {
           tx.objectStore(STORE).clear();
           tx.oncomplete = () => resolve();
           tx.onerror = () => resolve();
-        } catch (e) {
+        } catch (_e) {
           resolve();
         }
       });
-    } catch (e) {
+    } catch (_e) {
       // Ignore if IndexedDB is unavailable
     }
   },
@@ -139,7 +140,8 @@ export const shareStore = {
           const tx = db.transaction(STORE, 'readonly');
           const req = tx.objectStore(STORE).getAll();
           req.onsuccess = () => resolve(req.result || []);
-          req.onerror = () => reject(req.error || new Error('share prune read failed'));
+          req.onerror = () =>
+            reject(req.error || new Error('share prune read failed'));
         } catch (e) {
           reject(e);
         }
@@ -149,7 +151,8 @@ export const shareStore = {
 
       const allExpired = records.every((record) => {
         if (!isFileRecord(record)) return true;
-        const createdAt = typeof record.createdAt === 'number' ? record.createdAt : 0;
+        const createdAt =
+          typeof record.createdAt === 'number' ? record.createdAt : 0;
         return now - createdAt > ttlMs;
       });
 
@@ -158,8 +161,8 @@ export const shareStore = {
         return true;
       }
       return false;
-    } catch (e) {
+    } catch (_e) {
       return false;
     }
-  }
+  },
 };

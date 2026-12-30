@@ -25,11 +25,11 @@ export const SESSION_KEYS = {
 // Default Settings Configuration
 // =============================================================================
 export const DEFAULT_SETTINGS = {
-  theme: 'dark',                // 主题: system | light | dark
-  allowRelayFallback: true,      // 是否允许中继降级
-  relayFallbackTimeout: 5,       // 中继降级超时（秒）
-  enablePrewarm: true,           // 是否启用连接预热
-  enableNotifications: false,    // 是否启用浏览器通知（默认关闭，用户主动开启时请求权限）
+  theme: 'dark', // 主题: system | light | dark
+  allowRelayFallback: true, // 是否允许中继降级
+  relayFallbackTimeout: 5, // 中继降级超时（秒）
+  enablePrewarm: true, // 是否启用连接预热
+  enableNotifications: false, // 是否启用浏览器通知（默认关闭，用户主动开启时请求权限）
 };
 
 // =============================================================================
@@ -41,19 +41,19 @@ export const WEBRTC = {
 
   // DataChannel backpressure watermarks (event-driven bufferedamountlow flow control)
   BUFFER_HIGH_WATERMARK: 1024 * 1024, // 1 MB: pause sending when bufferedAmount exceeds this
-  BUFFER_LOW_THRESHOLD: 256 * 1024,   // 256 KB: resume sending when bufferedamountlow fires
+  BUFFER_LOW_THRESHOLD: 256 * 1024, // 256 KB: resume sending when bufferedamountlow fires
 
   // Connection timeouts
-  CONNECTION_TIMEOUT: 10000,        // 10 seconds ultimate timeout - only reached when
-                                    // srflx/prflx evidence exists (slow but promising P2P)
-  FAST_FALLBACK_TIMEOUT: 5000,      // 5 seconds fast fallback - fired when there is no
-                                    // real NAT traversal evidence (STUN blocked, etc.)
-  SLOW_CONNECTION_THRESHOLD: 3000,  // Show "slow connection" hint after 3 seconds
-  DISCONNECTED_TIMEOUT: 3000,       // 3 seconds before switching to relay
+  CONNECTION_TIMEOUT: 10000, // 10 seconds ultimate timeout - only reached when
+  // srflx/prflx evidence exists (slow but promising P2P)
+  FAST_FALLBACK_TIMEOUT: 5000, // 5 seconds fast fallback - fired when there is no
+  // real NAT traversal evidence (STUN blocked, etc.)
+  SLOW_CONNECTION_THRESHOLD: 3000, // Show "slow connection" hint after 3 seconds
+  DISCONNECTED_TIMEOUT: 3000, // 3 seconds before switching to relay
 
   // ICE restart configuration
-  ICE_RESTART_DELAY: 500,           // Fast restart delay in ms
-  MAX_ICE_RESTARTS: 2,              // Allow 2 ICE restarts before switching to relay
+  ICE_RESTART_DELAY: 500, // Fast restart delay in ms
+  MAX_ICE_RESTARTS: 2, // Allow 2 ICE restarts before switching to relay
 
   // ICE servers cache
   ICE_SERVERS_CACHE_TTL: 5 * 60 * 1000, // 5 minutes
@@ -61,10 +61,10 @@ export const WEBRTC = {
   // Fallback STUN servers (only used if server is unreachable)
   // Prioritize China-accessible servers, with global fallbacks
   FALLBACK_ICE_SERVERS: [
-    { urls: 'stun:stun.miwifi.com:3478' },       // Xiaomi - China
-    { urls: 'stun:stun.yy.com:3478' },           // YY - China
-    { urls: 'stun:stun.syncthing.net:3478' },    // Syncthing - Global
-    { urls: 'stun:stun.cloudflare.com:3478' },   // Cloudflare - Global
+    { urls: 'stun:stun.miwifi.com:3478' }, // Xiaomi - China
+    { urls: 'stun:stun.yy.com:3478' }, // YY - China
+    { urls: 'stun:stun.syncthing.net:3478' }, // Syncthing - Global
+    { urls: 'stun:stun.cloudflare.com:3478' }, // Cloudflare - Global
   ],
 };
 
@@ -72,9 +72,9 @@ export const WEBRTC = {
 // P2P Background Retry Configuration
 // =============================================================================
 export const P2P_RETRY = {
-  INITIAL_DELAY: 10000,   // 10 seconds before first retry
-  INTERVAL: 30000,        // Retry every 30 seconds
-  MAX_ATTEMPTS: 10,       // Max retry attempts before giving up
+  INITIAL_DELAY: 10000, // 10 seconds before first retry
+  INTERVAL: 30000, // Retry every 30 seconds
+  MAX_ATTEMPTS: 10, // Max retry attempts before giving up
 };
 
 // =============================================================================
@@ -128,9 +128,9 @@ export const RELAY = {
   TRANSFER_TIMEOUT: 30000, // 30 seconds
 
   // Missing-chunk recovery (after file-end)
-  RETRANSMIT_GRACE: 15000,   // Sender keeps chunk state 15s after file-end
-  RETRANSMIT_ROUNDS: 2,      // Receiver requests retransmission up to 2 rounds
-  RETRANSMIT_WAIT: 2500,     // Wait 2.5s per round for retransmitted chunks
+  RETRANSMIT_GRACE: 15000, // Sender keeps chunk state 15s after file-end
+  RETRANSMIT_ROUNDS: 2, // Receiver requests retransmission up to 2 rounds
+  RETRANSMIT_WAIT: 2500, // Wait 2.5s per round for retransmitted chunks
 };
 
 // =============================================================================

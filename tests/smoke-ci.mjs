@@ -67,35 +67,56 @@ async function waitForServer(attempts = 40) {
     try {
       const res = await fetch(`${BASE}/`);
       if (res.ok) return;
-    } catch (e) { /* not ready */ }
+    } catch (_e) {
+      /* not ready */
+    }
     await sleep(1000);
   }
   throw new Error('wrangler dev 启动超时');
 }
 
 const npxCommand = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-const wrangler = spawn(npxCommand, ['wrangler', 'dev', '--port', String(PORT)], {
-  cwd: fileURLToPath(new URL('..', import.meta.url)),
-  stdio: ['ignore', 'pipe', 'pipe'],
-  detached: true, // 独立进程组，便于连子进程一起清理
-});
+const wrangler = spawn(
+  npxCommand,
+  ['wrangler', 'dev', '--port', String(PORT)],
+  {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true, // 独立进程组，便于连子进程一起清理
+  },
+);
 
 let wranglerOutput = '';
-wrangler.stdout.on('data', (d) => { wranglerOutput += d.toString(); });
-wrangler.stderr.on('data', (d) => { wranglerOutput += d.toString(); });
-wrangler.on('error', (error) => { wranglerOutput += `${error.stack || error}\n`; });
+wrangler.stdout.on('data', (d) => {
+  wranglerOutput += d.toString();
+});
+wrangler.stderr.on('data', (d) => {
+  wranglerOutput += d.toString();
+});
+wrangler.on('error', (error) => {
+  wranglerOutput += `${error.stack || error}\n`;
+});
 
 async function stopWrangler() {
-  const hasExited = () => wrangler.exitCode !== null || wrangler.signalCode !== null;
+  const hasExited = () =>
+    wrangler.exitCode !== null || wrangler.signalCode !== null;
   if (hasExited()) return;
 
   const gracefulExit = once(wrangler, 'exit');
-  try { process.kill(-wrangler.pid, 'SIGTERM'); } catch (e) { /* already gone */ }
+  try {
+    process.kill(-wrangler.pid, 'SIGTERM');
+  } catch (_e) {
+    /* already gone */
+  }
   await Promise.race([gracefulExit, sleep(3000)]);
 
   if (!hasExited()) {
     const forcedExit = once(wrangler, 'exit');
-    try { process.kill(-wrangler.pid, 'SIGKILL'); } catch (e) { /* already gone */ }
+    try {
+      process.kill(-wrangler.pid, 'SIGKILL');
+    } catch (_e) {
+      /* already gone */
+    }
     await Promise.race([forcedExit, sleep(1000)]);
   }
 }
@@ -128,7 +149,12 @@ try {
   });
   await waitWsOpen(ws);
   const joinedPromise = waitWsMessage(ws, 'joined');
-  ws.send(JSON.stringify({ type: 'join', data: { name: 'smoke', deviceType: 'desktop', deviceKey: 'SMK' } }));
+  ws.send(
+    JSON.stringify({
+      type: 'join',
+      data: { name: 'smoke', deviceType: 'desktop', deviceKey: 'SMK' },
+    }),
+  );
   const joined = await joinedPromise;
   console.log('WebSocket joined:', joined.roomCode === room);
   ws.close();

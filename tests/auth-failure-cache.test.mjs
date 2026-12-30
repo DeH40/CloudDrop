@@ -62,7 +62,9 @@ function createDeferred() {
 }
 
 function createMockWebSocket(initialAttachment = null) {
-  let attachment = initialAttachment ? structuredClone(initialAttachment) : null;
+  let attachment = initialAttachment
+    ? structuredClone(initialAttachment)
+    : null;
   const sent = [];
   const closed = [];
   return {
@@ -170,7 +172,11 @@ async function createTestRoom(options = {}) {
   };
 }
 
-function createUnauthSocket(bucket = 'bucket-a', nonce = crypto.randomUUID(), attempts = 0) {
+function createUnauthSocket(
+  bucket = 'bucket-a',
+  nonce = crypto.randomUUID(),
+  attempts = 0,
+) {
   return createMockWebSocket({
     isAuthenticated: false,
     authChallenge: nonce,
@@ -186,7 +192,11 @@ function createUnauthSocket(bucket = 'bucket-a', nonce = crypto.randomUUID(), at
 test('regression: incrementBucketAuthFailures and handleAuth never call blockConcurrencyWhile', async () => {
   // Source-level guardrail: only constructor may call blockConcurrencyWhile
   const callMatches = roomSource.match(/\.blockConcurrencyWhile\s*\(/g) || [];
-  assert.equal(callMatches.length, 1, 'src/room.ts should only call blockConcurrencyWhile in constructor');
+  assert.equal(
+    callMatches.length,
+    1,
+    'src/room.ts should only call blockConcurrencyWhile in constructor',
+  );
 
   // Runtime guardrail: failOnRuntimeBlockConcurrency=true throws if called at runtime
   const ws = createUnauthSocket('bucket-reg');
@@ -196,19 +206,28 @@ test('regression: incrementBucketAuthFailures and handleAuth never call blockCon
   });
 
   // Failed auth attempt
-  await room.webSocketMessage(ws, JSON.stringify({
-    type: 'auth',
-    data: { response: 'wrong-password-hash' },
-  }));
+  await room.webSocketMessage(
+    ws,
+    JSON.stringify({
+      type: 'auth',
+      data: { response: 'wrong-password-hash' },
+    }),
+  );
   assert.equal(ws.sent[0].error, 'PASSWORD_INCORRECT');
 
   // Successful auth attempt using the refreshed nonce
   const nextNonce = ws.deserializeAttachment().authChallenge;
-  const validResponse = await computeAuthResponse(TEST_PASSWORD_HASH, nextNonce);
-  await room.webSocketMessage(ws, JSON.stringify({
-    type: 'auth',
-    data: { response: validResponse },
-  }));
+  const validResponse = await computeAuthResponse(
+    TEST_PASSWORD_HASH,
+    nextNonce,
+  );
+  await room.webSocketMessage(
+    ws,
+    JSON.stringify({
+      type: 'auth',
+      data: { response: validResponse },
+    }),
+  );
   assert.equal(ws.sent[1].type, 'auth-success');
   assert.equal(getRuntimeBlockConcurrencyCalls(), 0);
 });
@@ -220,7 +239,7 @@ test('concurrent relay-data, signaling, and /check-password do not wait on slow 
   const sockets = [peerA, peerB, attacker];
 
   const authPutGate = createDeferred();
-  let authPutStarted = createDeferred();
+  const authPutStarted = createDeferred();
 
   const { room } = await createTestRoom({
     sockets,
@@ -233,37 +252,58 @@ test('concurrent relay-data, signaling, and /check-password do not wait on slow 
   });
 
   // Authenticated peers join first
-  await room.webSocketMessage(peerA, JSON.stringify({ type: 'join', data: { name: 'PeerA' } }));
-  await room.webSocketMessage(peerB, JSON.stringify({ type: 'join', data: { name: 'PeerB' } }));
+  await room.webSocketMessage(
+    peerA,
+    JSON.stringify({ type: 'join', data: { name: 'PeerA' } }),
+  );
+  await room.webSocketMessage(
+    peerB,
+    JSON.stringify({ type: 'join', data: { name: 'PeerB' } }),
+  );
   const peerAId = peerA.deserializeAttachment().id;
   const peerBId = peerB.deserializeAttachment().id;
   peerA.sent.length = 0;
   peerB.sent.length = 0;
 
   // Start a failed auth attempt whose storage.put will stall on authPutGate
-  const failedAuthPromise = room.webSocketMessage(attacker, JSON.stringify({
-    type: 'auth',
-    data: { response: 'bad-response' },
-  }));
+  const failedAuthPromise = room.webSocketMessage(
+    attacker,
+    JSON.stringify({
+      type: 'auth',
+      data: { response: 'bad-response' },
+    }),
+  );
 
   // Wait until the auth persistence write is actively in-flight
   await authPutStarted.promise;
 
   // Failure frame must NOT be sent yet while persistence is still pending (Requirement 5)
-  assert.equal(attacker.sent.length, 0, 'PASSWORD_INCORRECT must wait for persistence write');
+  assert.equal(
+    attacker.sent.length,
+    0,
+    'PASSWORD_INCORRECT must wait for persistence write',
+  );
 
   // While auth storage write is stalled, relay-data, signaling, and /check-password must all complete immediately
-  await room.webSocketMessage(peerA, JSON.stringify({
-    type: 'relay-data',
-    to: peerBId,
-    data: { type: 'chunk', index: 0, payload: 'abc' },
-  }));
-  await room.webSocketMessage(peerA, JSON.stringify({
-    type: 'offer',
-    to: peerBId,
-    data: { sdp: { type: 'offer', sdp: 'v=0' } },
-  }));
-  const checkRes = await room.fetch(new Request('https://example.com/check-password'));
+  await room.webSocketMessage(
+    peerA,
+    JSON.stringify({
+      type: 'relay-data',
+      to: peerBId,
+      data: { type: 'chunk', index: 0, payload: 'abc' },
+    }),
+  );
+  await room.webSocketMessage(
+    peerA,
+    JSON.stringify({
+      type: 'offer',
+      to: peerBId,
+      data: { sdp: { type: 'offer', sdp: 'v=0' } },
+    }),
+  );
+  const checkRes = await room.fetch(
+    new Request('https://example.com/check-password'),
+  );
   const checkJson = await checkRes.json();
 
   assert.equal(checkRes.status, 200);
@@ -289,7 +329,9 @@ test('lazy hydration loads authFailures and authFailuresByBucket at most once pe
   const getGate = createDeferred();
   let getInvocations = 0;
 
-  const sockets = Array.from({ length: 5 }, (_, i) => createUnauthSocket(`bucket-${i}`));
+  const sockets = Array.from({ length: 5 }, (_, i) =>
+    createUnauthSocket(`bucket-${i}`),
+  );
   const { room, getCalls } = await createTestRoom({
     sockets,
     onGet: async (key) => {
@@ -302,48 +344,91 @@ test('lazy hydration loads authFailures and authFailuresByBucket at most once pe
 
   // Fire 5 concurrent auth frames before initial hydration resolves
   const pending = sockets.map((ws) =>
-    room.webSocketMessage(ws, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }))
+    room.webSocketMessage(
+      ws,
+      JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+    ),
   );
 
   // Allow microtasks to kick off the shared hydration promise
   await Promise.resolve();
-  assert.equal(getInvocations, 2, 'only one pair of storage.get calls should be in flight');
+  assert.equal(
+    getInvocations,
+    2,
+    'only one pair of storage.get calls should be in flight',
+  );
 
   getGate.resolve();
   await Promise.all(pending);
 
   const authFailureGets = getCalls.filter((k) => k === 'authFailures');
-  const bucketFailureGets = getCalls.filter((k) => k === 'authFailuresByBucket');
-  assert.equal(authFailureGets.length, 1, 'authFailures should be read once per wake cycle');
-  assert.equal(bucketFailureGets.length, 1, 'authFailuresByBucket should be read once per wake cycle');
+  const bucketFailureGets = getCalls.filter(
+    (k) => k === 'authFailuresByBucket',
+  );
+  assert.equal(
+    authFailureGets.length,
+    1,
+    'authFailures should be read once per wake cycle',
+  );
+  assert.equal(
+    bucketFailureGets.length,
+    1,
+    'authFailuresByBucket should be read once per wake cycle',
+  );
 
   // Subsequent auth attempt should not hit storage.get again
-  await room.webSocketMessage(sockets[0], JSON.stringify({ type: 'auth', data: { response: 'wrong-2' } }));
+  await room.webSocketMessage(
+    sockets[0],
+    JSON.stringify({ type: 'auth', data: { response: 'wrong-2' } }),
+  );
   assert.equal(getCalls.filter((k) => k === 'authFailures').length, 1);
   assert.equal(getCalls.filter((k) => k === 'authFailuresByBucket').length, 1);
 });
 
 test('concurrent wrong-password frames in same bucket have zero lost updates and lock out at exactly 10 attempts', async () => {
-  const sockets = Array.from({ length: 12 }, () => createUnauthSocket('bucket-shared'));
+  const sockets = Array.from({ length: 12 }, () =>
+    createUnauthSocket('bucket-shared'),
+  );
   const { room, storageMap } = await createTestRoom({ sockets });
 
   await Promise.all(
     sockets.map((ws) =>
-      room.webSocketMessage(ws, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }))
-    )
+      room.webSocketMessage(
+        ws,
+        JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+      ),
+    ),
   );
 
-  const incorrectCount = sockets.filter((ws) => ws.sent[0]?.error === 'PASSWORD_INCORRECT').length;
-  const rateLimitedSockets = sockets.filter((ws) => ws.sent[0]?.error === 'RATE_LIMIT_EXCEEDED');
+  const incorrectCount = sockets.filter(
+    (ws) => ws.sent[0]?.error === 'PASSWORD_INCORRECT',
+  ).length;
+  const rateLimitedSockets = sockets.filter(
+    (ws) => ws.sent[0]?.error === 'RATE_LIMIT_EXCEEDED',
+  );
 
-  assert.equal(incorrectCount, 10, 'exactly 10 attempts should receive PASSWORD_INCORRECT');
-  assert.equal(rateLimitedSockets.length, 2, 'attempts 11 and 12 should receive RATE_LIMIT_EXCEEDED');
+  assert.equal(
+    incorrectCount,
+    10,
+    'exactly 10 attempts should receive PASSWORD_INCORRECT',
+  );
+  assert.equal(
+    rateLimitedSockets.length,
+    2,
+    'attempts 11 and 12 should receive RATE_LIMIT_EXCEEDED',
+  );
   for (const ws of rateLimitedSockets) {
-    assert.deepEqual(ws.closed[0], { code: 4002, reason: 'RATE_LIMIT_EXCEEDED' });
+    assert.deepEqual(ws.closed[0], {
+      code: 4002,
+      reason: 'RATE_LIMIT_EXCEEDED',
+    });
   }
 
   assert.equal(storageMap.get('authFailures').count, 10);
-  assert.equal(storageMap.get('authFailuresByBucket')['bucket-shared'].count, 10);
+  assert.equal(
+    storageMap.get('authFailuresByBucket')['bucket-shared'].count,
+    10,
+  );
 });
 
 test('concurrent wrong-password frames across buckets have zero lost updates and soft-throttle without hard room lockout', async () => {
@@ -359,21 +444,37 @@ test('concurrent wrong-password frames across buckets have zero lost updates and
 
   await Promise.all(
     sockets.map((ws) =>
-      room.webSocketMessage(ws, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }))
-    )
+      room.webSocketMessage(
+        ws,
+        JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+      ),
+    ),
   );
 
-  const incorrectCount = sockets.filter((ws) => ws.sent[0]?.error === 'PASSWORD_INCORRECT').length;
-  assert.equal(incorrectCount, 60, 'each of the 6 buckets should allow 10 attempts without hard room lockout');
-  assert.equal(storageMap.get('authFailures').count, 60, 'all 60 concurrent failures should be counted with zero lost updates');
+  const incorrectCount = sockets.filter(
+    (ws) => ws.sent[0]?.error === 'PASSWORD_INCORRECT',
+  ).length;
+  assert.equal(
+    incorrectCount,
+    60,
+    'each of the 6 buckets should allow 10 attempts without hard room lockout',
+  );
+  assert.equal(
+    storageMap.get('authFailures').count,
+    60,
+    'all 60 concurrent failures should be counted with zero lost updates',
+  );
   for (let b = 0; b < 6; b++) {
-    assert.equal(storageMap.get('authFailuresByBucket')[`bucket-${b}`].count, 10);
+    assert.equal(
+      storageMap.get('authFailuresByBucket')[`bucket-${b}`].count,
+      10,
+    );
   }
 });
 
 test('serialized write chain prevents out-of-order storage writes from overwriting newer counter values', async () => {
   const firstWriteGate = createDeferred();
-  let roomPutSequence = [];
+  const roomPutSequence = [];
   let inFlightRoomPuts = 0;
   let maxConcurrentRoomPuts = 0;
 
@@ -386,7 +487,10 @@ test('serialized write chain prevents out-of-order storage writes from overwriti
     onPut: async (key, val) => {
       if (key === 'authFailures') {
         inFlightRoomPuts += 1;
-        maxConcurrentRoomPuts = Math.max(maxConcurrentRoomPuts, inFlightRoomPuts);
+        maxConcurrentRoomPuts = Math.max(
+          maxConcurrentRoomPuts,
+          inFlightRoomPuts,
+        );
         roomPutSequence.push(val.count);
         if (val.count === 1) {
           await firstWriteGate.promise;
@@ -396,17 +500,34 @@ test('serialized write chain prevents out-of-order storage writes from overwriti
     },
   });
 
-  const p1 = room.webSocketMessage(ws1, JSON.stringify({ type: 'auth', data: { response: 'bad1' } }));
-  const p2 = room.webSocketMessage(ws2, JSON.stringify({ type: 'auth', data: { response: 'bad2' } }));
-  const p3 = room.webSocketMessage(ws3, JSON.stringify({ type: 'auth', data: { response: 'bad3' } }));
+  const p1 = room.webSocketMessage(
+    ws1,
+    JSON.stringify({ type: 'auth', data: { response: 'bad1' } }),
+  );
+  const p2 = room.webSocketMessage(
+    ws2,
+    JSON.stringify({ type: 'auth', data: { response: 'bad2' } }),
+  );
+  const p3 = room.webSocketMessage(
+    ws3,
+    JSON.stringify({ type: 'auth', data: { response: 'bad3' } }),
+  );
 
   // Give microtasks a chance to schedule all 3
   await new Promise((r) => setTimeout(r, 10));
   firstWriteGate.resolve();
   await Promise.all([p1, p2, p3]);
 
-  assert.equal(maxConcurrentRoomPuts, 1, 'serialized write chain must never overlap storage writes');
-  assert.deepEqual(roomPutSequence, [1, 2, 3], 'storage writes must execute strictly in order');
+  assert.equal(
+    maxConcurrentRoomPuts,
+    1,
+    'serialized write chain must never overlap storage writes',
+  );
+  assert.deepEqual(
+    roomPutSequence,
+    [1, 2, 3],
+    'storage writes must execute strictly in order',
+  );
   assert.equal(storageMap.get('authFailures').count, 3);
   assert.equal(storageMap.get('authFailuresByBucket')['bucket-order'].count, 3);
 });
@@ -415,17 +536,25 @@ test('hibernation wake / DO restart reloads persisted counters and enforces acti
   const sharedStorage = new Map();
 
   // First DO lifecycle: record 9 failures in bucket-hib
-  const firstSockets = Array.from({ length: 9 }, () => createUnauthSocket('bucket-hib'));
+  const firstSockets = Array.from({ length: 9 }, () =>
+    createUnauthSocket('bucket-hib'),
+  );
   const { room: roomBeforeSleep } = await createTestRoom({
     storageMap: sharedStorage,
     sockets: firstSockets,
   });
 
   for (const ws of firstSockets) {
-    await roomBeforeSleep.webSocketMessage(ws, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }));
+    await roomBeforeSleep.webSocketMessage(
+      ws,
+      JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+    );
   }
   assert.equal(sharedStorage.get('authFailures').count, 9);
-  assert.equal(sharedStorage.get('authFailuresByBucket')['bucket-hib'].count, 9);
+  assert.equal(
+    sharedStorage.get('authFailuresByBucket')['bucket-hib'].count,
+    9,
+  );
 
   // Simulate hibernation wake by constructing a brand-new Room instance over the same storage
   const wakeWs1 = createUnauthSocket('bucket-hib');
@@ -436,14 +565,26 @@ test('hibernation wake / DO restart reloads persisted counters and enforces acti
   });
 
   // 10th attempt fails and reaches the bucket limit
-  await roomAfterWake.webSocketMessage(wakeWs1, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }));
+  await roomAfterWake.webSocketMessage(
+    wakeWs1,
+    JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+  );
   assert.equal(wakeWs1.sent[0].error, 'PASSWORD_INCORRECT');
-  assert.equal(sharedStorage.get('authFailuresByBucket')['bucket-hib'].count, 10);
+  assert.equal(
+    sharedStorage.get('authFailuresByBucket')['bucket-hib'].count,
+    10,
+  );
 
   // 11th attempt is immediately locked out with 4002
-  await roomAfterWake.webSocketMessage(wakeWs2, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }));
+  await roomAfterWake.webSocketMessage(
+    wakeWs2,
+    JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+  );
   assert.equal(wakeWs2.sent[0].error, 'RATE_LIMIT_EXCEEDED');
-  assert.deepEqual(wakeWs2.closed[0], { code: 4002, reason: 'RATE_LIMIT_EXCEEDED' });
+  assert.deepEqual(wakeWs2.closed[0], {
+    code: 4002,
+    reason: 'RATE_LIMIT_EXCEEDED',
+  });
 });
 
 test('windowStart is preserved within the 10-minute window and resets + prunes expired buckets after expiry', async () => {
@@ -457,23 +598,54 @@ test('windowStart is preserved within the 10-minute window and resets + prunes e
     const { room, storageMap } = await createTestRoom({ sockets: [ws1, ws2] });
 
     // Failure 1 at t0
-    await room.webSocketMessage(ws1, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }));
+    await room.webSocketMessage(
+      ws1,
+      JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+    );
     const t0 = fakeNow;
-    assert.deepEqual(storageMap.get('authFailures'), { count: 1, windowStart: t0 });
-    assert.deepEqual(storageMap.get('authFailuresByBucket')['bucket-win'], { count: 1, windowStart: t0 });
+    assert.deepEqual(storageMap.get('authFailures'), {
+      count: 1,
+      windowStart: t0,
+    });
+    assert.deepEqual(storageMap.get('authFailuresByBucket')['bucket-win'], {
+      count: 1,
+      windowStart: t0,
+    });
 
     // Failure 2 at t0 + 5 minutes: windowStart must NOT advance
     fakeNow = t0 + 5 * 60 * 1000;
-    await room.webSocketMessage(ws1, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }));
-    assert.deepEqual(storageMap.get('authFailures'), { count: 2, windowStart: t0 });
-    assert.deepEqual(storageMap.get('authFailuresByBucket')['bucket-win'], { count: 2, windowStart: t0 });
+    await room.webSocketMessage(
+      ws1,
+      JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+    );
+    assert.deepEqual(storageMap.get('authFailures'), {
+      count: 2,
+      windowStart: t0,
+    });
+    assert.deepEqual(storageMap.get('authFailuresByBucket')['bucket-win'], {
+      count: 2,
+      windowStart: t0,
+    });
 
     // Advance past 10-minute window (t0 + 10m + 1ms): window resets and expired bucket-win is pruned
     fakeNow = t0 + 10 * 60 * 1000 + 1;
-    await room.webSocketMessage(ws2, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }));
-    assert.deepEqual(storageMap.get('authFailures'), { count: 1, windowStart: fakeNow });
-    assert.equal('bucket-win' in storageMap.get('authFailuresByBucket'), false, 'expired bucket should be pruned');
-    assert.deepEqual(storageMap.get('authFailuresByBucket')['bucket-other'], { count: 1, windowStart: fakeNow });
+    await room.webSocketMessage(
+      ws2,
+      JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+    );
+    assert.deepEqual(storageMap.get('authFailures'), {
+      count: 1,
+      windowStart: fakeNow,
+    });
+    assert.equal(
+      'bucket-win' in storageMap.get('authFailuresByBucket'),
+      false,
+      'expired bucket should be pruned',
+    );
+    assert.deepEqual(storageMap.get('authFailuresByBucket')['bucket-other'], {
+      count: 1,
+      windowStart: fakeNow,
+    });
   } finally {
     Date.now = originalNow;
   }
@@ -485,8 +657,14 @@ test('successful authentication clears only caller bucket counter in memory and 
   const { room, storageMap } = await createTestRoom({ sockets: [wsA, wsB] });
 
   // Both buckets record a failure
-  await room.webSocketMessage(wsA, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }));
-  await room.webSocketMessage(wsB, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }));
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+  );
+  await room.webSocketMessage(
+    wsB,
+    JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+  );
   assert.equal(storageMap.get('authFailures').count, 2);
   assert.equal(storageMap.get('authFailuresByBucket')['bucket-a'].count, 1);
   assert.equal(storageMap.get('authFailuresByBucket')['bucket-b'].count, 1);
@@ -494,16 +672,34 @@ test('successful authentication clears only caller bucket counter in memory and 
   // wsA authenticates successfully
   const nonceA = wsA.deserializeAttachment().authChallenge;
   const validA = await computeAuthResponse(TEST_PASSWORD_HASH, nonceA);
-  await room.webSocketMessage(wsA, JSON.stringify({ type: 'auth', data: { response: validA } }));
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({ type: 'auth', data: { response: validA } }),
+  );
 
   assert.equal(wsA.sent.at(-1).type, 'auth-success');
-  assert.equal(storageMap.get('authFailures').count, 2, 'room throttle counter should remain intact');
-  assert.equal('bucket-a' in storageMap.get('authFailuresByBucket'), false, 'caller bucket should be cleared');
-  assert.equal(storageMap.get('authFailuresByBucket')['bucket-b'].count, 1, 'other buckets should remain intact');
+  assert.equal(
+    storageMap.get('authFailures').count,
+    2,
+    'room throttle counter should remain intact',
+  );
+  assert.equal(
+    'bucket-a' in storageMap.get('authFailuresByBucket'),
+    false,
+    'caller bucket should be cleared',
+  );
+  assert.equal(
+    storageMap.get('authFailuresByBucket')['bucket-b'].count,
+    1,
+    'other buckets should remain intact',
+  );
 
   // Next failure from a fresh socket in bucket-a should start from count 1 (in-memory cache was also cleared)
   const wsA2 = createUnauthSocket('bucket-a');
-  await room.webSocketMessage(wsA2, JSON.stringify({ type: 'auth', data: { response: 'wrong' } }));
+  await room.webSocketMessage(
+    wsA2,
+    JSON.stringify({ type: 'auth', data: { response: 'wrong' } }),
+  );
   assert.equal(storageMap.get('authFailures').count, 3);
   assert.equal(storageMap.get('authFailuresByBucket')['bucket-a'].count, 1);
 });
@@ -515,8 +711,13 @@ test('rooms without a password perform zero auth-failure storage reads', async (
     passwordHash: null,
   });
 
-  await room.webSocketMessage(ws, JSON.stringify({ type: 'join', data: { name: 'OpenPeer' } }));
-  const checkRes = await room.fetch(new Request('https://example.com/check-password'));
+  await room.webSocketMessage(
+    ws,
+    JSON.stringify({ type: 'join', data: { name: 'OpenPeer' } }),
+  );
+  const checkRes = await room.fetch(
+    new Request('https://example.com/check-password'),
+  );
   assert.deepEqual(await checkRes.json(), { hasPassword: false });
 
   assert.equal(getCalls.includes('authFailures'), false);

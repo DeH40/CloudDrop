@@ -34,7 +34,9 @@ const { Room } = await import(
 );
 
 function createMockWebSocket(initialAttachment = null) {
-  let attachment = initialAttachment ? structuredClone(initialAttachment) : null;
+  let attachment = initialAttachment
+    ? structuredClone(initialAttachment)
+    : null;
   const sent = [];
   const closeCalls = [];
   return {
@@ -57,7 +59,10 @@ function createMockWebSocket(initialAttachment = null) {
   };
 }
 
-async function createRoomWithSockets(sockets, { roomCode = 'TEST01', passwordHash = null } = {}) {
+async function createRoomWithSockets(
+  sockets,
+  { roomCode = 'TEST01', passwordHash = null } = {},
+) {
   const storage = new Map();
   if (passwordHash !== null) {
     storage.set('passwordHash', passwordHash);
@@ -104,8 +109,14 @@ test('forwardToPeer forwards all ten peer-to-peer message types with sender peer
   const wsB = createMockWebSocket();
   const { room } = await createRoomWithSockets([wsA, wsB]);
 
-  await room.webSocketMessage(wsA, JSON.stringify({ type: 'join', data: { name: 'Alice' } }));
-  await room.webSocketMessage(wsB, JSON.stringify({ type: 'join', data: { name: 'Bob' } }));
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({ type: 'join', data: { name: 'Alice' } }),
+  );
+  await room.webSocketMessage(
+    wsB,
+    JSON.stringify({ type: 'join', data: { name: 'Bob' } }),
+  );
 
   const peerAId = wsA.deserializeAttachment().id;
   const peerBId = wsB.deserializeAttachment().id;
@@ -126,7 +137,10 @@ test('forwardToPeer forwards all ten peer-to-peer message types with sender peer
 
   for (const type of forwardedTypes) {
     const payload = { sample: type };
-    await room.webSocketMessage(wsA, JSON.stringify({ type, to: peerBId, data: payload }));
+    await room.webSocketMessage(
+      wsA,
+      JSON.stringify({ type, to: peerBId, data: payload }),
+    );
   }
 
   assert.equal(wsB.sent.length, forwardedTypes.length);
@@ -145,17 +159,36 @@ test('forwardToPeer ignores messages missing target, from unjoined sender, or ta
   const wsB = createMockWebSocket();
   const { room } = await createRoomWithSockets([wsUnjoined, wsA, wsB]);
 
-  await room.webSocketMessage(wsA, JSON.stringify({ type: 'join', data: { name: 'Alice' } }));
-  await room.webSocketMessage(wsB, JSON.stringify({ type: 'join', data: { name: 'Bob' } }));
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({ type: 'join', data: { name: 'Alice' } }),
+  );
+  await room.webSocketMessage(
+    wsB,
+    JSON.stringify({ type: 'join', data: { name: 'Bob' } }),
+  );
   const peerBId = wsB.deserializeAttachment().id;
   wsB.sent.length = 0;
 
   // Missing `to`
-  await room.webSocketMessage(wsA, JSON.stringify({ type: 'offer', data: { sdp: 'x' } }));
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({ type: 'offer', data: { sdp: 'x' } }),
+  );
   // Unjoined sender (no attachment.id)
-  await room.webSocketMessage(wsUnjoined, JSON.stringify({ type: 'offer', to: peerBId, data: { sdp: 'y' } }));
+  await room.webSocketMessage(
+    wsUnjoined,
+    JSON.stringify({ type: 'offer', to: peerBId, data: { sdp: 'y' } }),
+  );
   // Unknown target peer
-  await room.webSocketMessage(wsA, JSON.stringify({ type: 'file-request', to: 'nonexistent-peer', data: { fileId: '1' } }));
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({
+      type: 'file-request',
+      to: 'nonexistent-peer',
+      data: { fileId: '1' },
+    }),
+  );
 
   assert.equal(wsB.sent.length, 0);
 });
@@ -169,14 +202,23 @@ test('webSocketError prunes peerWsCache, clears per-socket maps, and broadcasts 
   const wsB = createMockWebSocket();
   const { room } = await createRoomWithSockets([wsA, wsB]);
 
-  await room.webSocketMessage(wsA, JSON.stringify({ type: 'join', data: { name: 'Alice' } }));
-  await room.webSocketMessage(wsB, JSON.stringify({ type: 'join', data: { name: 'Bob' } }));
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({ type: 'join', data: { name: 'Alice' } }),
+  );
+  await room.webSocketMessage(
+    wsB,
+    JSON.stringify({ type: 'join', data: { name: 'Bob' } }),
+  );
 
   const peerAId = wsA.deserializeAttachment().id;
   const peerBId = wsB.deserializeAttachment().id;
 
   // Populate relayByteBudget and relayDropWarn on wsA
-  await room.webSocketMessage(wsA, JSON.stringify({ type: 'relay-data', to: peerBId, data: 'chunk' }));
+  await room.webSocketMessage(
+    wsA,
+    JSON.stringify({ type: 'relay-data', to: peerBId, data: 'chunk' }),
+  );
   room.relayDropWarn.set(wsA, Date.now());
   assert.equal(room.messageRateLimits.has(wsA), true);
   assert.equal(room.relayByteBudget.has(wsA), true);
@@ -197,13 +239,16 @@ test('webSocketError prunes peerWsCache, clears per-socket maps, and broadcasts 
   assert.equal(room.peerWsCache.has(peerAId), false);
 
   // Forwarding to peerAId must not reach the errored socket
-  await room.webSocketMessage(wsB, JSON.stringify({ type: 'offer', to: peerAId, data: { sdp: 'late' } }));
+  await room.webSocketMessage(
+    wsB,
+    JSON.stringify({ type: 'offer', to: peerAId, data: { sdp: 'late' } }),
+  );
   assert.equal(wsA.sent.length, 0);
 
   // peer-left was broadcast to wsB
   assert.deepEqual(
     wsB.sent.filter((m) => m.type === 'peer-left'),
-    [{ type: 'peer-left', data: { id: peerAId } }]
+    [{ type: 'peer-left', data: { id: peerAId } }],
   );
 
   // Subsequent webSocketClose on the same socket must not duplicate peer-left
@@ -216,11 +261,18 @@ test('cleanupSocket does not evict a newer socket bound to the same peerId in pe
   const wsNew = createMockWebSocket();
   const { room } = await createRoomWithSockets([wsOld, wsNew]);
 
-  await room.webSocketMessage(wsOld, JSON.stringify({ type: 'join', data: { name: 'Alice' } }));
+  await room.webSocketMessage(
+    wsOld,
+    JSON.stringify({ type: 'join', data: { name: 'Alice' } }),
+  );
   const sharedPeerId = wsOld.deserializeAttachment().id;
 
   // Simulate a newer socket taking ownership of the same peerId in cache
-  wsNew.serializeAttachment({ id: sharedPeerId, name: 'Alice', isAuthenticated: true });
+  wsNew.serializeAttachment({
+    id: sharedPeerId,
+    name: 'Alice',
+    isAuthenticated: true,
+  });
   room.peerWsCache.set(sharedPeerId, wsNew);
 
   wsOld.readyState = 3;
@@ -234,9 +286,18 @@ test('cleanupSocket does not evict a newer socket bound to the same peerId in pe
 // ============================================================================
 
 test('handleLeave schedules inactivity alarm only when no authenticated peers remain in password-protected room', async () => {
-  const wsAuth1 = createMockWebSocket({ id: 'peer-auth-1', isAuthenticated: true });
-  const wsAuth2 = createMockWebSocket({ id: 'peer-auth-2', isAuthenticated: true });
-  const wsUnauth = createMockWebSocket({ id: 'peer-unauth', isAuthenticated: false });
+  const wsAuth1 = createMockWebSocket({
+    id: 'peer-auth-1',
+    isAuthenticated: true,
+  });
+  const wsAuth2 = createMockWebSocket({
+    id: 'peer-auth-2',
+    isAuthenticated: true,
+  });
+  const wsUnauth = createMockWebSocket({
+    id: 'peer-unauth',
+    isAuthenticated: false,
+  });
   const sockets = [wsAuth1, wsAuth2, wsUnauth];
 
   const { room, alarms } = await createRoomWithSockets(sockets, {
@@ -260,9 +321,17 @@ test('alarm destroys password-protected room when only unauthenticated peers rem
   const passwordHash = 'b'.repeat(64);
 
   // Case 1: Authenticated peer is present -> room preserved
-  const wsAuth = createMockWebSocket({ id: 'peer-auth', isAuthenticated: true });
-  const wsUnauth1 = createMockWebSocket({ id: 'peer-unauth-1', isAuthenticated: false });
-  const roomWithAuth = await createRoomWithSockets([wsAuth, wsUnauth1], { passwordHash });
+  const wsAuth = createMockWebSocket({
+    id: 'peer-auth',
+    isAuthenticated: true,
+  });
+  const wsUnauth1 = createMockWebSocket({
+    id: 'peer-unauth-1',
+    isAuthenticated: false,
+  });
+  const roomWithAuth = await createRoomWithSockets([wsAuth, wsUnauth1], {
+    passwordHash,
+  });
 
   await roomWithAuth.room.alarm();
   assert.equal(roomWithAuth.storage.get('passwordHash'), passwordHash);
@@ -270,10 +339,17 @@ test('alarm destroys password-protected room when only unauthenticated peers rem
   assert.equal(wsUnauth1.closeCalls.length, 0);
 
   // Case 2: Only unauthenticated peer remains -> room destroyed and sockets closed with 4000
-  const wsUnauth2 = createMockWebSocket({ id: 'peer-unauth-2', isAuthenticated: false });
-  const roomWithoutAuth = await createRoomWithSockets([wsUnauth2], { passwordHash });
+  const wsUnauth2 = createMockWebSocket({
+    id: 'peer-unauth-2',
+    isAuthenticated: false,
+  });
+  const roomWithoutAuth = await createRoomWithSockets([wsUnauth2], {
+    passwordHash,
+  });
 
   await roomWithoutAuth.room.alarm();
   assert.equal(roomWithoutAuth.storage.has('passwordHash'), false);
-  assert.deepEqual(wsUnauth2.closeCalls, [{ code: 4000, reason: 'Room destroyed due to inactivity' }]);
+  assert.deepEqual(wsUnauth2.closeCalls, [
+    { code: 4000, reason: 'Room destroyed due to inactivity' },
+  ]);
 });

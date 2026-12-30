@@ -37,19 +37,19 @@ globalThis.indexedDB = {
                 setTimeout(() => {
                   tx.oncomplete?.();
                 }, 5);
-              }
+              },
             };
-          }
+          },
         };
         return tx;
-      }
+      },
     };
     setTimeout(() => {
       req.result = db;
       req.onsuccess?.();
     }, 15);
     return req;
-  }
+  },
 };
 
 const { CryptoManager } = await import('../public/js/crypto.js');
@@ -61,12 +61,20 @@ test('并发 getOrCreateIdentityKeyPair 与 getDevicePublicKey 仅打开一次 I
     cm.getOrCreateIdentityKeyPair(),
     cm.getOrCreateIdentityKeyPair(),
     cm.getDevicePublicKey(),
-    cm.getDevicePublicKey()
+    cm.getDevicePublicKey(),
   ]);
 
   assert.equal(openCalls, 1, 'indexedDB.open must be called at most once');
-  assert.equal(getCalls, 1, 'IndexedDB get must be called only once across concurrent callers');
-  assert.equal(putCalls, 1, 'IndexedDB put must be called only once when creating a new identity');
+  assert.equal(
+    getCalls,
+    1,
+    'IndexedDB get must be called only once across concurrent callers',
+  );
+  assert.equal(
+    putCalls,
+    1,
+    'IndexedDB put must be called only once when creating a new identity',
+  );
   assert.equal(kp1, kp2);
   assert.equal(pk1, pk2);
   assert.equal(cm.getCachedDevicePublicKey(), pk1);
@@ -76,10 +84,14 @@ test('并发 getOrCreateIdentityKeyPair 与 getDevicePublicKey 仅打开一次 I
   const cm2 = new CryptoManager();
   const [r1, r2] = await Promise.all([
     cm2.getDevicePublicKey(),
-    cm2.getDevicePublicKey()
+    cm2.getDevicePublicKey(),
   ]);
   assert.equal(openCalls, 1, 'indexedDB.open remains cached at 1 call');
-  assert.equal(getCalls, 2, 'second instance performs only one get for concurrent callers');
+  assert.equal(
+    getCalls,
+    2,
+    'second instance performs only one get for concurrent callers',
+  );
   assert.equal(putCalls, 1, 'existing stored key should not trigger put');
   assert.equal(r1, pk1);
   assert.equal(r2, pk1);

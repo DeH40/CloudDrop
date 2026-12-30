@@ -12,6 +12,9 @@
     "test": "node --test tests/*.test.mjs",
     "check": "npm run typecheck && npm run check:syntax && npm test",
     "smoke": "node tests/smoke-ci.mjs",
+    "lint": "biome lint --error-on-warnings .",
+    "format:check": "biome format .",
+    "format": "biome format --write .",
     "prepare": "if [ -e .git ] && command -v git >/dev/null 2>&1; then git config core.hooksPath .githooks; fi"
   },
   "keywords": [
@@ -24,6 +27,7 @@
   "author": "DeH40",
   "license": "MIT",
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@cloudflare/workers-types": "^4.20241205.0",
     "typescript": "^5.7.2",
     "wrangler": "^4.57.0",

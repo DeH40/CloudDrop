@@ -16,29 +16,25 @@ export { i18n };
  * @param {Object} options - Options
  */
 export function generateQRCode(canvas, text, options = {}) {
-  const {
-    size = 160,
-    darkColor = '#000000',
-    lightColor = '#ffffff'
-  } = options;
-  
+  const { size = 160, darkColor = '#000000', lightColor = '#ffffff' } = options;
+
   // Use qrcode-generator library (self-hosted at /vendor/qrcode.min.js)
   // Type 0 = auto-detect version, 'M' = medium error correction
   const qr = qrcode(0, 'M');
   qr.addData(text);
   qr.make();
-  
+
   const ctx = canvas.getContext('2d');
   canvas.width = size;
   canvas.height = size;
-  
+
   const moduleCount = qr.getModuleCount();
   const cellSize = size / moduleCount;
-  
+
   // Draw background
   ctx.fillStyle = lightColor;
   ctx.fillRect(0, 0, size, size);
-  
+
   // Draw modules
   ctx.fillStyle = darkColor;
   for (let row = 0; row < moduleCount; row++) {
@@ -48,7 +44,7 @@ export function generateQRCode(canvas, text, options = {}) {
           col * cellSize,
           row * cellSize,
           cellSize + 0.5,
-          cellSize + 0.5
+          cellSize + 0.5,
         );
       }
     }
@@ -59,7 +55,7 @@ export function generateQRCode(canvas, text, options = {}) {
 export const deviceIcons = {
   desktop: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`,
   mobile: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>`,
-  tablet: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></svg>`
+  tablet: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></svg>`,
 };
 
 const ALLOWED_DEVICE_TYPES = new Set(['desktop', 'mobile', 'tablet']);
@@ -88,7 +84,7 @@ export function formatFileSize(bytes) {
   const units = ['B', 'KB', 'MB', 'GB'];
   const k = 1024;
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${(bytes / Math.pow(k, i)).toFixed(i > 0 ? 1 : 0)} ${units[i]}`;
+  return `${(bytes / k ** i).toFixed(i > 0 ? 1 : 0)} ${units[i]}`;
 }
 
 // Format speed
@@ -97,14 +93,16 @@ export function formatSpeed(bps) {
   const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
   const k = 1024;
   const i = Math.floor(Math.log(bps) / Math.log(k));
-  return `${(bps / Math.pow(k, i)).toFixed(1)} ${units[i]}`;
+  return `${(bps / k ** i).toFixed(1)} ${units[i]}`;
 }
 
 // Detect device type
 export function detectDeviceType() {
   const ua = navigator.userAgent.toLowerCase();
-  if (/(tablet|ipad|playbook|silk)|(android(?!.*mobi))/i.test(ua)) return 'tablet';
-  if (/mobile|android|iphone|ipod|blackberry|opera mini|iemobile/i.test(ua)) return 'mobile';
+  if (/(tablet|ipad|playbook|silk)|(android(?!.*mobi))/i.test(ua))
+    return 'tablet';
+  if (/mobile|android|iphone|ipod|blackberry|opera mini|iemobile/i.test(ua))
+    return 'mobile';
   return 'desktop';
 }
 
@@ -124,11 +122,14 @@ export function getDetailedDeviceInfo() {
   else if (ua.indexOf('like Mac') !== -1) os = 'iOS';
 
   // Detect Browser
-  if (ua.indexOf('Chrome') !== -1 && ua.indexOf('Edg') === -1) browser = 'Chrome';
-  else if (ua.indexOf('Safari') !== -1 && ua.indexOf('Chrome') === -1) browser = 'Safari';
+  if (ua.indexOf('Chrome') !== -1 && ua.indexOf('Edg') === -1)
+    browser = 'Chrome';
+  else if (ua.indexOf('Safari') !== -1 && ua.indexOf('Chrome') === -1)
+    browser = 'Safari';
   else if (ua.indexOf('Firefox') !== -1) browser = 'Firefox';
   else if (ua.indexOf('Edg') !== -1) browser = 'Edge';
-  else if (ua.indexOf('OPR') !== -1 || ua.indexOf('Opera') !== -1) browser = 'Opera';
+  else if (ua.indexOf('OPR') !== -1 || ua.indexOf('Opera') !== -1)
+    browser = 'Opera';
 
   return `${browser} on ${os}`;
 }
@@ -139,8 +140,26 @@ export function generateDisplayName() {
   const nouns = i18n.t('deviceNames.nouns');
 
   // Fallback if translations not loaded yet
-  const defaultAdj = ['敏捷', '明亮', '酷炫', '迅速', '优雅', '飞速', '灵动', '沉稳'];
-  const defaultNoun = ['凤凰', '麒麟', '玄武', '青龙', '朱雀', '天马', '神鹿', '白虎'];
+  const defaultAdj = [
+    '敏捷',
+    '明亮',
+    '酷炫',
+    '迅速',
+    '优雅',
+    '飞速',
+    '灵动',
+    '沉稳',
+  ];
+  const defaultNoun = [
+    '凤凰',
+    '麒麟',
+    '玄武',
+    '青龙',
+    '朱雀',
+    '天马',
+    '神鹿',
+    '白虎',
+  ];
 
   const adj = Array.isArray(adjectives) ? adjectives : defaultAdj;
   const noun = Array.isArray(nouns) ? nouns : defaultNoun;
@@ -150,7 +169,9 @@ export function generateDisplayName() {
 
   // For English, add space between words
   const locale = i18n.getCurrentLocale();
-  return locale === 'en' ? `${randomAdj} ${randomNoun}` : `${randomAdj}${randomNoun}`;
+  return locale === 'en'
+    ? `${randomAdj} ${randomNoun}`
+    : `${randomAdj}${randomNoun}`;
 }
 
 // Connection mode icons
@@ -158,7 +179,7 @@ export const connectionModeIcons = {
   p2p: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="12" r="3"/><path d="M9 12h6"/></svg>`,
   relay: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="12" cy="6" r="2"/><path d="M7 12h2M15 12h2M12 8v2"/></svg>`,
   connecting: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg>`,
-  waiting: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`
+  waiting: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`,
 };
 
 // File type icons
@@ -169,7 +190,7 @@ export const fileTypeIcons = {
   document: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>`,
   archive: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 8v13H3V8"/><path d="M23 3H1v5h22V3z"/><path d="M10 12h4"/></svg>`,
   code: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`,
-  default: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`
+  default: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,
 };
 
 /**
@@ -180,36 +201,97 @@ export const fileTypeIcons = {
 export function getFileTypeInfo(filename) {
   const ext = filename.split('.').pop()?.toLowerCase() || '';
 
-  const imageExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico', 'heic', 'heif'];
+  const imageExts = [
+    'jpg',
+    'jpeg',
+    'png',
+    'gif',
+    'webp',
+    'svg',
+    'bmp',
+    'ico',
+    'heic',
+    'heif',
+  ];
   const videoExts = ['mp4', 'webm', 'avi', 'mov', 'mkv', 'flv', 'wmv', 'm4v'];
   const audioExts = ['mp3', 'wav', 'ogg', 'flac', 'aac', 'm4a', 'wma'];
-  const documentExts = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'rtf', 'odt'];
+  const documentExts = [
+    'pdf',
+    'doc',
+    'docx',
+    'xls',
+    'xlsx',
+    'ppt',
+    'pptx',
+    'txt',
+    'rtf',
+    'odt',
+  ];
   const archiveExts = ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz'];
-  const codeExts = ['js', 'ts', 'py', 'java', 'cpp', 'c', 'h', 'css', 'html', 'json', 'xml', 'yml', 'yaml', 'sh', 'rb', 'go', 'rs', 'swift', 'kt'];
+  const codeExts = [
+    'js',
+    'ts',
+    'py',
+    'java',
+    'cpp',
+    'c',
+    'h',
+    'css',
+    'html',
+    'json',
+    'xml',
+    'yml',
+    'yaml',
+    'sh',
+    'rb',
+    'go',
+    'rs',
+    'swift',
+    'kt',
+  ];
 
-  if (imageExts.includes(ext)) return { type: 'image', label: i18n.t('fileTypes.image') };
-  if (videoExts.includes(ext)) return { type: 'video', label: i18n.t('fileTypes.video') };
-  if (audioExts.includes(ext)) return { type: 'audio', label: i18n.t('fileTypes.audio') };
-  if (documentExts.includes(ext)) return { type: 'document', label: i18n.t('fileTypes.document') };
-  if (archiveExts.includes(ext)) return { type: 'archive', label: i18n.t('fileTypes.archive') };
-  if (codeExts.includes(ext)) return { type: 'code', label: i18n.t('fileTypes.code') };
+  if (imageExts.includes(ext))
+    return { type: 'image', label: i18n.t('fileTypes.image') };
+  if (videoExts.includes(ext))
+    return { type: 'video', label: i18n.t('fileTypes.video') };
+  if (audioExts.includes(ext))
+    return { type: 'audio', label: i18n.t('fileTypes.audio') };
+  if (documentExts.includes(ext))
+    return { type: 'document', label: i18n.t('fileTypes.document') };
+  if (archiveExts.includes(ext))
+    return { type: 'archive', label: i18n.t('fileTypes.archive') };
+  if (codeExts.includes(ext))
+    return { type: 'code', label: i18n.t('fileTypes.code') };
 
-  return { type: 'default', label: ext.toUpperCase() || i18n.t('fileTypes.file') };
+  return {
+    type: 'default',
+    label: ext.toUpperCase() || i18n.t('fileTypes.file'),
+  };
 }
 
 /**
  * Update the receive confirmation modal with file and sender info
  * @param {Object} options - Options
  */
-export function updateReceiveModal({ senderName, senderDeviceType, senderBrowserInfo, fileName, fileSize, mode }) {
+export function updateReceiveModal({
+  senderName,
+  senderDeviceType,
+  senderBrowserInfo,
+  fileName,
+  fileSize,
+  mode,
+}) {
   // Update sender info
   const senderNameEl = document.getElementById('senderName');
   const senderDeviceInfoEl = document.getElementById('senderDeviceInfo');
   const senderAvatarEl = document.getElementById('senderAvatar');
 
   const normalizedDeviceType = normalizeDeviceType(senderDeviceType);
-  if (senderNameEl) senderNameEl.textContent = senderName || i18n.t('deviceTypes.unknown');
-  if (senderDeviceInfoEl) senderDeviceInfoEl.textContent = senderBrowserInfo || getDeviceLabel(normalizedDeviceType);
+  if (senderNameEl)
+    senderNameEl.textContent = senderName || i18n.t('deviceTypes.unknown');
+  if (senderDeviceInfoEl)
+    senderDeviceInfoEl.textContent =
+      senderBrowserInfo || getDeviceLabel(normalizedDeviceType);
 
   if (senderAvatarEl) {
     senderAvatarEl.className = `sender-avatar ${normalizedDeviceType}`;
@@ -232,7 +314,8 @@ export function updateReceiveModal({ senderName, senderDeviceType, senderBrowser
 
   if (fileIconEl) {
     fileIconEl.className = `file-icon-large ${fileTypeInfo.type}`;
-    fileIconEl.innerHTML = fileTypeIcons[fileTypeInfo.type] || fileTypeIcons.default;
+    fileIconEl.innerHTML =
+      fileTypeIcons[fileTypeInfo.type] || fileTypeIcons.default;
   }
 
   // Update transfer mode badge
@@ -284,7 +367,11 @@ export function triggerNotification(type = 'file') {
  * @returns {Promise<'granted' | 'denied' | 'blocked' | 'unsupported'>}
  */
 export async function requestNotificationPermission() {
-  if (typeof window === 'undefined' || !('Notification' in window) || !window.Notification) {
+  if (
+    typeof window === 'undefined' ||
+    !('Notification' in window) ||
+    !window.Notification
+  ) {
     debugLog('[UI] Browser does not support notifications');
     return 'unsupported';
   }
@@ -335,7 +422,7 @@ export function showBrowserNotification(options = {}) {
     title = 'CloudDrop',
     body = '',
     senderName = '',
-    fileName = ''
+    fileName = '',
   } = options;
 
   // Build notification title and body
@@ -344,10 +431,16 @@ export function showBrowserNotification(options = {}) {
 
   if (type === 'file' && senderName && fileName) {
     notificationTitle = i18n.t('notification.fileReceived') || '收到新文件';
-    notificationBody = i18n.t('notification.fileReceivedBody', { sender: senderName, file: fileName }) || `${senderName} 发送了文件：${fileName}`;
+    notificationBody =
+      i18n.t('notification.fileReceivedBody', {
+        sender: senderName,
+        file: fileName,
+      }) || `${senderName} 发送了文件：${fileName}`;
   } else if (type === 'message' && senderName) {
     notificationTitle = i18n.t('notification.messageReceived') || '收到新消息';
-    notificationBody = i18n.t('notification.messageReceivedBody', { sender: senderName }) || `${senderName} 发送了一条消息`;
+    notificationBody =
+      i18n.t('notification.messageReceivedBody', { sender: senderName }) ||
+      `${senderName} 发送了一条消息`;
   }
 
   // Create notification
@@ -383,7 +476,9 @@ export function createPeerCard(peer) {
   card.dataset.peerId = peer.id ?? '';
 
   const deviceType = normalizeDeviceType(peer.deviceType);
-  const icon = Object.hasOwn(deviceIcons, deviceType) ? deviceIcons[deviceType] : deviceIcons.desktop;
+  const icon = Object.hasOwn(deviceIcons, deviceType)
+    ? deviceIcons[deviceType]
+    : deviceIcons.desktop;
   const deviceLabel = getDeviceLabel(deviceType);
 
   const avatar = document.createElement('div');
@@ -423,7 +518,8 @@ export function createPeerCard(peer) {
   actionBtn.dataset.peerId = peer.id ?? '';
   actionBtn.dataset.action = 'message';
   actionBtn.title = i18n.t('chat.placeholder');
-  actionBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>';
+  actionBtn.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>';
 
   card.appendChild(avatar);
   card.appendChild(modeBadge);
@@ -499,12 +595,16 @@ export function fillVerificationModal(peerName, info) {
   // 二维码：编码完整公钥指纹，面对面扫码核对
   const canvas = document.getElementById('verifyQr');
   if (canvas) {
-    generateQRCode(canvas, JSON.stringify({
-      v: 1,
-      app: 'clouddrop',
-      type: 'peer-fingerprint',
-      fingerprint: info.fingerprint
-    }), { size: 200 });
+    generateQRCode(
+      canvas,
+      JSON.stringify({
+        v: 1,
+        app: 'clouddrop',
+        type: 'peer-fingerprint',
+        fingerprint: info.fingerprint,
+      }),
+      { size: 200 },
+    );
   }
 }
 
@@ -516,31 +616,31 @@ export function fillVerificationModal(peerName, info) {
 export function updatePeerConnectionMode(peerId, mode) {
   const card = document.querySelector(`[data-peer-id="${peerId}"]`);
   if (!card) return;
-  
+
   const badge = card.querySelector('.connection-mode-badge');
   if (!badge) return;
-  
+
   badge.dataset.mode = mode;
-  
+
   const modeConfig = {
     p2p: {
       icon: connectionModeIcons.p2p,
-      title: i18n.t('transfer.modes.p2pTooltip')
+      title: i18n.t('transfer.modes.p2pTooltip'),
     },
     relay: {
       icon: connectionModeIcons.relay,
-      title: i18n.t('transfer.modes.relayTooltip')
+      title: i18n.t('transfer.modes.relayTooltip'),
     },
     connecting: {
       icon: connectionModeIcons.connecting,
-      title: i18n.t('common.connecting')
+      title: i18n.t('common.connecting'),
     },
     none: {
       icon: '',
-      title: i18n.t('transfer.modes.waiting')
-    }
+      title: i18n.t('transfer.modes.waiting'),
+    },
   };
-  
+
   const config = modeConfig[mode] || modeConfig.none;
   badge.querySelector('.mode-icon').innerHTML = config.icon;
   badge.title = config.title;
@@ -551,7 +651,7 @@ export function updatePeerConnectionMode(peerId, mode) {
 export function addPeerToGrid(peer, grid, onClick) {
   // Check if peer already exists
   const existingCard = grid.querySelector(`[data-peer-id="${peer.id}"]`);
-  
+
   const card = createPeerCard(peer);
   card.addEventListener('click', (e) => onClick(peer, e));
 
@@ -560,7 +660,7 @@ export function addPeerToGrid(peer, grid, onClick) {
   } else {
     grid.appendChild(card);
   }
-  
+
   updateEmptyState();
 }
 
@@ -569,7 +669,10 @@ export function removePeerFromGrid(peerId, grid) {
   const card = grid.querySelector(`[data-peer-id="${peerId}"]`);
   if (card) {
     card.style.animation = 'scaleIn 0.3s ease reverse';
-    setTimeout(() => { card.remove(); updateEmptyState(); }, 300);
+    setTimeout(() => {
+      card.remove();
+      updateEmptyState();
+    }, 300);
   }
 }
 
@@ -621,7 +724,9 @@ export function unregisterModal(id) {
 function isDismissible(id) {
   const policy = modalPolicies.get(id);
   if (!policy || policy.dismissible === undefined) return true;
-  return typeof policy.dismissible === 'function' ? policy.dismissible() : policy.dismissible;
+  return typeof policy.dismissible === 'function'
+    ? policy.dismissible()
+    : policy.dismissible;
 }
 
 // 只有栈空时才解锁滚动，避免叠加弹窗时关掉上层就把底层的锁一起解掉
@@ -684,7 +789,7 @@ export function showConfirmDialog(options = {}) {
     confirmText = '确定',
     cancelText = '取消',
     type = 'warning',
-    icon = null
+    icon = null,
   } = options;
 
   return new Promise((resolve) => {
@@ -729,7 +834,9 @@ export function showConfirmDialog(options = {}) {
       </svg>`;
     } else {
       // warning (default)
-      iconEl.innerHTML = icon || `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      iconEl.innerHTML =
+        icon ||
+        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
         <path d="M12 8v4M12 16h.01"/>
       </svg>`;
@@ -774,13 +881,15 @@ export function showConfirmDialog(options = {}) {
 }
 
 export function hideAllModals() {
-  document.querySelectorAll('.modal.active').forEach(m => m.classList.remove('active'));
+  document.querySelectorAll('.modal.active').forEach((m) => {
+    m.classList.remove('active');
+  });
   modalStack.length = 0;
   syncBodyScrollLock();
 }
 
 export function setupModalCloseHandlers() {
-  document.querySelectorAll('.modal-backdrop').forEach(b => {
+  document.querySelectorAll('.modal-backdrop').forEach((b) => {
     b.addEventListener('click', () => {
       const modal = b.closest('.modal');
       if (!modal) return;
@@ -790,7 +899,7 @@ export function setupModalCloseHandlers() {
   });
 
   // Esc 只关闭最上层弹窗，且同样走关闭语义
-  document.addEventListener('keydown', e => {
+  document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     const top = getTopModal();
     if (top && dismissModal(top)) e.preventDefault();
@@ -816,7 +925,12 @@ export function resetTransferModalState() {
   if (closeBtn) closeBtn.hidden = true;
 }
 
-export function showTransferError({ title, message, fileName, canRetry = false } = {}) {
+export function showTransferError({
+  title,
+  message,
+  fileName,
+  canRetry = false,
+} = {}) {
   const modal = document.getElementById('transferModal');
   if (modal) modal.classList.add('is-error');
 
@@ -841,7 +955,8 @@ export function showTransferError({ title, message, fileName, canRetry = false }
 
   const errorBox = document.getElementById('transferError');
   const errorText = document.getElementById('transferErrorText');
-  if (errorText) errorText.textContent = message || i18n.t('transfer.errors.connectionLost');
+  if (errorText)
+    errorText.textContent = message || i18n.t('transfer.errors.connectionLost');
   if (errorBox) errorBox.hidden = false;
 
   const cancelBtn = document.getElementById('cancelTransfer');
@@ -854,7 +969,13 @@ export function showTransferError({ title, message, fileName, canRetry = false }
   showModal('transferModal');
 }
 
-export function updateTransferProgress({ fileName, fileSize, percent, speed, mode }) {
+export function updateTransferProgress({
+  fileName,
+  fileSize,
+  percent,
+  speed,
+  mode,
+}) {
   // Ensure error state is cleared when progress updates arrive
   resetTransferModalState();
 
@@ -863,13 +984,18 @@ export function updateTransferProgress({ fileName, fileSize, percent, speed, mod
   document.querySelector('.progress-container')?.classList.remove('waiting');
   document.querySelector('.transfer-stats')?.classList.remove('waiting');
 
-  if (fileName !== undefined) document.getElementById('transferFileName').textContent = fileName;
-  if (fileSize !== undefined) document.getElementById('transferFileSize').textContent = formatFileSize(fileSize);
+  if (fileName !== undefined)
+    document.getElementById('transferFileName').textContent = fileName;
+  if (fileSize !== undefined)
+    document.getElementById('transferFileSize').textContent =
+      formatFileSize(fileSize);
   if (percent !== undefined) {
     document.getElementById('transferProgress').style.width = `${percent}%`;
-    document.getElementById('transferPercent').textContent = `${Math.round(percent)}%`;
+    document.getElementById('transferPercent').textContent =
+      `${Math.round(percent)}%`;
   }
-  if (speed !== undefined) document.getElementById('transferSpeed').textContent = formatSpeed(speed);
+  if (speed !== undefined)
+    document.getElementById('transferSpeed').textContent = formatSpeed(speed);
 
   // Update transfer mode indicator
   if (mode !== undefined) {
@@ -905,7 +1031,8 @@ export function updateTransferModeIndicator(mode) {
 }
 
 export function showReceivingModal(fileName, fileSize, mode = 'p2p') {
-  document.getElementById('modalTitle').textContent = i18n.t('transfer.receiving');
+  document.getElementById('modalTitle').textContent =
+    i18n.t('transfer.receiving');
   updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode });
   showModal('transferModal');
 }
@@ -915,16 +1042,22 @@ export function showToast(message, type = 'info', duration = 3000) {
   const container = document.getElementById('toastContainer');
   if (!container) return;
   const icons = {
-    success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
-    error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
-    warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
-    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>'
+    success:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+    error:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+    warning:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>',
   };
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
   toast.innerHTML = `<div class="toast-icon">${icons[type] || icons.info}</div><span class="toast-message">${escapeHtml(message)}</span>`;
   container.appendChild(toast);
-  setTimeout(() => { toast.classList.add('hiding'); setTimeout(() => toast.remove(), 300); }, duration);
+  setTimeout(() => {
+    toast.classList.add('hiding');
+    setTimeout(() => toast.remove(), 300);
+  }, duration);
 }
 
 // Connection status
@@ -964,12 +1097,19 @@ export function getCurrentConnectionStatus() {
 }
 
 // Drop zone
-export function showDropZone() { document.getElementById('dropZone')?.classList.add('active'); }
-export function hideDropZone() { document.getElementById('dropZone')?.classList.remove('active'); }
+export function showDropZone() {
+  document.getElementById('dropZone')?.classList.add('active');
+}
+export function hideDropZone() {
+  document.getElementById('dropZone')?.classList.remove('active');
+}
 
 // Check if mobile device
 export function isMobile() {
-  return window.innerWidth <= 640 || /mobile|android|iphone|ipad/i.test(navigator.userAgent.toLowerCase());
+  return (
+    window.innerWidth <= 640 ||
+    /mobile|android|iphone|ipad/i.test(navigator.userAgent.toLowerCase())
+  );
 }
 
 // Persistent Toast (can be updated/removed manually)
@@ -978,21 +1118,25 @@ const persistentToasts = new Map();
 export function showPersistentToast(id, message, type = 'info') {
   const container = document.getElementById('toastContainer');
   if (!container) return;
-  
+
   // If already exists, update it
   if (persistentToasts.has(id)) {
     updatePersistentToast(id, message, type);
     return;
   }
-  
+
   const icons = {
-    success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
-    error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
-    warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    success:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+    error:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+    warning:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>',
-    loading: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg>'
+    loading:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg>',
   };
-  
+
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
   toast.dataset.persistentId = id;
@@ -1004,15 +1148,19 @@ export function showPersistentToast(id, message, type = 'info') {
 export function updatePersistentToast(id, message, type) {
   const toast = persistentToasts.get(id);
   if (!toast) return;
-  
+
   const icons = {
-    success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
-    error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
-    warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    success:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+    error:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+    warning:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>',
-    loading: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg>'
+    loading:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg>',
   };
-  
+
   if (type) {
     toast.className = `toast ${type}`;
     toast.querySelector('.toast-icon').innerHTML = icons[type] || icons.info;
@@ -1051,10 +1199,26 @@ export function showPasswordStrength(strength) {
   // 走主题令牌 + i18n：原实现硬编码 hex（亮色主题下 #fbbf24 只有 1.54:1）
   // 且硬编码中文，而 room.passwordStrength.* 在 9 个语言包里本就齐备。
   const levels = [
-    { width: '25%', token: 'var(--status-error)', key: 'room.passwordStrength.weak' },
-    { width: '50%', token: 'var(--status-warning)', key: 'room.passwordStrength.fair' },
-    { width: '75%', token: 'var(--status-success)', key: 'room.passwordStrength.good' },
-    { width: '100%', token: 'var(--status-success)', key: 'room.passwordStrength.strong' }
+    {
+      width: '25%',
+      token: 'var(--status-error)',
+      key: 'room.passwordStrength.weak',
+    },
+    {
+      width: '50%',
+      token: 'var(--status-warning)',
+      key: 'room.passwordStrength.fair',
+    },
+    {
+      width: '75%',
+      token: 'var(--status-success)',
+      key: 'room.passwordStrength.good',
+    },
+    {
+      width: '100%',
+      token: 'var(--status-success)',
+      key: 'room.passwordStrength.strong',
+    },
   ];
 
   const level = levels[strength] || levels[0];

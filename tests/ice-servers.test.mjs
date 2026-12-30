@@ -27,15 +27,28 @@ function transpileToDataUrl(source) {
   return `data:text/javascript;base64,${Buffer.from(outputText, 'utf8').toString('base64')}`;
 }
 
-const roomSource = readFileSync(fileURLToPath(new URL('../src/room.ts', import.meta.url)), 'utf8');
+const roomSource = readFileSync(
+  fileURLToPath(new URL('../src/room.ts', import.meta.url)),
+  'utf8',
+);
 const roomDataUrl = transpileToDataUrl(roomSource);
-const indexSource = readFileSync(fileURLToPath(new URL('../src/index.ts', import.meta.url)), 'utf8');
-const indexSourceRewritten = indexSource.replace(/from ['"]\.\/room['"]/g, `from '${roomDataUrl}'`);
+const indexSource = readFileSync(
+  fileURLToPath(new URL('../src/index.ts', import.meta.url)),
+  'utf8',
+);
+const indexSourceRewritten = indexSource.replace(
+  /from ['"]\.\/room['"]/g,
+  `from '${roomDataUrl}'`,
+);
 
 let instanceCounter = 0;
 async function loadFreshWorker() {
   instanceCounter++;
-  const mod = await import(transpileToDataUrl(`${indexSourceRewritten}\n// test-instance-${instanceCounter}`));
+  const mod = await import(
+    transpileToDataUrl(
+      `${indexSourceRewritten}\n// test-instance-${instanceCounter}`,
+    )
+  );
   return {
     worker: mod.default,
     isAllowedIceServersRequest: mod.isAllowedIceServersRequest,
@@ -64,17 +77,56 @@ test('cross-site, untrusted, and headerless GET requests to /api/ice-servers ret
   const { worker } = await loadFreshWorker();
 
   const blockedCases = [
-    { name: 'cross-site with foreign Origin', headers: { Origin: 'https://untrusted.example', 'Sec-Fetch-Site': 'cross-site' } },
-    { name: 'cross-site without Origin', headers: { 'Sec-Fetch-Site': 'cross-site' } },
-    { name: 'same-site subdomain', headers: { 'Sec-Fetch-Site': 'same-site', Origin: 'https://sub.clouddrop.example' } },
-    { name: 'direct navigation (Sec-Fetch-Site: none)', headers: { 'Sec-Fetch-Site': 'none' } },
-    { name: 'same-origin Sec-Fetch-Site with conflicting Origin', headers: { 'Sec-Fetch-Site': 'same-origin', Origin: 'https://untrusted.example' } },
-    { name: 'same-origin Sec-Fetch-Site with conflicting Referer', headers: { 'Sec-Fetch-Site': 'same-origin', Referer: 'https://untrusted.example/page' } },
+    {
+      name: 'cross-site with foreign Origin',
+      headers: {
+        Origin: 'https://untrusted.example',
+        'Sec-Fetch-Site': 'cross-site',
+      },
+    },
+    {
+      name: 'cross-site without Origin',
+      headers: { 'Sec-Fetch-Site': 'cross-site' },
+    },
+    {
+      name: 'same-site subdomain',
+      headers: {
+        'Sec-Fetch-Site': 'same-site',
+        Origin: 'https://sub.clouddrop.example',
+      },
+    },
+    {
+      name: 'direct navigation (Sec-Fetch-Site: none)',
+      headers: { 'Sec-Fetch-Site': 'none' },
+    },
+    {
+      name: 'same-origin Sec-Fetch-Site with conflicting Origin',
+      headers: {
+        'Sec-Fetch-Site': 'same-origin',
+        Origin: 'https://untrusted.example',
+      },
+    },
+    {
+      name: 'same-origin Sec-Fetch-Site with conflicting Referer',
+      headers: {
+        'Sec-Fetch-Site': 'same-origin',
+        Referer: 'https://untrusted.example/page',
+      },
+    },
     { name: 'no Sec-Fetch-Site, Origin, or Referer', headers: {} },
-    { name: 'foreign Origin without Sec-Fetch-Site', headers: { Origin: 'https://untrusted.example' } },
-    { name: 'foreign Referer without Sec-Fetch-Site', headers: { Referer: 'https://untrusted.example/app' } },
+    {
+      name: 'foreign Origin without Sec-Fetch-Site',
+      headers: { Origin: 'https://untrusted.example' },
+    },
+    {
+      name: 'foreign Referer without Sec-Fetch-Site',
+      headers: { Referer: 'https://untrusted.example/app' },
+    },
     { name: 'null Origin', headers: { Origin: 'null' } },
-    { name: 'malformed Origin with path', headers: { Origin: 'https://clouddrop.example/api' } },
+    {
+      name: 'malformed Origin with path',
+      headers: { Origin: 'https://clouddrop.example/api' },
+    },
     { name: 'malformed Referer', headers: { Referer: 'not-a-valid-url' } },
   ];
 
@@ -91,10 +143,25 @@ test('same-origin GET requests (Sec-Fetch-Site or fallback Origin/Referer) retur
   const { worker } = await loadFreshWorker();
 
   const allowedCases = [
-    { name: 'Sec-Fetch-Site: same-origin only', headers: { 'Sec-Fetch-Site': 'same-origin' } },
-    { name: 'Sec-Fetch-Site: same-origin with matching Referer', headers: { 'Sec-Fetch-Site': 'same-origin', Referer: 'https://clouddrop.example/' } },
-    { name: 'absent Sec-Fetch-Site with matching Origin', headers: { Origin: 'https://clouddrop.example' } },
-    { name: 'absent Sec-Fetch-Site with matching Referer', headers: { Referer: 'https://clouddrop.example/room?id=ABC123' } },
+    {
+      name: 'Sec-Fetch-Site: same-origin only',
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+    },
+    {
+      name: 'Sec-Fetch-Site: same-origin with matching Referer',
+      headers: {
+        'Sec-Fetch-Site': 'same-origin',
+        Referer: 'https://clouddrop.example/',
+      },
+    },
+    {
+      name: 'absent Sec-Fetch-Site with matching Origin',
+      headers: { Origin: 'https://clouddrop.example' },
+    },
+    {
+      name: 'absent Sec-Fetch-Site with matching Referer',
+      headers: { Referer: 'https://clouddrop.example/room?id=ABC123' },
+    },
   ];
 
   for (const { name, headers } of allowedCases) {
@@ -104,7 +171,11 @@ test('same-origin GET requests (Sec-Fetch-Site or fallback Origin/Referer) retur
     assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
     const body = await res.json();
     assert.ok(Array.isArray(body.iceServers) && body.iceServers.length > 0);
-    assert.ok(body.iceServers.every((s) => typeof s.urls === 'string' && s.urls.startsWith('stun:')));
+    assert.ok(
+      body.iceServers.every(
+        (s) => typeof s.urls === 'string' && s.urls.startsWith('stun:'),
+      ),
+    );
   }
 });
 
@@ -114,7 +185,7 @@ test('TURN responses request ttl <= 3600, filter port 53, and set Cache-Control:
 
   let turnApiCalls = 0;
   let capturedBody = null;
-  globalThis.fetch = async (url, init) => {
+  globalThis.fetch = async (_url, init) => {
     turnApiCalls++;
     capturedBody = JSON.parse(String(init?.body || '{}'));
     return new Response(
@@ -131,7 +202,7 @@ test('TURN responses request ttl <= 3600, filter port 53, and set Cache-Control:
           },
         ],
       }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
   };
 
@@ -145,28 +216,42 @@ test('TURN responses request ttl <= 3600, filter port 53, and set Cache-Control:
     const crossSiteRes = await worker.fetch(
       new Request(BASE_URL, {
         method: 'GET',
-        headers: { Origin: 'https://untrusted.example', 'Sec-Fetch-Site': 'cross-site' },
+        headers: {
+          Origin: 'https://untrusted.example',
+          'Sec-Fetch-Site': 'cross-site',
+        },
       }),
       env,
-      {}
+      {},
     );
     assert.equal(crossSiteRes.status, 403);
-    assert.equal(turnApiCalls, 0, 'must not call Cloudflare TURN API for cross-site request');
+    assert.equal(
+      turnApiCalls,
+      0,
+      'must not call Cloudflare TURN API for cross-site request',
+    );
 
     // First same-origin request (fresh TURN response)
     const freshRes = await worker.fetch(
       new Request(BASE_URL, {
         method: 'GET',
-        headers: { 'Sec-Fetch-Site': 'same-origin', 'CF-Connecting-IP': '203.0.113.10' },
+        headers: {
+          'Sec-Fetch-Site': 'same-origin',
+          'CF-Connecting-IP': '203.0.113.10',
+        },
       }),
       env,
-      {}
+      {},
     );
     assert.equal(freshRes.status, 200);
     assert.equal(freshRes.headers.get('Cache-Control'), 'private, no-store');
     assert.equal(turnApiCalls, 1);
-    assert.ok(typeof capturedBody?.ttl === 'number' && capturedBody.ttl > 0 && capturedBody.ttl <= 3600,
-      `expected TURN ttl <= 3600, got ${capturedBody?.ttl}`);
+    assert.ok(
+      typeof capturedBody?.ttl === 'number' &&
+        capturedBody.ttl > 0 &&
+        capturedBody.ttl <= 3600,
+      `expected TURN ttl <= 3600, got ${capturedBody?.ttl}`,
+    );
     assert.equal(capturedBody.ttl, 3600);
 
     const freshData = await freshRes.json();
@@ -180,14 +265,21 @@ test('TURN responses request ttl <= 3600, filter port 53, and set Cache-Control:
     const cachedRes = await worker.fetch(
       new Request(BASE_URL, {
         method: 'GET',
-        headers: { 'Sec-Fetch-Site': 'same-origin', 'CF-Connecting-IP': '203.0.113.11' },
+        headers: {
+          'Sec-Fetch-Site': 'same-origin',
+          'CF-Connecting-IP': '203.0.113.11',
+        },
       }),
       env,
-      {}
+      {},
     );
     assert.equal(cachedRes.status, 200);
     assert.equal(cachedRes.headers.get('Cache-Control'), 'private, no-store');
-    assert.equal(turnApiCalls, 1, 'cached TURN response should not call TURN API again');
+    assert.equal(
+      turnApiCalls,
+      1,
+      'cached TURN response should not call TURN API again',
+    );
     const cachedData = await cachedRes.json();
     assert.deepEqual(cachedData, freshData);
   } finally {
@@ -202,9 +294,15 @@ test('missing CF-Connecting-IP does not collapse callers into a shared unknown r
   globalThis.fetch = async () =>
     new Response(
       JSON.stringify({
-        iceServers: [{ urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u', credential: 'c' }],
+        iceServers: [
+          {
+            urls: ['turn:turn.cloudflare.com:3478?transport=udp'],
+            username: 'u',
+            credential: 'c',
+          },
+        ],
       }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
 
   try {
@@ -216,11 +314,18 @@ test('missing CF-Connecting-IP does not collapse callers into a shared unknown r
     // 15 requests with no IP headers (local dev) must not hit 429 on request 11
     for (let i = 0; i < 15; i++) {
       const res = await worker.fetch(
-        new Request(BASE_URL, { method: 'GET', headers: { 'Sec-Fetch-Site': 'same-origin' } }),
+        new Request(BASE_URL, {
+          method: 'GET',
+          headers: { 'Sec-Fetch-Site': 'same-origin' },
+        }),
         env,
-        {}
+        {},
       );
-      assert.equal(res.status, 200, `expected 200 without IP headers on request ${i + 1}`);
+      assert.equal(
+        res.status,
+        200,
+        `expected 200 without IP headers on request ${i + 1}`,
+      );
     }
 
     // X-Forwarded-For fallback throttles per distinct client IP
@@ -228,33 +333,49 @@ test('missing CF-Connecting-IP does not collapse callers into a shared unknown r
       const res = await worker.fetch(
         new Request(BASE_URL, {
           method: 'GET',
-          headers: { 'Sec-Fetch-Site': 'same-origin', 'X-Forwarded-For': '198.51.100.5, 10.0.0.1' },
+          headers: {
+            'Sec-Fetch-Site': 'same-origin',
+            'X-Forwarded-For': '198.51.100.5, 10.0.0.1',
+          },
         }),
         env,
-        {}
+        {},
       );
-      assert.equal(res.status, 200, `expected 200 for XFF client A request ${i + 1}`);
+      assert.equal(
+        res.status,
+        200,
+        `expected 200 for XFF client A request ${i + 1}`,
+      );
     }
 
     const throttledRes = await worker.fetch(
       new Request(BASE_URL, {
         method: 'GET',
-        headers: { 'Sec-Fetch-Site': 'same-origin', 'X-Forwarded-For': '198.51.100.5, 10.0.0.1' },
+        headers: {
+          'Sec-Fetch-Site': 'same-origin',
+          'X-Forwarded-For': '198.51.100.5, 10.0.0.1',
+        },
       }),
       env,
-      {}
+      {},
     );
     assert.equal(throttledRes.status, 429);
-    assert.equal(throttledRes.headers.get('Cache-Control'), 'private, no-store');
+    assert.equal(
+      throttledRes.headers.get('Cache-Control'),
+      'private, no-store',
+    );
 
     // A different X-Forwarded-For IP is unaffected
     const otherClientRes = await worker.fetch(
       new Request(BASE_URL, {
         method: 'GET',
-        headers: { 'Sec-Fetch-Site': 'same-origin', 'X-Forwarded-For': '198.51.100.6' },
+        headers: {
+          'Sec-Fetch-Site': 'same-origin',
+          'X-Forwarded-For': '198.51.100.6',
+        },
       }),
       env,
-      {}
+      {},
     );
     assert.equal(otherClientRes.status, 200);
   } finally {

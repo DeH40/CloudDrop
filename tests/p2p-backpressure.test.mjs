@@ -15,7 +15,11 @@ import { WEBRTC, ERROR_CODES } from '../public/js/config.js';
 import { cryptoManager } from '../public/js/crypto.js';
 
 class MockDataChannel {
-  constructor({ onSend = null, onAddEventListener = null, emitOnClose = true } = {}) {
+  constructor({
+    onSend = null,
+    onAddEventListener = null,
+    emitOnClose = true,
+  } = {}) {
     this.binaryType = '';
     this.bufferedAmount = 0;
     this.bufferedAmountLowThreshold = 0;
@@ -69,9 +73,8 @@ class MockDataChannel {
       throw new Error('DataChannel is not open');
     }
     this.sent.push(data);
-    const bytes = typeof data === 'string'
-      ? Buffer.byteLength(data)
-      : (data.byteLength || 0);
+    const bytes =
+      typeof data === 'string' ? Buffer.byteLength(data) : data.byteLength || 0;
     this.bufferedAmount += bytes;
     if (this._onSend) {
       this._onSend(data, bytes, this);
@@ -81,7 +84,10 @@ class MockDataChannel {
   drainTo(amount = 0) {
     const prev = this.bufferedAmount;
     this.bufferedAmount = amount;
-    if (prev > this.bufferedAmountLowThreshold && amount <= this.bufferedAmountLowThreshold) {
+    if (
+      prev > this.bufferedAmountLowThreshold &&
+      amount <= this.bufferedAmountLowThreshold
+    ) {
       this.dispatchEvent('bufferedamountlow');
     }
   }
@@ -101,10 +107,13 @@ async function setupPeerKey(peerId) {
   const peerKp = await crypto.subtle.generateKey(
     { name: 'ECDH', namedCurve: 'P-256' },
     true,
-    ['deriveKey', 'deriveBits']
+    ['deriveKey', 'deriveBits'],
   );
   const pub = await crypto.subtle.exportKey('spki', peerKp.publicKey);
-  await cryptoManager.importPeerPublicKey(peerId, cryptoManager.arrayBufferToBase64(pub));
+  await cryptoManager.importPeerPublicKey(
+    peerId,
+    cryptoManager.arrayBufferToBase64(pub),
+  );
 }
 
 function makeMockFile(sizeBytes, name = 'payload.bin') {
@@ -119,7 +128,8 @@ function makeMockFile(sizeBytes, name = 'payload.bin') {
     slice(start, end) {
       const sub = bytes.subarray(start, end);
       return {
-        arrayBuffer: async () => sub.buffer.slice(sub.byteOffset, sub.byteOffset + sub.byteLength),
+        arrayBuffer: async () =>
+          sub.buffer.slice(sub.byteOffset, sub.byteOffset + sub.byteLength),
       };
     },
   };
@@ -144,7 +154,11 @@ async function waitForCondition(predicate, timeoutMs = 500) {
   }
 }
 
-async function expectRejectImmediate(promise, expectedMessage, timeoutMs = 200) {
+async function expectRejectImmediate(
+  promise,
+  expectedMessage,
+  timeoutMs = 200,
+) {
   let caught = null;
   const result = await Promise.race([
     promise.then(
@@ -152,11 +166,15 @@ async function expectRejectImmediate(promise, expectedMessage, timeoutMs = 200) 
       (err) => {
         caught = err;
         return 'REJECTED';
-      }
+      },
     ),
     new Promise((r) => setTimeout(() => r('HUNG'), timeoutMs)),
   ]);
-  assert.equal(result, 'REJECTED', `Expected immediate rejection with ${expectedMessage}, got ${result}`);
+  assert.equal(
+    result,
+    'REJECTED',
+    `Expected immediate rejection with ${expectedMessage}, got ${result}`,
+  );
   assert.equal(caught?.message, expectedMessage);
 }
 
@@ -187,7 +205,10 @@ test('event-driven bufferedamountlow resumes P2P transfer without setTimeout or 
   let drainScheduled = false;
   const dc = new MockDataChannel({
     onSend: (_data, _bytes, channel) => {
-      if (channel.bufferedAmount > WEBRTC.BUFFER_HIGH_WATERMARK && !drainScheduled) {
+      if (
+        channel.bufferedAmount > WEBRTC.BUFFER_HIGH_WATERMARK &&
+        !drainScheduled
+      ) {
         drainScheduled = true;
         queueMicrotask(() => {
           drainScheduled = false;
@@ -214,9 +235,16 @@ test('event-driven bufferedamountlow resumes P2P transfer without setTimeout or 
     cryptoManager.removePeer(peerId);
   }
 
-  assert.ok(drainCount >= 2, `Expected multiple backpressure drain cycles, got ${drainCount}`);
+  assert.ok(
+    drainCount >= 2,
+    `Expected multiple backpressure drain cycles, got ${drainCount}`,
+  );
   assert.equal(setTimeoutCalls, 0, 'Backpressure must not invoke setTimeout');
-  assert.equal(dc.totalListenerCount(), 0, 'All DataChannel listeners must be removed after transfer');
+  assert.equal(
+    dc.totalListenerCount(),
+    0,
+    'All DataChannel listeners must be removed after transfer',
+  );
   assert.equal(manager.activeTransfers.size, 0);
 });
 
@@ -317,7 +345,9 @@ test('closeConnection rejects only the closed peer waiters with TRANSFER_FAILED'
     const sendB = manager._sendFileDataViaP2P(peerB, file, 'file-b', dcB);
 
     await waitForCondition(
-      () => dcA.listenerCount('bufferedamountlow') === 1 && dcB.listenerCount('bufferedamountlow') === 1
+      () =>
+        dcA.listenerCount('bufferedamountlow') === 1 &&
+        dcB.listenerCount('bufferedamountlow') === 1,
     );
 
     manager.closeConnection(peerA);
@@ -355,11 +385,23 @@ test('destroy rejects all paused P2P waiters across peers with TRANSFER_FAILED',
   const file = makeMockFile(2 * 1024 * 1024, 'destroy.bin');
 
   try {
-    const sendA = manager._sendFileDataViaP2P(peerA, file, 'file-destroy-a', dcA);
-    const sendB = manager._sendFileDataViaP2P(peerB, file, 'file-destroy-b', dcB);
+    const sendA = manager._sendFileDataViaP2P(
+      peerA,
+      file,
+      'file-destroy-a',
+      dcA,
+    );
+    const sendB = manager._sendFileDataViaP2P(
+      peerB,
+      file,
+      'file-destroy-b',
+      dcB,
+    );
 
     await waitForCondition(
-      () => dcA.listenerCount('bufferedamountlow') === 1 && dcB.listenerCount('bufferedamountlow') === 1
+      () =>
+        dcA.listenerCount('bufferedamountlow') === 1 &&
+        dcB.listenerCount('bufferedamountlow') === 1,
     );
 
     manager.destroy();
@@ -408,8 +450,16 @@ test('lost-wakeup protection resolves when bufferedAmount drops before or during
     manager._waitForBufferDrain(dcRace, fileId).then(() => 'RESOLVED'),
     new Promise((r) => setTimeout(() => r('HUNG'), 200)),
   ]);
-  assert.equal(raceResult, 'RESOLVED', 'Post-registration re-check must prevent lost-wakeup hang');
-  assert.equal(dcRace.totalListenerCount(), 0, 'Cleanup must remove all listeners after immediate resolve');
+  assert.equal(
+    raceResult,
+    'RESOLVED',
+    'Post-registration re-check must prevent lost-wakeup hang',
+  );
+  assert.equal(
+    dcRace.totalListenerCount(),
+    0,
+    'Cleanup must remove all listeners after immediate resolve',
+  );
 });
 
 test('benchmark: P2P throughput stays fast under simulated 1,000ms background-tab timer clamping', async () => {
@@ -421,7 +471,10 @@ test('benchmark: P2P throughput stays fast under simulated 1,000ms background-ta
   let drainEvents = 0;
   const dc = new MockDataChannel({
     onSend: (_data, _bytes, channel) => {
-      if (channel.bufferedAmount > WEBRTC.BUFFER_HIGH_WATERMARK && !drainScheduled) {
+      if (
+        channel.bufferedAmount > WEBRTC.BUFFER_HIGH_WATERMARK &&
+        !drainScheduled
+      ) {
         drainScheduled = true;
         queueMicrotask(() => {
           drainScheduled = false;
@@ -453,17 +506,24 @@ test('benchmark: P2P throughput stays fast under simulated 1,000ms background-ta
   }
 
   const elapsedMs = performance.now() - startMs;
-  const throughputMBps = (fileSize / (1024 * 1024)) / (elapsedMs / 1000);
+  const throughputMBps = fileSize / (1024 * 1024) / (elapsedMs / 1000);
 
-  assert.equal(clampedTimeoutCalls, 0, 'Event-driven backpressure must not call setTimeout');
-  assert.ok(drainEvents >= 5, `Expected multiple backpressure drains for 6 MB file, got ${drainEvents}`);
+  assert.equal(
+    clampedTimeoutCalls,
+    0,
+    'Event-driven backpressure must not call setTimeout',
+  );
+  assert.ok(
+    drainEvents >= 5,
+    `Expected multiple backpressure drains for 6 MB file, got ${drainEvents}`,
+  );
   assert.ok(
     elapsedMs < 1000,
-    `Expected 6 MB transfer under 1,000ms timer clamping to finish well under 1s, took ${elapsedMs.toFixed(1)}ms (${throughputMBps.toFixed(1)} MB/s)`
+    `Expected 6 MB transfer under 1,000ms timer clamping to finish well under 1s, took ${elapsedMs.toFixed(1)}ms (${throughputMBps.toFixed(1)} MB/s)`,
   );
   assert.ok(
     throughputMBps > 6,
-    `Expected throughput well above 1 MB/s background polling ceiling, got ${throughputMBps.toFixed(1)} MB/s`
+    `Expected throughput well above 1 MB/s background polling ceiling, got ${throughputMBps.toFixed(1)} MB/s`,
   );
   assert.equal(dc.totalListenerCount(), 0);
 });

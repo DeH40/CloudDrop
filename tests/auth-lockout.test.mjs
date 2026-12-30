@@ -51,7 +51,9 @@ function sha256Hex(input) {
 }
 
 function createMockWebSocket(initialAttachment = null) {
-  let attachment = initialAttachment ? structuredClone(initialAttachment) : null;
+  let attachment = initialAttachment
+    ? structuredClone(initialAttachment)
+    : null;
   const sent = [];
   const closed = [];
   return {
@@ -132,62 +134,101 @@ test('Room.getGlobalAuthThrottleDelayMs is 0 below 50 and bounded below 8s above
   const extreme = Room.getGlobalAuthThrottleDelayMs(10000);
 
   assert.ok(atThreshold > 0, 'delay should be > 0 at threshold');
-  assert.ok(aboveThreshold > atThreshold, 'delay should increase progressively');
-  assert.ok(extreme <= 2000, `delay ${extreme}ms must stay bounded well below 8s client timeout`);
-  assert.ok(extreme < 8000, 'delay must stay strictly below client 8s challenge timeout');
+  assert.ok(
+    aboveThreshold > atThreshold,
+    'delay should increase progressively',
+  );
+  assert.ok(
+    extreme <= 2000,
+    `delay ${extreme}ms must stay bounded well below 8s client timeout`,
+  );
+  assert.ok(
+    extreme < 8000,
+    'delay must stay strictly below client 8s challenge timeout',
+  );
 });
 
 test('50 failed attempts across 5 buckets do not lock out a 6th bucket with valid password', async () => {
   const passwordHash = sha256Hex('room-secret-1');
-  const { room, storage, getBlockConcurrencyCalls } = await createProtectedRoom(passwordHash);
+  const { room, storage, getBlockConcurrencyCalls } =
+    await createProtectedRoom(passwordHash);
 
-  const attackerBuckets = ['bucket-1', 'bucket-2', 'bucket-3', 'bucket-4', 'bucket-5'];
+  const attackerBuckets = [
+    'bucket-1',
+    'bucket-2',
+    'bucket-3',
+    'bucket-4',
+    'bucket-5',
+  ];
 
   // 5 buckets x 2 connections x 5 failed attempts = 50 total failures
   for (const bucket of attackerBuckets) {
     for (let conn = 0; conn < 2; conn++) {
       const ws = createUnauthSocket(bucket, `nonce-${bucket}-${conn}`);
       for (let attempt = 0; attempt < 5; attempt++) {
-        await room.webSocketMessage(ws, JSON.stringify({
-          type: 'auth',
-          data: { response: '0'.repeat(64) },
-        }));
+        await room.webSocketMessage(
+          ws,
+          JSON.stringify({
+            type: 'auth',
+            data: { response: '0'.repeat(64) },
+          }),
+        );
       }
-      assert.equal(ws.closed.length, 1, 'connection should close after 5 failed attempts');
+      assert.equal(
+        ws.closed.length,
+        1,
+        'connection should close after 5 failed attempts',
+      );
       assert.equal(ws.closed[0].code, 4002);
     }
   }
 
   // Verify global counter reached 50 without runtime blockConcurrencyWhile calls
   assert.equal(storage.get('authFailures').count, 50);
-  assert.equal(getBlockConcurrencyCalls(), 1, 'only constructor should call blockConcurrencyWhile');
+  assert.equal(
+    getBlockConcurrencyCalls(),
+    1,
+    'only constructor should call blockConcurrencyWhile',
+  );
 
   // Offending bucket must be rejected even with valid password
   const attackerWs = createUnauthSocket('bucket-1', 'nonce-attacker-retry');
-  await room.webSocketMessage(attackerWs, JSON.stringify({
-    type: 'auth',
-    data: { response: sha256Hex(passwordHash + 'nonce-attacker-retry') },
-  }));
+  await room.webSocketMessage(
+    attackerWs,
+    JSON.stringify({
+      type: 'auth',
+      data: { response: sha256Hex(`${passwordHash}nonce-attacker-retry`) },
+    }),
+  );
   assert.equal(attackerWs.sent[0].type, 'error');
   assert.equal(attackerWs.sent[0].error, 'RATE_LIMIT_EXCEEDED');
   assert.equal(attackerWs.closed[0].code, 4002);
 
   // Legitimate client from 6th bucket with valid password must succeed
   const legitWs = createUnauthSocket('bucket-6', 'nonce-legit-6');
-  await room.webSocketMessage(legitWs, JSON.stringify({
-    type: 'auth',
-    data: { response: sha256Hex(passwordHash + 'nonce-legit-6') },
-  }));
+  await room.webSocketMessage(
+    legitWs,
+    JSON.stringify({
+      type: 'auth',
+      data: { response: sha256Hex(`${passwordHash}nonce-legit-6`) },
+    }),
+  );
   assert.equal(legitWs.sent[0].type, 'auth-success');
   assert.equal(legitWs.closed.length, 0);
   assert.equal(legitWs.deserializeAttachment().isAuthenticated, true);
 
   // Offending bucket must STILL be locked out after bucket-6 authenticated
-  const attackerWsAfter = createUnauthSocket('bucket-1', 'nonce-attacker-after');
-  await room.webSocketMessage(attackerWsAfter, JSON.stringify({
-    type: 'auth',
-    data: { response: sha256Hex(passwordHash + 'nonce-attacker-after') },
-  }));
+  const attackerWsAfter = createUnauthSocket(
+    'bucket-1',
+    'nonce-attacker-after',
+  );
+  await room.webSocketMessage(
+    attackerWsAfter,
+    JSON.stringify({
+      type: 'auth',
+      data: { response: sha256Hex(`${passwordHash}nonce-attacker-after`) },
+    }),
+  );
   assert.equal(attackerWsAfter.sent[0].type, 'error');
   assert.equal(attackerWsAfter.sent[0].error, 'RATE_LIMIT_EXCEEDED');
   assert.equal(attackerWsAfter.closed[0].code, 4002);
@@ -201,10 +242,13 @@ test('missing clientBucket does not cause cross-client lockout after 10 failures
   for (let conn = 0; conn < 2; conn++) {
     const ws = createUnauthSocket('', `nonce-empty-${conn}`);
     for (let attempt = 0; attempt < 5; attempt++) {
-      await room.webSocketMessage(ws, JSON.stringify({
-        type: 'auth',
-        data: { response: 'f'.repeat(64) },
-      }));
+      await room.webSocketMessage(
+        ws,
+        JSON.stringify({
+          type: 'auth',
+          data: { response: 'f'.repeat(64) },
+        }),
+      );
     }
     assert.equal(ws.closed.length, 1);
     assert.equal(ws.closed[0].code, 4002);
@@ -212,10 +256,13 @@ test('missing clientBucket does not cause cross-client lockout after 10 failures
 
   // Fresh legitimate client without clientBucket must succeed
   const legitWs = createUnauthSocket('', 'nonce-legit-empty');
-  await room.webSocketMessage(legitWs, JSON.stringify({
-    type: 'auth',
-    data: { response: sha256Hex(passwordHash + 'nonce-legit-empty') },
-  }));
+  await room.webSocketMessage(
+    legitWs,
+    JSON.stringify({
+      type: 'auth',
+      data: { response: sha256Hex(`${passwordHash}nonce-legit-empty`) },
+    }),
+  );
   assert.equal(legitWs.sent[0].type, 'auth-success');
   assert.equal(legitWs.closed.length, 0);
 });
@@ -244,14 +291,26 @@ test('resolveClientBucket hashes CF-Connecting-IP and returns null when absent',
 
   assert.equal(b1, await generateRoomId('198.51.100.42'));
   assert.equal(b1, b2, 'same /24 subnet should map to same bucket');
-  assert.notEqual(b1, b3, 'different /24 subnets should map to different buckets');
-  assert.equal(b4, null, 'missing CF-Connecting-IP must return null and ignore X-Forwarded-For');
+  assert.notEqual(
+    b1,
+    b3,
+    'different /24 subnets should map to different buckets',
+  );
+  assert.equal(
+    b4,
+    null,
+    'missing CF-Connecting-IP must return null and ignore X-Forwarded-For',
+  );
 
   for (const loopback of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) {
     const req = new Request('https://example.com/ws?room=ABC123', {
       headers: { 'CF-Connecting-IP': loopback },
     });
-    assert.equal(await resolveClientBucket(req), null, `loopback ${loopback} must not share a bucket`);
+    assert.equal(
+      await resolveClientBucket(req),
+      null,
+      `loopback ${loopback} must not share a bucket`,
+    );
   }
 });
 
@@ -279,7 +338,7 @@ test('worker handleWebSocket strips spoofed X-Client-Bucket when CF-Connecting-I
       },
     }),
     fakeEnv,
-    {}
+    {},
   );
   assert.equal(forwardedHeaders.get('X-Client-Bucket'), null);
 
@@ -294,7 +353,10 @@ test('worker handleWebSocket strips spoofed X-Client-Bucket when CF-Connecting-I
       },
     }),
     fakeEnv,
-    {}
+    {},
   );
-  assert.equal(forwardedHeaders.get('X-Client-Bucket'), await generateRoomId('203.0.113.10'));
+  assert.equal(
+    forwardedHeaders.get('X-Client-Bucket'),
+    await generateRoomId('203.0.113.10'),
+  );
 });
