@@ -124,6 +124,7 @@ interface PeerAttachment {
   authChallenge?: string;
   authAttempts?: number; // Track failed attempts per connection
   clientBucket?: string; // 客户端网段桶（/24 或 /64 哈希），per-IP 爆破计数用
+  connectedAt?: number; // WebSocket 建立连接时间戳（未认证连接超时回收用）
   joinedAt?: number; // 加入房间时间戳（设密在场要求）
 }
 
@@ -137,6 +138,7 @@ export class Room {
   private state: DurableObjectState;
   private env: Env;
   private passwordHash: string | null; // Password hash for secure rooms (null = no password)
+  private inactivityDeadline: number | null = null; // Timestamp when an empty secure room should be destroyed
   private messageRateLimits: Map<WebSocket, { count: number; lastReset: number }> = new Map();
   private relayByteBudget: Map<WebSocket, { tokens: number; lastRefill: number }> = new Map();
   private relayDropWarn: Map<WebSocket, number> = new Map(); // ws -> last warning timestamp
@@ -145,6 +147,11 @@ export class Room {
   private peerWsCache: Map<string, WebSocket> | null = null;
   private leaveNotified: WeakSet<WebSocket> = new WeakSet(); // peer-left 广播去重
   // Removed global passwordAttempts to prevent DoS
+
+  // Connection caps & unauthenticated grace period
+  static readonly MAX_CONNECTIONS_PER_ROOM = 50;
+  static readonly MAX_CONNECTIONS_PER_BUCKET = 10;
+  static readonly UNAUTHENTICATED_GRACE_MS = 30_000;
 
   // Constants
   private static readonly MAX_NAME_LENGTH = 50;
@@ -164,12 +171,13 @@ export class Room {
     this.env = env;
     this.passwordHash = null;
 
-    // Load password hash from storage on initialization
+    // Load password hash and inactivity deadline from storage on initialization
     this.state.blockConcurrencyWhile(async () => {
       this.passwordHash = await this.state.storage.get<string>('passwordHash') || null;
+      this.inactivityDeadline = await this.state.storage.get<number>('inactivityDeadline') || null;
       // If there's a password, set an alarm to check for inactivity
       if (this.passwordHash) {
-         await this.scheduleInactivityCheck();
+        await this.scheduleInactivityCheck();
       }
     });
   }
@@ -177,42 +185,172 @@ export class Room {
   /**
    * Schedule inactivity check alarm
    */
-  private async scheduleInactivityCheck() {
-     const currentAlarm = await this.state.storage.getAlarm();
-     if (currentAlarm === null) {
-        await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
-     }
+  private async scheduleInactivityCheck(): Promise<void> {
+    const currentAlarm = await this.state.storage.getAlarm();
+    if (currentAlarm === null) {
+      await this.state.storage.setAlarm(this.inactivityDeadline ?? (Date.now() + Room.SECURE_ROOM_TTL));
+    }
+  }
+
+  /**
+   * Safely read a WebSocket's serialized PeerAttachment
+   */
+  private readAttachment(ws: WebSocket): PeerAttachment | null {
+    return typeof ws.deserializeAttachment === 'function'
+      ? (ws.deserializeAttachment() as PeerAttachment | null)
+      : null;
+  }
+
+  /**
+   * Check whether a WebSocket is still active (not closing or closed)
+   */
+  private isSocketOpen(ws: WebSocket): boolean {
+    return ws.readyState !== WS_READY_STATE.CLOSING && ws.readyState !== WS_READY_STATE.CLOSED;
+  }
+
+  /**
+   * Check whether the room currently has any open authenticated sockets
+   */
+  private hasAuthenticatedSockets(exclude?: Set<WebSocket>): boolean {
+    for (const ws of this.state.getWebSockets()) {
+      if (exclude?.has(ws) || !this.isSocketOpen(ws)) continue;
+      const attachment = this.readAttachment(ws);
+      if (attachment?.isAuthenticated === true) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Sweep expired unauthenticated sockets (connected longer than UNAUTHENTICATED_GRACE_MS)
+   * and compute the earliest expiry timestamp among any remaining unauthenticated sockets.
+   */
+  private sweepExpiredUnauthenticatedSockets(
+    now: number = Date.now(),
+    exclude?: Set<WebSocket>
+  ): { closedSockets: Set<WebSocket>; earliestUnauthenticatedExpiry: number | null } {
+    const closedSockets = new Set<WebSocket>();
+    let earliestUnauthenticatedExpiry: number | null = null;
+
+    for (const ws of this.state.getWebSockets()) {
+      if (exclude?.has(ws) || !this.isSocketOpen(ws)) continue;
+
+      const attachment = this.readAttachment(ws);
+      if (!attachment || attachment.isAuthenticated === true) continue;
+
+      if (typeof attachment.connectedAt === 'number') {
+        if (now - attachment.connectedAt > Room.UNAUTHENTICATED_GRACE_MS) {
+          try {
+            ws.close(4003, 'Authentication timeout');
+          } catch {
+            // Ignore close errors on already-closing sockets
+          }
+          this.messageRateLimits.delete(ws);
+          this.relayByteBudget.delete(ws);
+          this.relayDropWarn.delete(ws);
+          closedSockets.add(ws);
+        } else {
+          const expiry = attachment.connectedAt + Room.UNAUTHENTICATED_GRACE_MS + 1;
+          earliestUnauthenticatedExpiry =
+            earliestUnauthenticatedExpiry === null
+              ? expiry
+              : Math.min(earliestUnauthenticatedExpiry, expiry);
+        }
+      }
+    }
+
+    return { closedSockets, earliestUnauthenticatedExpiry };
+  }
+
+  /**
+   * Find the earliest expiry timestamp among open unauthenticated sockets without closing any.
+   */
+  private getEarliestUnauthenticatedExpiry(exclude?: Set<WebSocket>): number | null {
+    let earliest: number | null = null;
+    for (const ws of this.state.getWebSockets()) {
+      if (exclude?.has(ws) || !this.isSocketOpen(ws)) continue;
+      const attachment = this.readAttachment(ws);
+      if (!attachment || attachment.isAuthenticated === true) continue;
+      if (typeof attachment.connectedAt === 'number') {
+        const expiry = attachment.connectedAt + Room.UNAUTHENTICATED_GRACE_MS + 1;
+        earliest = earliest === null ? expiry : Math.min(earliest, expiry);
+      }
+    }
+    return earliest;
+  }
+
+  /**
+   * Synchronize the single Durable Object alarm to fire at the earliest needed deadline:
+   * either the next unauthenticated socket expiry or the secure room inactivity deadline.
+   */
+  private async syncAlarm(
+    earliestUnauthenticatedExpiry?: number | null,
+    exclude?: Set<WebSocket>
+  ): Promise<void> {
+    const unauthExpiry =
+      earliestUnauthenticatedExpiry !== undefined
+        ? earliestUnauthenticatedExpiry
+        : this.getEarliestUnauthenticatedExpiry(exclude);
+
+    const roomDeadline = this.passwordHash !== null ? this.inactivityDeadline : null;
+
+    let nextAlarm: number | null = null;
+    if (unauthExpiry !== null && roomDeadline !== null) {
+      nextAlarm = Math.min(unauthExpiry, roomDeadline);
+    } else if (unauthExpiry !== null) {
+      nextAlarm = unauthExpiry;
+    } else if (roomDeadline !== null) {
+      nextAlarm = roomDeadline;
+    }
+
+    if (nextAlarm !== null) {
+      await this.state.storage.setAlarm(nextAlarm);
+    } else {
+      await this.state.storage.deleteAlarm();
+    }
   }
 
   /**
    * Handle Durable Object Alarm
-   * Triggered when room is inactive for too long
+   * Prunes expired unauthenticated sockets and destroys inactive password-protected rooms.
    */
   async alarm(): Promise<void> {
-    // Check if room has any AUTHENTICATED peers
-    const activePeers = this.getActivePeers();
-    let hasAuthenticatedUsers = false;
-    
-    for (const { attachment } of activePeers.values()) {
-      if (attachment.isAuthenticated) {
-        hasAuthenticatedUsers = true;
-        break;
-      }
-    }
+    const now = Date.now();
+
+    // 1. Always prune expired unauthenticated sockets without affecting authenticated peers
+    const { closedSockets, earliestUnauthenticatedExpiry } =
+      this.sweepExpiredUnauthenticatedSockets(now);
+
+    // 2. Check if room has any AUTHENTICATED peers remaining
+    const hasAuthenticatedUsers = this.hasAuthenticatedSockets(closedSockets);
 
     if (!hasAuthenticatedUsers && this.passwordHash) {
-       // Room is empty (or only has unauthenticated ghosts) -> destroy it
-       this.passwordHash = null;
-       await this.state.storage.delete('passwordHash');
+      if (this.inactivityDeadline === null || now >= this.inactivityDeadline) {
+        // Room is empty (or only has unauthenticated ghosts) past its TTL -> destroy it
+        this.passwordHash = null;
+        this.inactivityDeadline = null;
+        await this.state.storage.delete('passwordHash');
+        await this.state.storage.delete('inactivityDeadline');
 
-       // Close ALL connections (authenticated or not) - the room is gone.
-       // getActivePeers() only returns joined peers, so iterate sockets directly.
-       for (const ws of this.state.getWebSockets()) {
-         try { ws.close(4000, 'Room destroyed due to inactivity'); } catch (e) { /* ignore */ }
-       }
+        // Close ALL connections (authenticated or not) - the room is gone.
+        // getActivePeers() only returns joined peers, so iterate sockets directly.
+        for (const ws of this.state.getWebSockets()) {
+          if (closedSockets.has(ws) || !this.isSocketOpen(ws)) continue;
+          try { ws.close(4000, 'Room destroyed due to inactivity'); } catch (e) { /* ignore */ }
+        }
 
-       console.log('[Room] Secure room destroyed due to inactivity');
+        console.log('[Room] Secure room destroyed due to inactivity');
+        return;
+      }
+    } else if (hasAuthenticatedUsers && this.inactivityDeadline !== null) {
+      // Active authenticated peer present -> clear any stale inactivity deadline
+      this.inactivityDeadline = null;
+      await this.state.storage.delete('inactivityDeadline');
     }
+
+    // 3. Keep scheduling the alarm if unauthenticated sockets or an inactivity deadline remain
+    await this.syncAlarm(earliestUnauthenticatedExpiry, closedSockets);
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -273,7 +411,9 @@ export class Room {
     }
 
     this.passwordHash = body.passwordHash;
+    this.inactivityDeadline = null;
     await this.state.storage.put('passwordHash', body.passwordHash);
+    await this.state.storage.delete('inactivityDeadline');
     await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
 
     ws.send(JSON.stringify({ type: 'set-password-result', success: true }));
@@ -293,7 +433,7 @@ export class Room {
     }
   }
 
-  private handleWebSocket(request: Request): Response {
+  private async handleWebSocket(request: Request): Promise<Response> {
     // Check for WebSocket upgrade
     const upgradeHeader = request.headers.get('Upgrade');
     if (!upgradeHeader || upgradeHeader !== 'websocket') {
@@ -304,6 +444,38 @@ export class Room {
     const url = new URL(request.url);
     if (!isAllowedWebSocketOrigin(request, url, this.env)) {
       return new Response('Forbidden origin', { status: 403 });
+    }
+
+    const now = Date.now();
+    const clientBucket = this.sanitizeString(request.headers.get('X-Client-Bucket') || '', 64);
+
+    // Sweep expired unauthenticated sockets before checking connection caps
+    const { closedSockets, earliestUnauthenticatedExpiry } =
+      this.sweepExpiredUnauthenticatedSockets(now);
+
+    // Enforce per-room and per-bucket connection caps before allocating WebSocketPair
+    let openConnections = 0;
+    let bucketConnections = 0;
+
+    for (const ws of this.state.getWebSockets()) {
+      if (closedSockets.has(ws) || !this.isSocketOpen(ws)) {
+        continue;
+      }
+      openConnections++;
+      if (clientBucket) {
+        const attachment = this.readAttachment(ws);
+        if (attachment?.clientBucket === clientBucket) {
+          bucketConnections++;
+        }
+      }
+    }
+
+    if (openConnections >= Room.MAX_CONNECTIONS_PER_ROOM) {
+      return new Response('Room connection limit reached', { status: 503 });
+    }
+
+    if (clientBucket && bucketConnections >= Room.MAX_CONNECTIONS_PER_BUCKET) {
+      return new Response('Too many connections from this network', { status: 429 });
     }
 
     // Get room code from header (passed by index.ts)
@@ -326,11 +498,12 @@ export class Room {
       isAuthenticated: this.passwordHash === null,
       authChallenge: nonce,
       authAttempts: 0,
-      clientBucket: this.sanitizeString(request.headers.get('X-Client-Bucket') || '', 64)
+      clientBucket,
+      connectedAt: now,
     });
 
     // Initialize rate limiter for this connection
-    this.messageRateLimits.set(server, { count: 0, lastReset: Date.now() });
+    this.messageRateLimits.set(server, { count: 0, lastReset: now });
 
     // If password is required, send challenge immediately (携带房间号：
     // 无本地密码的客户端需要它来引导输入密码，自动分配房间此前拿不到 roomCode)
@@ -339,7 +512,20 @@ export class Room {
         type: 'challenge',
         data: { nonce, roomCode }
       }));
-      // Do NOT delete alarm here. Wait until auth success.
+
+      // Preserve the room's inactivity TTL before scheduling an earlier sweep alarm
+      if (!this.hasAuthenticatedSockets(closedSockets) && this.inactivityDeadline === null) {
+        const currentAlarm = await this.state.storage.getAlarm();
+        this.inactivityDeadline = currentAlarm ?? (now + Room.SECURE_ROOM_TTL);
+        await this.state.storage.put('inactivityDeadline', this.inactivityDeadline);
+      }
+
+      const newSocketExpiry = now + Room.UNAUTHENTICATED_GRACE_MS + 1;
+      const nextUnauthExpiry =
+        earliestUnauthenticatedExpiry === null
+          ? newSocketExpiry
+          : Math.min(earliestUnauthenticatedExpiry, newSocketExpiry);
+      await this.syncAlarm(nextUnauthExpiry, closedSockets);
     }
 
     return new Response(null, {
@@ -426,6 +612,17 @@ export class Room {
         const isAuthenticated = attachment?.isAuthenticated === true;
         
         if (!isAuthenticated) {
+          if (
+            typeof attachment?.connectedAt === 'number' &&
+            Date.now() - attachment.connectedAt > Room.UNAUTHENTICATED_GRACE_MS
+          ) {
+            try { ws.close(4003, 'Authentication timeout'); } catch { /* ignore */ }
+            this.messageRateLimits.delete(ws);
+            this.relayByteBudget.delete(ws);
+            this.relayDropWarn.delete(ws);
+            return;
+          }
+
           if (msg.type === 'auth') {
              await this.handleAuth(ws, msg, attachment);
              return;
@@ -658,8 +855,11 @@ export class Room {
         authAttempts: 0
       });
       
-      // Now that we have a verified user, we can clear the inactivity alarm
-      await this.state.storage.deleteAlarm();
+      // Now that we have a verified user, clear room inactivity deadline,
+      // but keep the alarm scheduled if other unauthenticated sockets remain.
+      this.inactivityDeadline = null;
+      await this.state.storage.delete('inactivityDeadline');
+      await this.syncAlarm();
 
       ws.send(JSON.stringify({
         type: 'auth-success'
@@ -773,7 +973,7 @@ export class Room {
     );
     const validatedDeviceKey = isDuplicateDeviceKey ? '' : candidateDeviceKey;
 
-    // Create peer attachment data
+    // Create peer attachment data (preserve clientBucket & connectedAt for cap enforcement)
     const attachment: PeerAttachment = {
       id: peerId,
       name: sanitizedName,
@@ -781,6 +981,8 @@ export class Room {
       browserInfo: this.sanitizeString(joinData.browserInfo, 100), // Limit browser info length
       deviceKey: validatedDeviceKey, // 设备身份公钥（SPKI base64）
       isAuthenticated: true, // If they reached here, they are authenticated (or no password required)
+      clientBucket: oldAttachment?.clientBucket,
+      connectedAt: oldAttachment?.connectedAt,
       joinedAt: Date.now(),
     };
 
@@ -841,39 +1043,17 @@ export class Room {
       });
     }
 
-    // Check if room is empty now
-    // We need to wait a tick because getWebSockets() might still include the closing one?
-    // Actually handleLeave is called from webSocketClose/Error, so it should be fine or we check explicitly
-    const activePeers = this.getActivePeers();
-    // Note: The current WS is already in 'CLOSING' or 'CLOSED' state or about to be,
-    // but getActivePeers filters for OPEN. 
-    // However, to be safe, we check if count is 0.
-    
-    if (activePeers.size === 0 && this.passwordHash) {
-       // Room became empty, schedule destruction
-       await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
-    } else {
-       // Room is not empty, check if we have any authenticated users
-       // If only unauthenticated users remain, we might want to schedule alarm anyway?
-       // For simplicity, we rely on handleAuth clearing alarm.
-       // But if everyone leaves except one unauthenticated user, handleLeave logic above keeps alarm cleared?
-       // Wait, handleLeave checks activePeers.size. If activePeers > 0, we don't set alarm.
-       // This is fine. If users are stuck in unauthenticated state, they can't do anything.
-       // But we should probably check if *only* unauthenticated users remain.
-       
-       let hasAuthenticated = false;
-       for (const { attachment } of activePeers.values()) {
-         if (attachment.isAuthenticated) {
-           hasAuthenticated = true;
-           break;
-         }
-       }
-       
-       if (!hasAuthenticated && this.passwordHash) {
-          // No authenticated users left, start countdown
-          await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
-       }
+    // Check if any authenticated users remain (excluding the leaving socket)
+    const exclude = new Set<WebSocket>([ws]);
+    const hasAuthenticated = this.hasAuthenticatedSockets(exclude);
+
+    if (!hasAuthenticated && this.passwordHash) {
+      // No authenticated users left, start inactivity countdown
+      this.inactivityDeadline = Date.now() + Room.SECURE_ROOM_TTL;
+      await this.state.storage.put('inactivityDeadline', this.inactivityDeadline);
     }
+
+    await this.syncAlarm(undefined, exclude);
   }
 
   /**
