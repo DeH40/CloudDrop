@@ -104,6 +104,15 @@
   /* Overlay */
   --overlay-strong: rgba(15, 15, 35, 0.95);
 
+  /* Z-Index Scale */
+  --z-header: 100;
+  --z-bottom-bar: 1000;
+  --z-popover: 1500;
+  --z-modal: 2000;
+  --z-chat: 2500;
+  --z-fullscreen: 3000;
+  --z-toast: 3100;
+
   /* Transitions */
   --transition-fast: 150ms ease;
   --transition-normal: 250ms ease;
@@ -275,7 +284,7 @@ body::after {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
   position: sticky;
   top: 0;
-  z-index: 100;
+  z-index: var(--z-header);
 }
 
 .logo {
@@ -305,7 +314,8 @@ body::after {
 .header-right {
   display: flex;
   align-items: center;
-  gap: var(--space-lg);
+  gap: var(--space-md);
+  flex-wrap: wrap;
 }
 
 .connection-status {
@@ -877,7 +887,7 @@ body::after {
   opacity: 0;
   visibility: hidden;
   transition: all var(--transition-normal);
-  z-index: 2000;
+  z-index: var(--z-modal);
 }
 
 .modal.active {
@@ -2061,29 +2071,36 @@ body::after {
    ============================================ */
 .toast-container {
   position: fixed;
-  top: 80px;
-  right: var(--space-xl);
+  top: auto;
+  bottom: var(--space-xl);
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
+  align-items: center;
   gap: var(--space-sm);
-  z-index: 3000;
+  z-index: var(--z-toast);
+  pointer-events: none;
+  max-width: calc(100vw - var(--space-xl) * 2);
 }
 
 .toast {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-md);
-  padding: var(--space-md) var(--space-lg);
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
   background: var(--glass-panel-overlay), var(--bg-secondary);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg), var(--glass-inner);
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  animation: slideInFromTop 0.3s ease;
-  max-width: 360px;
+  animation: toastSlideInBottom 0.25s ease;
+  max-width: 380px;
   overflow: hidden;
+  pointer-events: auto;
 }
 
 .toast::before {
@@ -2101,10 +2118,10 @@ body::after {
   pointer-events: none;
 }
 
-@keyframes slideInFromTop {
+@keyframes toastSlideInBottom {
   from {
     opacity: 0;
-    transform: translateY(-20px);
+    transform: translateY(16px);
   }
 
   to {
@@ -2113,15 +2130,35 @@ body::after {
   }
 }
 
-.toast.hiding {
-  animation: slideOutToTop 0.3s ease forwards;
-}
-
-@keyframes slideOutToTop {
+@keyframes toastSlideOutBottom {
   to {
     opacity: 0;
-    transform: translateY(-20px);
+    transform: translateY(16px);
   }
+}
+
+@keyframes toastSlideInTop {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toastSlideOutTop {
+  to {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+
+.toast.hiding {
+  animation: toastSlideOutBottom 0.25s ease forwards;
+  pointer-events: none;
 }
 
 .toast-icon {
@@ -2155,8 +2192,44 @@ body::after {
 }
 
 .toast-message {
+  flex: 1;
+  min-width: 0;
   font-size: var(--font-size-sm);
   color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: var(--space-xs);
+  margin-right: -4px;
+  padding: 0;
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.toast-close:hover {
+  background: var(--alpha-10);
+  color: var(--text-primary);
+}
+
+.toast-close:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.toast-close svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* ============================================
@@ -2219,10 +2292,10 @@ body::after {
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: center;
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) 12px;
     padding-top: calc(var(--space-sm) + var(--safe-area-top));
-    gap: var(--space-sm);
-    min-height: 56px;
+    gap: 6px;
+    min-height: calc(56px + var(--safe-area-top));
   }
 
   .logo {
@@ -2236,8 +2309,8 @@ body::after {
   }
 
   .logo-icon {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
   }
 
   /* Header right: 紧凑横向布局 */
@@ -2246,16 +2319,23 @@ body::after {
     flex-wrap: nowrap;
     gap: var(--space-xs);
     flex: 1;
+    min-width: 0;
     justify-content: flex-end;
     align-items: center;
     overflow: visible;
     /* 改为visible以允许下拉菜单显示 */
   }
 
+  /* 移动端隐藏次要外链，保持单行56px顶栏 */
+  .github-link {
+    display: none;
+  }
+
   /* 设备名称和房间号 - 胶囊样式 */
   .device-name-info,
   .room-info {
-    padding: 4px 10px;
+    padding: 4px 7px;
+    gap: 3px;
     flex-shrink: 1;
     min-width: 0;
     border-radius: var(--radius-md);
@@ -2267,23 +2347,39 @@ body::after {
   }
 
   .device-name {
-    max-width: 60px;
+    max-width: 56px;
     font-size: 11px;
   }
 
   .room-code {
     font-size: 11px;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
   }
 
+  .device-name-info .btn-icon,
   .room-info .btn-icon {
     width: 20px;
     height: 20px;
+    flex-shrink: 0;
   }
 
+  .device-name-info .btn-icon svg,
   .room-info .btn-icon svg {
     width: 11px;
     height: 11px;
+  }
+
+  .room-lock-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 0;
+    padding: 2px;
+    flex-shrink: 0;
+  }
+
+  .room-lock-icon svg {
+    width: 12px;
+    height: 12px;
   }
 
   /* 分隔线隐藏 */
@@ -2293,7 +2389,7 @@ body::after {
 
   /* 连接状态 - 小圆点 */
   .connection-status {
-    padding: 4px 8px;
+    padding: 4px 6px;
     font-size: 10px;
     flex-shrink: 0;
   }
@@ -2503,37 +2599,28 @@ body::after {
     min-height: 120px;
   }
 
-  /* Toast 适配 - 底部显示 */
+  /* Toast 适配 - 顶栏下方居中显示，避免遮挡底部导航、底部抽屉和快捷加入输入 */
   .toast-container {
-    top: auto;
-    bottom: calc(80px + var(--safe-area-bottom));
-    left: var(--space-md);
-    right: var(--space-md);
+    top: calc(56px + var(--safe-area-top) + var(--space-sm));
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    flex-direction: column;
+    align-items: center;
+    width: calc(100% - var(--space-md) * 2);
+    max-width: 360px;
   }
 
   .toast {
     max-width: 100%;
-    padding: var(--space-md);
+    padding: var(--space-sm) var(--space-md);
     border-radius: var(--radius-lg);
+    animation: toastSlideInTop 0.25s ease;
   }
 
-  @keyframes slideInFromTop {
-    from {
-      opacity: 0;
-      transform: translateY(20px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @keyframes slideOutToTop {
-    to {
-      opacity: 0;
-      transform: translateY(20px);
-    }
+  .toast.hiding {
+    animation: toastSlideOutTop 0.25s ease forwards;
   }
 
   /* Chat Panel 全屏优化：见基础规则之后的 @media (max-width: 640px) 覆盖 */
@@ -3040,7 +3127,7 @@ body::after {
   transform: translateX(100%);
   visibility: hidden;
   transition: transform var(--transition-slow), visibility var(--transition-slow);
-  z-index: 2500;
+  z-index: var(--z-chat);
   box-shadow: -12px 0 30px rgba(0, 0, 0, 0.45), var(--glass-inner);
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
@@ -3434,7 +3521,7 @@ body::after {
 .image-fullscreen-modal {
   position: fixed;
   inset: 0;
-  z-index: 3000;
+  z-index: var(--z-fullscreen);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3514,7 +3601,7 @@ body::after {
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg), 0 0 40px rgba(0, 0, 0, 0.3), var(--glass-inner);
-  z-index: 1500;
+  z-index: var(--z-popover);
   opacity: 0;
   visibility: hidden;
   transform: translateY(-10px) scale(0.95);
@@ -4004,7 +4091,7 @@ body::after {
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg), 0 0 40px rgba(0, 0, 0, 0.3), var(--glass-inner);
-  z-index: 1500;
+  z-index: var(--z-popover);
   opacity: 0;
   visibility: hidden;
   transform: translateY(-10px) scale(0.95);
@@ -4158,7 +4245,7 @@ body::after {
 .share-popover-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1499;
+  z-index: calc(var(--z-popover) - 1);
   display: none;
 }
 
@@ -4190,7 +4277,7 @@ body::after {
   border-top: 1px solid var(--glass-border);
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  z-index: 1000;
+  z-index: var(--z-bottom-bar);
 }
 
 .mobile-bottom-bar-inner {
@@ -5669,19 +5756,5 @@ html {
   .language-menu-item {
     padding: 10px 14px;
     gap: 8px;
-  }
-}
-
-/* Header Right Adjustments for Language Switcher */
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  flex-wrap: wrap;
-}
-
-@media (max-width: 768px) {
-  .header-right {
-    gap: var(--space-sm);
   }
 }
