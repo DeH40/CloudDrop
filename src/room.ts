@@ -147,8 +147,11 @@ export class Room {
   private relayByteBudget: Map<WebSocket, { tokens: number; lastRefill: number }> = new Map();
   private relayDropWarn: Map<WebSocket, number> = new Map(); // ws -> last warning timestamp
   // peerId -> WebSocket cache to avoid getWebSockets()+JSON deserialization per message.
-  // Lazily rebuilt (null on hibernation wake, stale entries pruned on close).
+  // Lazily rebuilt (null on hibernation wake, stale entries pruned on close/error).
   private peerWsCache: Map<string, WebSocket> | null = null;
+  // In-memory attachment cache to avoid repeated ws.deserializeAttachment() calls
+  // between hibernation wakes. Always written alongside ws.serializeAttachment().
+  private attachmentCache: WeakMap<WebSocket, PeerAttachment> = new WeakMap();
   private leaveNotified: WeakSet<WebSocket> = new WeakSet(); // peer-left 广播去重
   // In-memory cache for auth failure counters (lazily hydrated once per wake cycle
   // on first handleAuth call, persisted through a serialized non-blocking write chain).
@@ -207,15 +210,6 @@ export class Room {
   }
 
   /**
-   * Safely read a WebSocket's serialized PeerAttachment
-   */
-  private readAttachment(ws: WebSocket): PeerAttachment | null {
-    return typeof ws.deserializeAttachment === 'function'
-      ? (ws.deserializeAttachment() as PeerAttachment | null)
-      : null;
-  }
-
-  /**
    * Check whether a WebSocket is still active (not closing or closed)
    */
   private isSocketOpen(ws: WebSocket): boolean {
@@ -228,7 +222,7 @@ export class Room {
   private hasAuthenticatedSockets(exclude?: Set<WebSocket>): boolean {
     for (const ws of this.state.getWebSockets()) {
       if (exclude?.has(ws) || !this.isSocketOpen(ws)) continue;
-      const attachment = this.readAttachment(ws);
+      const attachment = this.getAttachment(ws);
       if (attachment?.isAuthenticated === true) {
         return true;
       }
@@ -250,7 +244,7 @@ export class Room {
     for (const ws of this.state.getWebSockets()) {
       if (exclude?.has(ws) || !this.isSocketOpen(ws)) continue;
 
-      const attachment = this.readAttachment(ws);
+      const attachment = this.getAttachment(ws);
       if (!attachment || attachment.isAuthenticated === true) continue;
 
       if (typeof attachment.connectedAt === 'number') {
@@ -263,6 +257,7 @@ export class Room {
           this.messageRateLimits.delete(ws);
           this.relayByteBudget.delete(ws);
           this.relayDropWarn.delete(ws);
+          this.attachmentCache.delete(ws);
           closedSockets.add(ws);
         } else {
           const expiry = attachment.connectedAt + Room.UNAUTHENTICATED_GRACE_MS + 1;
@@ -284,7 +279,7 @@ export class Room {
     let earliest: number | null = null;
     for (const ws of this.state.getWebSockets()) {
       if (exclude?.has(ws) || !this.isSocketOpen(ws)) continue;
-      const attachment = this.readAttachment(ws);
+      const attachment = this.getAttachment(ws);
       if (!attachment || attachment.isAuthenticated === true) continue;
       if (typeof attachment.connectedAt === 'number') {
         const expiry = attachment.connectedAt + Room.UNAUTHENTICATED_GRACE_MS + 1;
@@ -398,7 +393,7 @@ export class Room {
    * 要求发送者已加入房间（持有 peerId），从根本封死任意房间抢注
    */
   private async handleSetPasswordViaWs(ws: WebSocket, msg: SignalingMessage): Promise<void> {
-    const attachment = ws.deserializeAttachment() as PeerAttachment | null;
+    const attachment = this.getAttachment(ws);
 
     // 未加入房间的连接不能设置密码
     if (!attachment?.id) {
@@ -477,7 +472,7 @@ export class Room {
       }
       openConnections++;
       if (clientBucket) {
-        const attachment = this.readAttachment(ws);
+        const attachment = this.getAttachment(ws);
         if (attachment?.clientBucket === clientBucket) {
           bucketConnections++;
         }
@@ -508,7 +503,7 @@ export class Room {
 
     // Initialize attachment with isAuthenticated: false if password is set
     // If no password, they are implicitly authenticated
-    server.serializeAttachment({
+    this.setAttachment(server, {
       isAuthenticated: this.passwordHash === null,
       authChallenge: nonce,
       authAttempts: 0,
@@ -549,21 +544,56 @@ export class Room {
   }
 
   /**
+   * Read peer attachment from in-memory cache, falling back to
+   * ws.deserializeAttachment() on cache miss (e.g. after hibernation wake).
+   */
+  private getAttachment(ws: WebSocket): PeerAttachment | null {
+    const cached = this.attachmentCache.get(ws);
+    if (cached !== undefined) return cached;
+
+    if (typeof ws.deserializeAttachment !== 'function') {
+      return null;
+    }
+
+    const attachment = ws.deserializeAttachment() as PeerAttachment | null;
+    if (attachment) {
+      this.attachmentCache.set(ws, attachment);
+    }
+    return attachment;
+  }
+
+  /**
+   * Persist peer attachment to WebSocket hibernation state and update cache.
+   */
+  private setAttachment(ws: WebSocket, attachment: PeerAttachment): void {
+    ws.serializeAttachment(attachment);
+    this.attachmentCache.set(ws, attachment);
+  }
+
+  /**
    * Get all active peers from WebSocket attachments (survives hibernation)
    * Only returns peers with OPEN WebSocket connections
    */
   private getActivePeers(): Map<string, { ws: WebSocket; attachment: PeerAttachment }> {
     const peers = new Map<string, { ws: WebSocket; attachment: PeerAttachment }>();
-    const webSockets = this.state.getWebSockets();
+    if (!this.peerWsCache) {
+      this.rebuildPeerCache();
+    }
 
-    for (const ws of webSockets) {
-      const attachment = ws.deserializeAttachment() as PeerAttachment | null;
-      const readyState = ws.readyState;
-
+    for (const [peerId, ws] of this.peerWsCache!.entries()) {
       // Only include WebSockets that are OPEN (readyState === 1) and have valid attachment
       // Use explicit constant as WebSocket.OPEN may not be available in Workers
-      if (attachment && attachment.id && readyState === WS_READY_STATE.OPEN) {
-        peers.set(attachment.id, { ws, attachment });
+      if (ws.readyState !== WS_READY_STATE.OPEN) {
+        this.peerWsCache!.delete(peerId);
+        this.attachmentCache.delete(ws);
+        continue;
+      }
+
+      const attachment = this.getAttachment(ws);
+      if (attachment && attachment.id === peerId) {
+        peers.set(peerId, { ws, attachment });
+      } else {
+        this.peerWsCache!.delete(peerId);
       }
     }
 
@@ -574,8 +604,7 @@ export class Room {
    * Get peer ID from WebSocket attachment
    */
   private getPeerIdFromWs(ws: WebSocket): string | undefined {
-    const attachment = ws.deserializeAttachment() as PeerAttachment | null;
-    return attachment?.id;
+    return this.getAttachment(ws)?.id;
   }
 
   /**
@@ -619,12 +648,11 @@ export class Room {
         return;
       }
 
-      // Check authentication
-      const attachment = ws.deserializeAttachment() as PeerAttachment | null;
-      // If room has password and user is not authenticated yet
+      // Check authentication only when room has a password
       if (this.passwordHash !== null) {
+        const attachment = this.getAttachment(ws);
         const isAuthenticated = attachment?.isAuthenticated === true;
-        
+
         if (!isAuthenticated) {
           if (
             typeof attachment?.connectedAt === 'number' &&
@@ -634,6 +662,7 @@ export class Room {
             this.messageRateLimits.delete(ws);
             this.relayByteBudget.delete(ws);
             this.relayDropWarn.delete(ws);
+            this.attachmentCache.delete(ws);
             return;
           }
 
@@ -942,7 +971,7 @@ export class Room {
       }
 
       // Clear challenge and set authenticated
-      ws.serializeAttachment({
+      this.setAttachment(ws, {
         ...currentAttachment,
         isAuthenticated: true,
         authChallenge: undefined,
@@ -989,7 +1018,7 @@ export class Room {
         await Promise.all(ops);
       });
 
-      ws.serializeAttachment({
+      this.setAttachment(ws, {
         ...currentAttachment,
         authChallenge: newNonce,
         authAttempts: newAttempts
@@ -1010,22 +1039,28 @@ export class Room {
   }
 
   /**
-   * Clean up per-socket tracking maps, prune matching peerWsCache entry, and handle leave
+   * Clean up per-socket tracking maps, prune matching peerWsCache and attachmentCache entries,
+   * and handle leave (deduplicating follow-up close/error events via leaveNotified).
    */
   private async cleanupSocket(ws: WebSocket): Promise<void> {
     this.messageRateLimits.delete(ws);
     this.relayByteBudget.delete(ws);
     this.relayDropWarn.delete(ws);
 
-    // Prune the cache entry for this connection
-    if (this.peerWsCache) {
-      const attachment = ws.deserializeAttachment() as PeerAttachment | null;
-      if (attachment?.id && this.peerWsCache.get(attachment.id) === ws) {
-        this.peerWsCache.delete(attachment.id);
-      }
+    if (this.leaveNotified.has(ws)) {
+      this.attachmentCache.delete(ws);
+      return;
     }
 
-    await this.handleLeave(ws);
+    const peerId = this.getPeerIdFromWs(ws);
+
+    // Prune caches for this connection
+    if (peerId && this.peerWsCache && this.peerWsCache.get(peerId) === ws) {
+      this.peerWsCache.delete(peerId);
+    }
+    this.attachmentCache.delete(ws);
+
+    await this.handleLeave(ws, peerId);
   }
 
   /**
@@ -1064,7 +1099,7 @@ export class Room {
     };
 
     // 重复 join：记录旧 ID（缓存清理 + 通知其他设备旧 ID 离开）
-    const oldAttachment = ws.deserializeAttachment() as PeerAttachment | null;
+    const oldAttachment = this.getAttachment(ws);
     const oldId = oldAttachment?.id || null;
 
     const peerId = crypto.randomUUID();
@@ -1102,7 +1137,7 @@ export class Room {
 
     // 先更新附件，再同步缓存（休眠唤醒后缓存为 null 时从最新附件重建，
     // 旧 peerId 自然不在缓存中，不会留下脏条目）
-    ws.serializeAttachment(attachment);
+    this.setAttachment(ws, attachment);
     if (!this.peerWsCache) {
       this.rebuildPeerCache();
     } else {
@@ -1143,31 +1178,32 @@ export class Room {
   /**
    * Handle peer leaving the room（WeakSet 去重：close 与 error 可能都触发）
    */
-  private async handleLeave(ws: WebSocket): Promise<void> {
+  private async handleLeave(ws: WebSocket, peerId: string | undefined): Promise<void> {
     if (this.leaveNotified.has(ws)) return;
     this.leaveNotified.add(ws);
 
-    const peerId = this.getPeerIdFromWs(ws);
-    
     if (peerId) {
       // Notify other peers
       this.broadcast({
         type: 'peer-left',
         data: { id: peerId },
-      });
+      }, peerId);
     }
 
-    // Check if any authenticated users remain (excluding the leaving socket)
-    const exclude = new Set<WebSocket>([ws]);
-    const hasAuthenticated = this.hasAuthenticatedSockets(exclude);
+    // Only secure rooms have unauthenticated grace timers or inactivity alarms
+    if (this.passwordHash) {
+      // Check if any authenticated users remain (excluding the leaving socket)
+      const exclude = new Set<WebSocket>([ws]);
+      const hasAuthenticated = this.hasAuthenticatedSockets(exclude);
 
-    if (!hasAuthenticated && this.passwordHash) {
-      // No authenticated users left, start inactivity countdown
-      this.inactivityDeadline = Date.now() + Room.SECURE_ROOM_TTL;
-      await this.state.storage.put('inactivityDeadline', this.inactivityDeadline);
+      if (!hasAuthenticated) {
+        // No authenticated users left, start inactivity countdown
+        this.inactivityDeadline = Date.now() + Room.SECURE_ROOM_TTL;
+        await this.state.storage.put('inactivityDeadline', this.inactivityDeadline);
+      }
+
+      await this.syncAlarm(undefined, exclude);
     }
-
-    await this.syncAlarm(undefined, exclude);
   }
 
   /**
@@ -1176,7 +1212,8 @@ export class Room {
   private rebuildPeerCache(): void {
     this.peerWsCache = new Map();
     for (const ws of this.state.getWebSockets()) {
-      const attachment = ws.deserializeAttachment() as PeerAttachment | null;
+      if (this.leaveNotified.has(ws)) continue;
+      const attachment = this.getAttachment(ws);
       if (attachment?.id) {
         this.peerWsCache.set(attachment.id, ws);
       }
@@ -1265,18 +1302,16 @@ export class Room {
    * Handle peer name change
    */
   private async handleNameChanged(ws: WebSocket, msg: SignalingMessage): Promise<void> {
-    const senderId = (ws.deserializeAttachment() as PeerAttachment | null)?.id;
-    if (!senderId) return;
+    const attachment = this.getAttachment(ws);
+    const senderId = attachment?.id;
+    if (!senderId || !attachment) return;
 
     const nameData = msg.data as { name: string };
     const sanitizedName = this.sanitizeString(nameData.name, Room.MAX_NAME_LENGTH);
-    
+
     // Update peer attachment with new name
-    const attachment = ws.deserializeAttachment() as PeerAttachment | null;
-    if (attachment) {
-      attachment.name = sanitizedName;
-      ws.serializeAttachment(attachment);
-    }
+    attachment.name = sanitizedName;
+    this.setAttachment(ws, attachment);
 
     // Broadcast name change to all other peers
     this.broadcast({
