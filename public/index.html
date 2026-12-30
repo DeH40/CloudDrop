@@ -476,13 +476,13 @@
     </div>
 
     <!-- 完整验证弹窗（安全码：快速码 + 中文短词 + 完整指纹 + 二维码） -->
-    <div class="modal" id="peerVerifyModal">
+    <div class="modal" id="peerVerifyModal" role="dialog" aria-modal="true" aria-labelledby="peerVerifyModalTitle">
       <div class="modal-backdrop"></div>
       <div class="modal-content verify-modal">
         <div class="modal-header">
-          <h3 class="modal-title" data-i18n="verify.title">完整验证设备</h3>
-          <button class="modal-close" id="peerVerifyClose">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <h3 class="modal-title" id="peerVerifyModalTitle" data-i18n="verify.title">完整验证设备</h3>
+          <button class="modal-close" id="peerVerifyClose" data-i18n-aria-label="common.close" aria-label="关闭">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
@@ -516,13 +516,13 @@
     </div>
 
     <!-- Transfer Modal -->
-    <div class="modal" id="transferModal">
+    <div class="modal" id="transferModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="modal-backdrop"></div>
       <div class="modal-content">
         <div class="modal-header">
           <h3 class="modal-title" id="modalTitle" data-i18n="transfer.sending">正在传输</h3>
-          <button class="modal-close" id="modalClose" data-i18n-title="common.close" title="关闭">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button class="modal-close" id="modalClose" data-i18n-title="common.close" title="关闭" data-i18n-aria-label="common.close" aria-label="关闭">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
@@ -559,7 +559,7 @@
     </div>
 
     <!-- Generic Confirm Dialog -->
-    <div class="modal" id="confirmDialog">
+    <div class="modal" id="confirmDialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
       <div class="modal-backdrop"></div>
       <div class="modal-content confirm-dialog">
         <div class="confirm-icon" id="confirmIcon">
@@ -578,13 +578,13 @@
     </div>
 
     <!-- Receive Confirmation Modal -->
-    <div class="modal" id="receiveModal">
+    <div class="modal" id="receiveModal" role="dialog" aria-modal="true" aria-labelledby="receiveModalTitle">
       <div class="modal-backdrop"></div>
       <div class="modal-content receive-confirm-modal">
         <div class="modal-header">
-          <h3 class="modal-title" data-i18n="fileRequest.title">收到文件</h3>
-          <button class="modal-close" id="receiveModalClose">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <h3 class="modal-title" id="receiveModalTitle" data-i18n="fileRequest.title">收到文件</h3>
+          <button class="modal-close" id="receiveModalClose" data-i18n-aria-label="common.close" aria-label="关闭">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
@@ -666,13 +666,13 @@
     </div>
 
     <!-- Text Modal -->
-    <div class="modal" id="textModal">
+    <div class="modal" id="textModal" role="dialog" aria-modal="true" aria-labelledby="textModalTitle">
       <div class="modal-backdrop"></div>
       <div class="modal-content">
         <div class="modal-header">
-          <h3 class="modal-title" data-i18n="quickActions.sendText">发送文本</h3>
-          <button class="modal-close" id="textModalClose">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <h3 class="modal-title" id="textModalTitle" data-i18n="quickActions.sendText">发送文本</h3>
+          <button class="modal-close" id="textModalClose" data-i18n-aria-label="common.close" aria-label="关闭">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
@@ -689,13 +689,13 @@
     </div>
 
     <!-- File Download Modal (for mobile) -->
-    <div class="modal" id="fileDownloadModal">
+    <div class="modal" id="fileDownloadModal" role="dialog" aria-modal="true" aria-labelledby="fileDownloadModalTitle">
       <div class="modal-backdrop"></div>
       <div class="modal-content">
         <div class="modal-header">
-          <h3 class="modal-title" data-i18n="download.title">文件接收完成</h3>
-          <button class="modal-close" id="fileDownloadModalClose">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <h3 class="modal-title" id="fileDownloadModalTitle" data-i18n="download.title">文件接收完成</h3>
+          <button class="modal-close" id="fileDownloadModalClose" data-i18n-aria-label="common.close" aria-label="关闭">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
@@ -727,13 +727,13 @@
     </div>
 
     <!-- Edit Device Name Modal -->
-    <div class="modal" id="editNameModal">
+    <div class="modal" id="editNameModal" role="dialog" aria-modal="true" aria-labelledby="editNameModalTitle">
       <div class="modal-backdrop"></div>
       <div class="modal-content">
         <div class="modal-header">
-          <h3 class="modal-title" data-i18n="deviceName.editTitle">修改设备名称</h3>
-          <button class="modal-close" id="editNameModalClose">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <h3 class="modal-title" id="editNameModalTitle" data-i18n="deviceName.editTitle">修改设备名称</h3>
+          <button class="modal-close" id="editNameModalClose" data-i18n-aria-label="common.close" aria-label="关闭">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
@@ -751,13 +751,13 @@
     </div>
 
     <!-- Join Room Modal -->
-    <div class="modal" id="joinRoomModal">
+    <div class="modal" id="joinRoomModal" role="dialog" aria-modal="true" aria-labelledby="joinRoomModalTitle">
       <div class="modal-backdrop"></div>
       <div class="modal-content">
         <div class="modal-header">
-          <h3 class="modal-title" data-i18n="room.joinTitle">加入房间</h3>
-          <button class="modal-close" id="joinRoomModalClose">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <h3 class="modal-title" id="joinRoomModalTitle" data-i18n="room.joinTitle">加入房间</h3>
+          <button class="modal-close" id="joinRoomModalClose" data-i18n-aria-label="common.close" aria-label="关闭">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
@@ -794,13 +794,13 @@
     </div>
 
     <!-- Create Secure Room Modal -->
-    <div class="modal" id="createSecureRoomModal">
+    <div class="modal" id="createSecureRoomModal" role="dialog" aria-modal="true" aria-labelledby="createSecureRoomModalTitle">
       <div class="modal-backdrop"></div>
       <div class="modal-content">
         <div class="modal-header">
-          <h3 class="modal-title" data-i18n="room.createSecure">创建加密房间</h3>
-          <button class="modal-close" id="createSecureRoomClose">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <h3 class="modal-title" id="createSecureRoomModalTitle" data-i18n="room.createSecure">创建加密房间</h3>
+          <button class="modal-close" id="createSecureRoomClose" data-i18n-aria-label="common.close" aria-label="关闭">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
@@ -932,10 +932,10 @@
     <div class="toast-container" id="toastContainer"></div>
 
     <!-- Image Fullscreen Modal -->
-    <div class="image-fullscreen-modal" id="imageFullscreenModal">
+    <div class="image-fullscreen-modal" id="imageFullscreenModal" role="dialog" aria-modal="true" data-i18n-aria-label="chat.imageFullscreen" aria-label="全屏预览">
       <img id="fullscreenImage" src="" data-i18n-alt="chat.imageFullscreen" alt="全屏预览">
-      <button class="image-fullscreen-close" id="closeFullscreenImage">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <button class="image-fullscreen-close" id="closeFullscreenImage" data-i18n-aria-label="common.close" aria-label="关闭">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M18 6L6 18M6 6l12 12" />
         </svg>
       </button>
@@ -1025,13 +1025,13 @@
     </div>
 
     <!-- Mobile Settings Panel -->
-    <div class="modal" id="mobileSettingsModal">
+    <div class="modal" id="mobileSettingsModal" role="dialog" aria-modal="true" aria-labelledby="mobileSettingsModalTitle">
       <div class="modal-backdrop"></div>
       <div class="modal-content">
         <div class="modal-header">
-          <h3 class="modal-title" data-i18n="settings.title">设置</h3>
-          <button class="modal-close" id="mobileSettingsClose">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <h3 class="modal-title" id="mobileSettingsModalTitle" data-i18n="settings.title">设置</h3>
+          <button class="modal-close" id="mobileSettingsClose" data-i18n-aria-label="common.close" aria-label="关闭">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
@@ -1307,13 +1307,13 @@
     </div>
 
     <!-- Mobile Share Panel -->
-    <div class="modal" id="mobileShareModal">
+    <div class="modal" id="mobileShareModal" role="dialog" aria-modal="true" aria-labelledby="mobileShareModalTitle">
       <div class="modal-backdrop"></div>
       <div class="modal-content">
         <div class="modal-header">
-          <h3 class="modal-title" data-i18n="share.title">分享房间</h3>
-          <button class="modal-close" id="mobileShareClose">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <h3 class="modal-title" id="mobileShareModalTitle" data-i18n="share.title">分享房间</h3>
+          <button class="modal-close" id="mobileShareClose" data-i18n-aria-label="common.close" aria-label="关闭">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>

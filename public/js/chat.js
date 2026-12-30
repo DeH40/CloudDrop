@@ -144,11 +144,9 @@ export const ChatMixin = {
   },
 
   showImageFullscreen(imageUrl) {
-    const modal = document.getElementById('imageFullscreenModal');
     const img = document.getElementById('fullscreenImage');
-
-    img.src = imageUrl;
-    modal.classList.add('active');
+    if (img) img.src = imageUrl;
+    ui.showModal('imageFullscreenModal', { initialFocus: '#closeFullscreenImage' });
   },
 
   openChatPanel(peer) {
@@ -456,7 +454,7 @@ export const ChatMixin = {
       const [, peer] = [...this.peers.entries()][0];
       this.selectedPeer = peer;
       document.getElementById('textInput').value = '';
-      ui.showModal('textModal');
+      ui.showModal('textModal', { initialFocus: '#textInput' });
     } else {
       ui.showToast(i18n.t('toast.selectDeviceForText'), 'info');
     }

@@ -593,8 +593,191 @@ export function updateEmptyState() {
  */
 const modalPolicies = new Map();
 
-/** 当前打开的弹窗 id 栈（后进先出），用于 Esc 只关顶层 + body 滚动锁计数 */
+/**
+ * 当前打开的弹窗栈（后进先出），记录触发元素与初始焦点目标
+ * @type {Array<{id: string, trigger: HTMLElement|null, initialFocus: string|HTMLElement|null}>}
+ */
 const modalStack = [];
+
+/** 当前被弹窗隔离的背景元素集合（用于退出时精确恢复） */
+const isolatedElements = new Set();
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'area[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'iframe',
+  'object',
+  'embed',
+  '[contenteditable]:not([contenteditable="false"])',
+  '[tabindex]:not([tabindex="-1"])'
+].join(', ');
+
+function scheduleFrame(cb) {
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(cb);
+  } else {
+    cb();
+  }
+}
+
+function isElementVisible(el) {
+  if (!el) return false;
+  if (el.hidden) return false;
+  if (typeof el.closest === 'function') {
+    if (el.closest('[hidden]') || el.closest('[inert]')) return false;
+  }
+  if (el.inert) return false;
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') {
+      return false;
+    }
+    if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) {
+      return false;
+    }
+  } else {
+    if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return false;
+  }
+  return true;
+}
+
+function getFocusableElements(container) {
+  if (!container || typeof container.querySelectorAll !== 'function') return [];
+  return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(el => {
+    if (el.disabled) return false;
+    if (typeof el.getAttribute === 'function' && el.getAttribute('tabindex') === '-1') return false;
+    return isElementVisible(el);
+  });
+}
+
+function focusContainer(el) {
+  if (!el || typeof el.focus !== 'function') return;
+  if (typeof el.hasAttribute === 'function') {
+    if (!el.hasAttribute('tabindex')) el.setAttribute?.('tabindex', '-1');
+  } else if (typeof el.setAttribute === 'function') {
+    el.setAttribute('tabindex', '-1');
+  }
+  el.focus();
+}
+
+function resolveInitialFocusTarget(modal, initialFocus) {
+  if (!initialFocus) return null;
+  let target = null;
+  if (typeof initialFocus === 'string') {
+    target = modal.querySelector?.(initialFocus) || null;
+    if (!target && initialFocus.startsWith('#')) {
+      const byId = document.getElementById(initialFocus.slice(1));
+      if (byId && (typeof modal.contains !== 'function' || modal.contains(byId))) {
+        target = byId;
+      }
+    }
+  } else if (typeof initialFocus === 'object') {
+    if (typeof modal.contains !== 'function' || modal.contains(initialFocus)) {
+      target = initialFocus;
+    }
+  }
+  if (target && !target.disabled && isElementVisible(target) && typeof target.focus === 'function') {
+    return target;
+  }
+  return null;
+}
+
+function focusModal(modal, initialFocus) {
+  if (!modal) return;
+  const target = resolveInitialFocusTarget(modal, initialFocus);
+  if (target) {
+    target.focus();
+    return;
+  }
+  const focusables = getFocusableElements(modal);
+  if (focusables.length > 0) {
+    focusables[0].focus();
+    return;
+  }
+  focusContainer(modal);
+}
+
+function isolateElement(el) {
+  el.inert = true;
+  if (typeof el.setAttribute === 'function') {
+    el.setAttribute('inert', '');
+    el.setAttribute('aria-hidden', 'true');
+  }
+  isolatedElements.add(el);
+}
+
+function restoreIsolatedElement(el) {
+  el.inert = false;
+  if (typeof el.removeAttribute === 'function') {
+    el.removeAttribute('inert');
+    el.removeAttribute('aria-hidden');
+  }
+  isolatedElements.delete(el);
+}
+
+function syncBackgroundInert() {
+  const topId = getTopModal();
+  if (!topId) {
+    for (const el of Array.from(isolatedElements)) {
+      restoreIsolatedElement(el);
+    }
+    return;
+  }
+
+  const app = document.getElementById('app');
+  if (!app || !app.children) return;
+
+  const topModal = document.getElementById(topId);
+  for (const child of Array.from(app.children)) {
+    if (child === topModal || child.id === 'toastContainer') {
+      if (isolatedElements.has(child)) {
+        restoreIsolatedElement(child);
+      } else {
+        child.inert = false;
+        if (typeof child.removeAttribute === 'function') {
+          child.removeAttribute('inert');
+          child.removeAttribute('aria-hidden');
+        }
+      }
+    } else {
+      isolateElement(child);
+    }
+  }
+}
+
+function restoreFocus(trigger) {
+  const topId = getTopModal();
+  const topModal = topId ? document.getElementById(topId) : null;
+
+  const canFocusTrigger = trigger &&
+    trigger !== document.body &&
+    trigger !== document.documentElement &&
+    trigger.isConnected !== false &&
+    !trigger.disabled &&
+    isElementVisible(trigger) &&
+    typeof trigger.focus === 'function' &&
+    (!topModal || typeof topModal.contains !== 'function' || topModal.contains(trigger));
+
+  if (canFocusTrigger) {
+    trigger.focus();
+    return;
+  }
+
+  if (topModal) {
+    const topEntry = modalStack[modalStack.length - 1];
+    focusModal(topModal, topEntry?.initialFocus || null);
+    return;
+  }
+
+  const fallback = document.querySelector?.('main') || document.getElementById('app');
+  if (fallback) {
+    focusContainer(fallback);
+  }
+}
 
 /**
  * 注册弹窗的关闭语义
@@ -622,23 +805,65 @@ function syncBodyScrollLock() {
   document.body.style.overflow = modalStack.length > 0 ? 'hidden' : '';
 }
 
+function isVisibilityPending(modal, initialFocus) {
+  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return false;
+  if (window.getComputedStyle(modal).visibility === 'hidden') return true;
+  const candidate = initialFocus
+    ? (typeof initialFocus === 'string' ? (modal.querySelector?.(initialFocus) || null) : initialFocus)
+    : (modal.querySelector?.(FOCUSABLE_SELECTOR) || null);
+  if (candidate && window.getComputedStyle(candidate).visibility === 'hidden') {
+    return true;
+  }
+  return false;
+}
+
+function scheduleModalFocus(id, modal, initialFocus, attempts = 0) {
+  scheduleFrame(() => {
+    if (getTopModal() !== id || !modal.classList.contains('active')) return;
+    if (isVisibilityPending(modal, initialFocus) && attempts < 8) {
+      scheduleModalFocus(id, modal, initialFocus, attempts + 1);
+      return;
+    }
+    focusModal(modal, initialFocus);
+  });
+}
+
 // Modal functions
-export function showModal(id) {
+export function showModal(id, options = {}) {
   const m = document.getElementById(id);
   if (!m) return;
+  const { initialFocus = null } = options;
+
+  const i = modalStack.findIndex(entry => entry.id === id);
+  let trigger = document.activeElement || null;
+  if (i !== -1) {
+    trigger = modalStack[i].trigger;
+    modalStack.splice(i, 1);
+  }
+  modalStack.push({ id, trigger, initialFocus });
+
   m.classList.add('active');
-  const i = modalStack.indexOf(id);
-  if (i !== -1) modalStack.splice(i, 1);
-  modalStack.push(id);
   syncBodyScrollLock();
+  syncBackgroundInert();
+
+  scheduleModalFocus(id, m, initialFocus);
 }
 
 export function hideModal(id) {
   const m = document.getElementById(id);
   if (m) m.classList.remove('active');
-  const i = modalStack.indexOf(id);
-  if (i !== -1) modalStack.splice(i, 1);
+  const i = modalStack.findIndex(entry => entry.id === id);
+  const wasTop = i !== -1 && i === modalStack.length - 1;
+  let trigger = null;
+  if (i !== -1) {
+    trigger = modalStack[i].trigger;
+    modalStack.splice(i, 1);
+  }
   syncBodyScrollLock();
+  syncBackgroundInert();
+  if (wasTop) {
+    restoreFocus(trigger);
+  }
 }
 
 /**
@@ -656,7 +881,7 @@ export function dismissModal(id) {
 
 /** 栈顶（最上层）弹窗 id */
 export function getTopModal() {
-  return modalStack[modalStack.length - 1] || null;
+  return modalStack.length > 0 ? modalStack[modalStack.length - 1].id : null;
 }
 
 /**
@@ -767,9 +992,15 @@ export function showConfirmDialog(options = {}) {
 }
 
 export function hideAllModals() {
-  document.querySelectorAll('.modal.active').forEach(m => m.classList.remove('active'));
+  const hadOpenModal = modalStack.length > 0;
+  const trigger = hadOpenModal ? modalStack[0].trigger : null;
+  document.querySelectorAll('.modal.active, .image-fullscreen-modal.active').forEach(m => m.classList.remove('active'));
   modalStack.length = 0;
   syncBodyScrollLock();
+  syncBackgroundInert();
+  if (hadOpenModal) {
+    restoreFocus(trigger);
+  }
 }
 
 export function setupModalCloseHandlers() {
@@ -782,11 +1013,49 @@ export function setupModalCloseHandlers() {
     });
   });
 
-  // Esc 只关闭最上层弹窗，且同样走关闭语义
+  // Esc 关闭最上层弹窗；Tab / Shift+Tab 焦点锁定在最上层弹窗内
   document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape') return;
     const top = getTopModal();
-    if (top && dismissModal(top)) e.preventDefault();
+    if (!top) return;
+
+    if (e.key === 'Escape') {
+      if (dismissModal(top)) e.preventDefault();
+      return;
+    }
+
+    if (e.key === 'Tab') {
+      const modal = document.getElementById(top);
+      if (!modal) return;
+      const focusables = getFocusableElements(modal);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        focusContainer(modal);
+        return;
+      }
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      const isInside = typeof modal.contains === 'function'
+        ? modal.contains(active)
+        : focusables.includes(active);
+
+      if (!isInside) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+        return;
+      }
+
+      if (e.shiftKey) {
+        if (active === first || active === modal) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
   });
 }
 
@@ -1032,14 +1301,14 @@ export function showJoinRoomModal(roomCode = '', passwordRequired = false) {
     passwordInput.value = '';
   }
 
-  showModal('joinRoomModal');
-
-  // Focus appropriate input
+  let initialFocus = null;
   if (passwordRequired && passwordInput) {
-    passwordInput.focus();
+    initialFocus = passwordInput;
   } else if (roomInput && !roomCode) {
-    roomInput.focus();
+    initialFocus = roomInput;
   }
+
+  showModal('joinRoomModal', { initialFocus });
 }
 
 /**
