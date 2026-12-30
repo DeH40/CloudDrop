@@ -5,7 +5,13 @@
 import { WebRTCManager } from './webrtc.js';
 import { cryptoManager } from './crypto.js';
 import * as ui from './ui.js';
-import { STORAGE_KEYS, SESSION_KEYS, ROOM, DEFAULT_SETTINGS, ERROR_CODES } from './config.js';
+import {
+  STORAGE_KEYS,
+  SESSION_KEYS,
+  ROOM,
+  DEFAULT_SETTINGS,
+  ERROR_CODES,
+} from './config.js';
 import { i18n } from './i18n.js';
 import { debugLog } from './logger.js';
 import { ChatMixin } from './chat.js';
@@ -17,7 +23,7 @@ const SET_PASSWORD_REJECTIONS = new Set([
   'FORBIDDEN',
   'PASSWORD_ALREADY_SET',
   'INVALID_PASSWORD_HASH',
-  'PASSWORD_REQUIRED'
+  'PASSWORD_REQUIRED',
 ]);
 
 class CloudDrop {
@@ -59,7 +65,9 @@ class CloudDrop {
     this.settings = this.loadSettings();
 
     // Theme handling
-    this.themeMediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    this.themeMediaQuery = window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
     this.handleSystemThemeChange = (e) => {
       if (this.settings.theme === 'system') {
         this.applyTheme(e.matches ? 'dark' : 'light');
@@ -67,7 +75,10 @@ class CloudDrop {
     };
     if (this.themeMediaQuery) {
       if (this.themeMediaQuery.addEventListener) {
-        this.themeMediaQuery.addEventListener('change', this.handleSystemThemeChange);
+        this.themeMediaQuery.addEventListener(
+          'change',
+          this.handleSystemThemeChange,
+        );
       } else if (this.themeMediaQuery.addListener) {
         this.themeMediaQuery.addListener(this.handleSystemThemeChange);
       }
@@ -178,11 +189,13 @@ class CloudDrop {
       this.identityChallenges.set(nonce, { resolve, timeout, peerId: peer.id });
 
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.ws.send(JSON.stringify({
-          type: 'identity-challenge',
-          to: peer.id,
-          data: { nonce }
-        }));
+        this.ws.send(
+          JSON.stringify({
+            type: 'identity-challenge',
+            to: peer.id,
+            data: { nonce },
+          }),
+        );
       } else {
         clearTimeout(timeout);
         this.identityChallenges.delete(nonce);
@@ -204,11 +217,13 @@ class CloudDrop {
     try {
       const signature = await cryptoManager.signIdentityChallenge(payload);
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.ws.send(JSON.stringify({
-          type: 'identity-response',
-          to: fromPeerId,
-          data: { nonce, signature }
-        }));
+        this.ws.send(
+          JSON.stringify({
+            type: 'identity-response',
+            to: fromPeerId,
+            data: { nonce, signature },
+          }),
+        );
       }
     } catch (e) {
       console.warn('[App] 身份签名失败:', e);
@@ -236,7 +251,11 @@ class CloudDrop {
     try {
       const myDeviceKey = await cryptoManager.getDevicePublicKey();
       const payload = `${nonce}:${myDeviceKey}`;
-      const valid = await cryptoManager.verifyIdentityChallenge(peer.deviceKey, payload, signature);
+      const valid = await cryptoManager.verifyIdentityChallenge(
+        peer.deviceKey,
+        payload,
+        signature,
+      );
       if (valid) this.verifiedPeers.add(fromPeerId);
       pending.resolve(valid);
     } catch (e) {
@@ -281,7 +300,10 @@ class CloudDrop {
     let setPasswordTimer = null;
     try {
       // Generate password hash for server
-      const passwordHash = await cryptoManager.hashPasswordForServer(password, roomCode);
+      const passwordHash = await cryptoManager.hashPasswordForServer(
+        password,
+        roomCode,
+      );
 
       // 本地先就绪密码状态（若房间已有密码，服务端会发 challenge 走 auth 流程）
       await cryptoManager.setRoomPassword(password, roomCode);
@@ -297,7 +319,10 @@ class CloudDrop {
 
       const result = await new Promise((resolve) => {
         this._setPasswordResolve = resolve;
-        setPasswordTimer = setTimeout(() => resolve({ success: false, error: 'TIMEOUT' }), 8000);
+        setPasswordTimer = setTimeout(
+          () => resolve({ success: false, error: 'TIMEOUT' }),
+          8000,
+        );
       });
       this._setPasswordPending = false;
       this._setPasswordResolve = null;
@@ -387,7 +412,10 @@ class CloudDrop {
 
     try {
       // Generate password hash (using normalized room code)
-      const passwordHash = await cryptoManager.hashPasswordForServer(password, normalizedRoomCode);
+      const passwordHash = await cryptoManager.hashPasswordForServer(
+        password,
+        normalizedRoomCode,
+      );
 
       // Set room password for client-side encryption
       await cryptoManager.setRoomPassword(password, normalizedRoomCode);
@@ -433,7 +461,10 @@ class CloudDrop {
   rememberSecureRoomSession(roomCode, password) {
     if (!roomCode || !password) return;
     try {
-      sessionStorage.setItem(SESSION_KEYS.SECURE_ROOM, JSON.stringify({ roomCode, password }));
+      sessionStorage.setItem(
+        SESSION_KEYS.SECURE_ROOM,
+        JSON.stringify({ roomCode, password }),
+      );
       debugLog('[App] 加密房间会话已记住:', roomCode);
     } catch (e) {
       // 隐私模式/存储被禁：退化为每次刷新手动输密码
@@ -459,7 +490,9 @@ class CloudDrop {
   async restoreSecureRoomSession(roomCode, requiresPassword) {
     let saved = null;
     try {
-      saved = JSON.parse(sessionStorage.getItem(SESSION_KEYS.SECURE_ROOM) || 'null');
+      saved = JSON.parse(
+        sessionStorage.getItem(SESSION_KEYS.SECURE_ROOM) || 'null',
+      );
     } catch (e) {
       saved = null;
     }
@@ -543,7 +576,10 @@ class CloudDrop {
       const requiresPassword = await this.checkRoomPassword(this.roomCode);
       // 刷新前已认证过的房间：用本标签页记住的密码直接重连，不再弹密码框。
       // 密码若已失效，服务端会回 PASSWORD_INCORRECT，届时清缓存并弹框
-      const restored = await this.restoreSecureRoomSession(this.roomCode, requiresPassword);
+      const restored = await this.restoreSecureRoomSession(
+        this.roomCode,
+        requiresPassword,
+      );
       if (restored) {
         this._restoredSecureSession = true;
       } else if (requiresPassword) {
@@ -589,24 +625,24 @@ class CloudDrop {
   registerModalPolicies() {
     // 关掉接收确认 = 拒绝，否则发送方会一直等到超时
     ui.registerModal('receiveModal', {
-      onDismiss: () => this.declineFileRequest()
+      onDismiss: () => this.declineFileRequest(),
     });
 
     // 等待确认中 / 传输中不允许误触遮罩或 Esc 关闭，必须显式取消
     ui.registerModal('transferModal', {
       dismissible: () => !this.currentTransfer && !this.pendingSend,
-      onDismiss: () => this.cancelCurrentTransfer()
+      onDismiss: () => this.cancelCurrentTransfer(),
     });
 
     // 关掉下载弹窗必须释放 Blob URL 并推进下载队列
     ui.registerModal('fileDownloadModal', {
-      onDismiss: () => this.cleanupDownloadModal()
+      onDismiss: () => this.cleanupDownloadModal(),
     });
 
     // 设密进行中不允许遮罩/Esc 关闭：房间已在切换，中途关窗会让用户
     // 以为操作被取消，而后台仍在把房间设为加密
     ui.registerModal('createSecureRoomModal', {
-      dismissible: () => !this._setPasswordPending
+      dismissible: () => !this._setPasswordPending,
     });
   }
 
@@ -621,7 +657,12 @@ class CloudDrop {
       confirmBtn.classList.toggle('is-busy', busy);
       confirmBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
     }
-    for (const id of ['createSecureRoomCancel', 'createSecureRoomClose', 'secureRoomCode', 'secureRoomPassword']) {
+    for (const id of [
+      'createSecureRoomCancel',
+      'createSecureRoomClose',
+      'secureRoomCode',
+      'secureRoomPassword',
+    ]) {
       const el = document.getElementById(id);
       if (el) el.disabled = busy;
     }
@@ -635,7 +676,9 @@ class CloudDrop {
     if (this.settings.enableNotifications) {
       // Check if browser supports notifications
       if (!('Notification' in window)) {
-        debugLog('[App] Browser does not support notifications, disabling setting');
+        debugLog(
+          '[App] Browser does not support notifications, disabling setting',
+        );
         this.updateSetting('enableNotifications', false);
         return;
       }
@@ -747,7 +790,7 @@ class CloudDrop {
            <rect y="16" width="36" height="8" fill="#FFCE00"/>`,
       ar: `<rect width="36" height="8" fill="#006C35"/>
            <rect y="8" width="36" height="8" fill="white"/>
-           <rect y="16" width="36" height="8" fill="#000"/>`
+           <rect y="16" width="36" height="8" fill="#000"/>`,
     };
 
     // Update current language code display
@@ -763,7 +806,7 @@ class CloudDrop {
       }
 
       // Update active state in menu
-      languageMenu.querySelectorAll('.language-menu-item').forEach(item => {
+      languageMenu.querySelectorAll('.language-menu-item').forEach((item) => {
         const lang = item.getAttribute('data-lang');
         item.classList.toggle('active', lang === currentLocale);
       });
@@ -786,7 +829,7 @@ class CloudDrop {
     });
 
     // Language menu item clicks
-    languageMenu.querySelectorAll('.language-menu-item').forEach(item => {
+    languageMenu.querySelectorAll('.language-menu-item').forEach((item) => {
       item.addEventListener('click', async () => {
         const lang = item.getAttribute('data-lang');
         if (lang && lang !== i18n.getCurrentLocale()) {
@@ -814,7 +857,7 @@ class CloudDrop {
         }
       }
       // 更新所有 peer 卡片的连接模式徽章（包括 connecting 状态）
-      document.querySelectorAll('.connection-mode-badge').forEach(badge => {
+      document.querySelectorAll('.connection-mode-badge').forEach((badge) => {
         const mode = badge.dataset.mode;
         const card = badge.closest('[data-peer-id]');
         if (card && mode) {
@@ -828,7 +871,8 @@ class CloudDrop {
   generateRoomCode() {
     const chars = ROOM.CODE_CHARS;
     let code = '';
-    for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    for (let i = 0; i < 6; i++)
+      code += chars[Math.floor(Math.random() * chars.length)];
     return code;
   }
 
@@ -883,7 +927,9 @@ class CloudDrop {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
 
-    const delay = Math.min(3000 * Math.pow(2, this.reconnectAttempts), 30000) + Math.random() * 1000;
+    const delay =
+      Math.min(3000 * Math.pow(2, this.reconnectAttempts), 30000) +
+      Math.random() * 1000;
     this.reconnectAttempts++;
 
     if (document.hidden) {
@@ -946,7 +992,11 @@ class CloudDrop {
       // - _setPasswordPending（创建流程）：先 join，再加入后经信令设密
       // - isSecureRoom + roomPasswordHash（已加密房间）：等 challenge 走 auth
       // - 其他：直接 join
-      if (!this.isSecureRoom || !this.roomPasswordHash || this._setPasswordPending) {
+      if (
+        !this.isSecureRoom ||
+        !this.roomPasswordHash ||
+        this._setPasswordPending
+      ) {
         this.sendJoinMessage();
       } else {
         // Secure room: waiting for challenge - add timeout fallback so we never
@@ -973,7 +1023,10 @@ class CloudDrop {
       if (message.type === 'error') {
         // 设密被拒：立即结束 createSecureRoom 的等待，由它统一提示并回落到
         // 密码输入流程；否则这里的通用处理会与 8 秒超时后的收尾互相打断
-        if (this._setPasswordResolve && SET_PASSWORD_REJECTIONS.has(message.error)) {
+        if (
+          this._setPasswordResolve &&
+          SET_PASSWORD_REJECTIONS.has(message.error)
+        ) {
           const resolve = this._setPasswordResolve;
           this._setPasswordResolve = null;
           resolve({ success: false, error: message.error });
@@ -997,13 +1050,21 @@ class CloudDrop {
             // 通知发送端主动降速（中继分块撞预算时避免持续重传）
             this.webrtc?.onServerRateLimit?.();
             // toast 限频：5 秒最多一条，防刷屏
-            if (!this._lastRateLimitToast || Date.now() - this._lastRateLimitToast > 5000) {
+            if (
+              !this._lastRateLimitToast ||
+              Date.now() - this._lastRateLimitToast > 5000
+            ) {
               this._lastRateLimitToast = Date.now();
               ui.showToast(i18n.t('errors.rateLimited'), 'warning');
             }
             break;
           default:
-            ui.showToast(i18n.t('errors.serverError', { error: message.error || 'UNKNOWN' }), 'error');
+            ui.showToast(
+              i18n.t('errors.serverError', {
+                error: message.error || 'UNKNOWN',
+              }),
+              'error',
+            );
         }
         return;
       }
@@ -1012,11 +1073,16 @@ class CloudDrop {
       if (message.type === 'challenge') {
         if (this.roomPasswordHash) {
           const nonce = message.data.nonce;
-          const response = await cryptoManager.calculateChallengeResponse(this.roomPasswordHash, nonce);
-          this.ws.send(JSON.stringify({
-            type: 'auth',
-            data: { response }
-          }));
+          const response = await cryptoManager.calculateChallengeResponse(
+            this.roomPasswordHash,
+            nonce,
+          );
+          this.ws.send(
+            JSON.stringify({
+              type: 'auth',
+              data: { response },
+            }),
+          );
         } else {
           // 无本地密码但房间已加密（如自动分配房间被他人设密）：
           // 服务端在 challenge 里携带了房间号，用它引导用户输入密码
@@ -1055,7 +1121,12 @@ class CloudDrop {
       if (event.code === 4001 || event.code === 4002) {
         // Password error - don't auto-reconnect
         ui.updateConnectionStatus('disconnected');
-        ui.showToast(event.code === 4001 ? i18n.t('room.passwordRequired') : i18n.t('room.passwordError'), 'error');
+        ui.showToast(
+          event.code === 4001
+            ? i18n.t('room.passwordRequired')
+            : i18n.t('room.passwordError'),
+          'error',
+        );
         this.clearRoomPassword();
         // 关闭旧 P2P 连接并清空设备列表：房间已被锁定，旧链路全部作废
         this.webrtc?.closeAll();
@@ -1085,7 +1156,9 @@ class CloudDrop {
     }
 
     this.webrtc = new WebRTCManager({
-      send: (msg) => this.ws.readyState === WebSocket.OPEN && this.ws.send(JSON.stringify(msg))
+      send: (msg) =>
+        this.ws.readyState === WebSocket.OPEN &&
+        this.ws.send(JSON.stringify(msg)),
     });
 
     // 应用用户设置到 WebRTC
@@ -1096,7 +1169,10 @@ class CloudDrop {
 
       // Update modal title to show actual transfer (in case it was "waiting for confirmation")
       const modalTitle = document.getElementById('modalTitle');
-      if (modalTitle && modalTitle.textContent === i18n.t('transfer.waitingConfirm')) {
+      if (
+        modalTitle &&
+        modalTitle.textContent === i18n.t('transfer.waitingConfirm')
+      ) {
         modalTitle.textContent = i18n.t('transfer.sending');
       }
 
@@ -1105,7 +1181,7 @@ class CloudDrop {
         fileSize: p.fileSize,
         percent: p.percent,
         speed: p.speed,
-        mode: isRelayMode ? 'relay' : 'p2p'
+        mode: isRelayMode ? 'relay' : 'p2p',
       });
     };
 
@@ -1129,10 +1205,14 @@ class CloudDrop {
           peerId,
           fileId: transfer.fileId,
           fileName: transfer.name,
-          direction: 'receive'
+          direction: 'receive',
         };
         const isRelayMode = this.webrtc.relayMode.get(peerId) || false;
-        ui.showReceivingModal(info.name, info.size, isRelayMode ? 'relay' : 'p2p');
+        ui.showReceivingModal(
+          info.name,
+          info.size,
+          isRelayMode ? 'relay' : 'p2p',
+        );
       }
     };
 
@@ -1151,11 +1231,15 @@ class CloudDrop {
           type: 'received',
           messageType: 'image',
           imageData: messageData.data,
-          timestamp: Date.now()
+          timestamp: Date.now(),
         });
       } else {
         const textContent = messageData.content || text;
-        this.saveMessage(peerId, { type: 'received', text: textContent, timestamp: Date.now() });
+        this.saveMessage(peerId, {
+          type: 'received',
+          text: textContent,
+          timestamp: Date.now(),
+        });
       }
 
       // If chat panel is open for this peer, update UI immediately
@@ -1179,14 +1263,17 @@ class CloudDrop {
         ui.showToast(i18n.t('chat.receivedImage', { name: peerName }), 'info');
       } else {
         const displayText = messageData.content || text;
-        ui.showToast(`${peerName}: ${displayText.substring(0, 30)}${displayText.length > 30 ? '...' : ''}`, 'info');
+        ui.showToast(
+          `${peerName}: ${displayText.substring(0, 30)}${displayText.length > 30 ? '...' : ''}`,
+          'info',
+        );
       }
 
       // Show browser notification if enabled
       if (this.settings.enableNotifications) {
         ui.showBrowserNotification({
           type: 'message',
-          senderName: peerName
+          senderName: peerName,
         });
       }
     };
@@ -1206,12 +1293,18 @@ class CloudDrop {
 
       // 接收侧：发送方在我们还没点「接受/拒绝」时撤回了请求，
       // 必须把「收到文件」确认框一起关掉，否则会一直挂着一个已失效的请求。
-      if (this.pendingFileRequest && this.pendingFileRequest.peerId === peerId) {
+      if (
+        this.pendingFileRequest &&
+        this.pendingFileRequest.peerId === peerId
+      ) {
         this.pendingFileRequest = null;
         ui.hideModal('receiveModal');
-        ui.showToast(i18n.t('transfer.senderCancelled', {
-          name: peer?.name || i18n.t('deviceTypes.unknown')
-        }), 'info');
+        ui.showToast(
+          i18n.t('transfer.senderCancelled', {
+            name: peer?.name || i18n.t('deviceTypes.unknown'),
+          }),
+          'info',
+        );
         this.currentTransfer = null;
         return;
       }
@@ -1228,7 +1321,10 @@ class CloudDrop {
     // Transfer failed callback (incomplete/corrupt data - never deliver silently)
     this.webrtc.onTransferFailed = (peerId, fileId, fileName, reason) => {
       ui.hideModal('transferModal');
-      ui.showToast(i18n.t('transfer.transferIncomplete', { name: fileName }), 'error');
+      ui.showToast(
+        i18n.t('transfer.transferIncomplete', { name: fileName }),
+        'error',
+      );
       this.currentTransfer = null;
     };
 
@@ -1283,26 +1379,33 @@ class CloudDrop {
 
   sendJoinMessage() {
     // 携带持久设备身份公钥，供对方做防伪造信任验证
-    cryptoManager.getDevicePublicKey().then(deviceKey => {
-      this.ws.send(JSON.stringify({
-        type: 'join',
-        data: {
-          name: this.deviceName,
-          deviceType: this.deviceType,
-          browserInfo: this.browserInfo,
-          deviceKey
-        }
-      }));
-    }).catch(() => {
-      this.ws.send(JSON.stringify({
-        type: 'join',
-        data: {
-          name: this.deviceName,
-          deviceType: this.deviceType,
-          browserInfo: this.browserInfo
-        }
-      }));
-    });
+    cryptoManager
+      .getDevicePublicKey()
+      .then((deviceKey) => {
+        this.ws.send(
+          JSON.stringify({
+            type: 'join',
+            data: {
+              name: this.deviceName,
+              deviceType: this.deviceType,
+              browserInfo: this.browserInfo,
+              deviceKey,
+            },
+          }),
+        );
+      })
+      .catch(() => {
+        this.ws.send(
+          JSON.stringify({
+            type: 'join',
+            data: {
+              name: this.deviceName,
+              deviceType: this.deviceType,
+              browserInfo: this.browserInfo,
+            },
+          }),
+        );
+      });
   }
 
   handleSignaling(msg) {
@@ -1333,11 +1436,17 @@ class CloudDrop {
         if (this._setPasswordPending && this.roomPasswordHash && this.ws) {
           debugLog('[App] 已加入房间，延迟发送 set-password');
           setTimeout(() => {
-            if (this._setPasswordPending && this.ws && this.ws.readyState === WebSocket.OPEN) {
-              this.ws.send(JSON.stringify({
-                type: 'set-password',
-                data: { passwordHash: this.roomPasswordHash }
-              }));
+            if (
+              this._setPasswordPending &&
+              this.ws &&
+              this.ws.readyState === WebSocket.OPEN
+            ) {
+              this.ws.send(
+                JSON.stringify({
+                  type: 'set-password',
+                  data: { passwordHash: this.roomPasswordHash },
+                }),
+              );
             }
           }, 3200);
         }
@@ -1350,7 +1459,7 @@ class CloudDrop {
           this.updateRoomDisplay();
           debugLog('[Signaling] Room code:', this.roomCode);
         }
-        msg.peers?.forEach(p => this.addPeer(p));
+        msg.peers?.forEach((p) => this.addPeer(p));
 
         // Show room info hint if no peers (help users understand they need to share room code)
         if (!msg.peers || msg.peers.length === 0) {
@@ -1360,13 +1469,20 @@ class CloudDrop {
 
           if (!hasExplicitRoom) {
             // Auto-assigned room - show a hint about sharing
-            ui.showToast(i18n.t('room.autoAssigned', { room: this.roomCode }), 'info', 5000);
+            ui.showToast(
+              i18n.t('room.autoAssigned', { room: this.roomCode }),
+              'info',
+              5000,
+            );
           }
         }
         break;
       case 'peer-joined':
         this.addPeer(msg.data);
-        ui.showToast(i18n.t('toast.peerJoined', { name: msg.data.name }), 'info');
+        ui.showToast(
+          i18n.t('toast.peerJoined', { name: msg.data.name }),
+          'info',
+        );
         break;
       case 'peer-left':
         this.removePeer(msg.data.id);
@@ -1384,7 +1500,9 @@ class CloudDrop {
         // 按 peer 串行排队：chunk 解密/落盘完成后才处理后续 file-end
         // 捕获当时的 manager，避免重连后旧消息落入新管理器
         const mgr = this.webrtc;
-        this.enqueuePeerMessage(msg.from, () => mgr.handleRelayData(msg.from, msg.data));
+        this.enqueuePeerMessage(msg.from, () =>
+          mgr.handleRelayData(msg.from, msg.data),
+        );
         break;
       }
       case 'key-exchange':
@@ -1395,7 +1513,11 @@ class CloudDrop {
         break;
       case 'set-password-result':
         if (this._setPasswordResolve) {
-          this._setPasswordResolve(msg.success ? { success: true } : { success: false, error: msg.error || 'FAILED' });
+          this._setPasswordResolve(
+            msg.success
+              ? { success: true }
+              : { success: false, error: msg.error || 'FAILED' },
+          );
         }
         break;
       case 'room-locked':
@@ -1445,21 +1567,31 @@ class CloudDrop {
       : data.size;
 
     // Store pending request info（并发请求时用局部引用避免串号）
-    const request = { peerId, fileId: isBatch ? data.batchId : data.fileId, data, isBatch };
+    const request = {
+      peerId,
+      fileId: isBatch ? data.batchId : data.fileId,
+      data,
+      isBatch,
+    };
     this.pendingFileRequest = request;
 
     // Check if this device is trusted - auto-accept if so
-    if (peer && await this.isDeviceTrusted(peer)) {
+    if (peer && (await this.isDeviceTrusted(peer))) {
       // 密钥指纹信任：先验证对方确实持有设备私钥，防公钥抄袭伪造
       const verified = await this.verifyPeerIdentity(peer);
       if (verified) {
         debugLog(`[App] Auto-accepting file from trusted device: ${peer.name}`);
-        ui.showToast(i18n.t('toast.autoAccepting', { name: peer.name, file: displayName }), 'info');
+        ui.showToast(
+          i18n.t('toast.autoAccepting', { name: peer.name, file: displayName }),
+          'info',
+        );
         this.acceptFileRequest(request);
         return;
       }
       // 验证失败/超时：降级为人工确认（安全兑底）
-      console.warn(`[App] Trusted device identity verification failed for ${peer.name}, falling back to manual confirm`);
+      console.warn(
+        `[App] Trusted device identity verification failed for ${peer.name}, falling back to manual confirm`,
+      );
     }
 
     // Update the receive modal with detailed info
@@ -1469,7 +1601,7 @@ class CloudDrop {
       senderBrowserInfo: peer?.browserInfo,
       fileName: displayName,
       fileSize: displaySize,
-      mode: isRelayMode ? 'relay' : 'p2p'
+      mode: isRelayMode ? 'relay' : 'p2p',
     });
 
     // Trigger notification (vibration)
@@ -1480,7 +1612,7 @@ class CloudDrop {
       ui.showBrowserNotification({
         type: 'file',
         senderName: peer?.name || i18n.t('deviceTypes.unknown'),
-        fileName: displayName
+        fileName: displayName,
       });
     }
 
@@ -1510,7 +1642,7 @@ class CloudDrop {
         name: data.name,
         size: data.size,
         mimeType: data.mimeType,
-        totalChunks: data.totalChunks
+        totalChunks: data.totalChunks,
       });
     }
 
@@ -1518,13 +1650,17 @@ class CloudDrop {
     this.currentTransfer = {
       peerId,
       fileId,
-      fileName: isBatch ? i18n.t('transfer.fileCount', { count: data.files.length }) : data.name,
-      direction: 'receive'
+      fileName: isBatch
+        ? i18n.t('transfer.fileCount', { count: data.files.length })
+        : data.name,
+      direction: 'receive',
     };
 
     // Hide confirmation, show receiving progress
     ui.hideModal('receiveModal');
-    const isRelayMode = data.transferMode === 'relay' || (isBatch && data.files[0]?.transferMode === 'relay');
+    const isRelayMode =
+      data.transferMode === 'relay' ||
+      (isBatch && data.files[0]?.transferMode === 'relay');
 
     if (isBatch) {
       // 批量：后续每个文件的 file-start 会自行建立传输状态（confirmed 直接开始）
@@ -1532,7 +1668,7 @@ class CloudDrop {
       ui.showReceivingModal(
         i18n.t('transfer.fileCount', { count: data.files.length }),
         totalSize,
-        isRelayMode ? 'relay' : 'p2p'
+        isRelayMode ? 'relay' : 'p2p',
       );
       this.pendingFileRequest = null;
       return;
@@ -1550,7 +1686,7 @@ class CloudDrop {
       chunks: [],
       received: 0,
       startTime: Date.now(),
-      confirmed: true
+      confirmed: true,
     });
 
     this.pendingFileRequest = null;
@@ -1626,7 +1762,9 @@ class CloudDrop {
 
   addPeer(peer) {
     this.peers.set(peer.id, peer);
-    ui.addPeerToGrid(peer, document.getElementById('peersGrid'), (p, e) => this.onPeerClick(p, e));
+    ui.addPeerToGrid(peer, document.getElementById('peersGrid'), (p, e) =>
+      this.onPeerClick(p, e),
+    );
 
     // Check if this device is trusted and show badge
     this.isDeviceTrusted(peer).then(async (trusted) => {
@@ -1639,7 +1777,10 @@ class CloudDrop {
         const changed = await this.detectKeyChange(peer);
         if (changed) {
           ui.updatePeerKeyWarning(peer.id, true);
-          ui.showToast(i18n.t('transfer.keyChangedToast', { name: peer.name }), 'warning');
+          ui.showToast(
+            i18n.t('transfer.keyChangedToast', { name: peer.name }),
+            'warning',
+          );
         }
       }
     });
@@ -1660,14 +1801,21 @@ class CloudDrop {
     const peer = this.peers.get(peerId);
     if (!peer) return;
 
-    const info = await cryptoManager.computeFullVerification(peerId, peer.deviceKey);
+    const info = await cryptoManager.computeFullVerification(
+      peerId,
+      peer.deviceKey,
+    );
     if (!info) {
       ui.showToast(i18n.t('transfer.safetyCodeUnavailable'), 'warning');
       return;
     }
 
     // 安全词按界面语言取常用词表（动态加载）；无词表的语言回退英文
-    const words = await cryptoManager.computeSafetyWords(peerId, peer.deviceKey, i18n.getCurrentLocale());
+    const words = await cryptoManager.computeSafetyWords(
+      peerId,
+      peer.deviceKey,
+      i18n.getCurrentLocale(),
+    );
 
     this._verifyPeerId = peerId;
     ui.fillVerificationModal(peer.name, { ...info, words: words || [] });
@@ -1680,7 +1828,10 @@ class CloudDrop {
   async updatePeerSafetyCode(peerId) {
     try {
       const peer = this.peers.get(peerId);
-      const code = await cryptoManager.computeSafetyCode(peerId, peer?.deviceKey || null);
+      const code = await cryptoManager.computeSafetyCode(
+        peerId,
+        peer?.deviceKey || null,
+      );
       if (code) ui.updatePeerSafetyCode(peerId, code);
     } catch (e) {
       console.warn('[App] 安全码计算失败:', e);
@@ -1689,7 +1840,8 @@ class CloudDrop {
 
   removePeer(peerId) {
     const peer = this.peers.get(peerId);
-    if (peer) ui.showToast(i18n.t('toast.peerLeft', { name: peer.name }), 'info');
+    if (peer)
+      ui.showToast(i18n.t('toast.peerLeft', { name: peer.name }), 'info');
     this.peers.delete(peerId);
     ui.removePeerFromGrid(peerId, document.getElementById('peersGrid'));
     this.peerMsgQueues.delete(peerId);
@@ -1707,10 +1859,12 @@ class CloudDrop {
 
     // Broadcast name change to all peers
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({
-        type: 'name-changed',
-        data: { name: newName }
-      }));
+      this.ws.send(
+        JSON.stringify({
+          type: 'name-changed',
+          data: { name: newName },
+        }),
+      );
     }
 
     ui.showToast(i18n.t('deviceName.updated'), 'success');
@@ -1767,12 +1921,19 @@ class CloudDrop {
     }
 
     // 多文件：一次确认框，确认后逐个传输
-    this.showWaitingForConfirmation(peerName, i18n.t('transfer.fileCount', { count: files.length }), peerId);
+    this.showWaitingForConfirmation(
+      peerName,
+      i18n.t('transfer.fileCount', { count: files.length }),
+      peerId,
+    );
 
     try {
       await this.webrtc.sendFiles(peerId, files);
       ui.hideModal('transferModal');
-      ui.showToast(i18n.t('toast.filesSent', { count: files.length }), 'success');
+      ui.showToast(
+        i18n.t('toast.filesSent', { count: files.length }),
+        'success',
+      );
     } catch (e) {
       this.handleSendError(e, peerName);
     } finally {
@@ -1811,7 +1972,10 @@ class CloudDrop {
     ui.hideModal('transferModal');
     switch (e.message) {
       case ERROR_CODES.FILE_DECLINED:
-        ui.showToast(i18n.t('toast.fileDeclined', { name: peerName }), 'warning');
+        ui.showToast(
+          i18n.t('toast.fileDeclined', { name: peerName }),
+          'warning',
+        );
         break;
       case ERROR_CODES.FILE_TIMEOUT:
         ui.showToast(i18n.t('toast.fileTimeout'), 'warning');
@@ -1834,9 +1998,14 @@ class CloudDrop {
     // 记录「等待对方确认」状态：用于阻止误触关闭，并让取消能撤回请求
     this.pendingSend = peerId ? { peerId } : null;
 
-    document.getElementById('modalTitle').textContent = i18n.t('transfer.waitingConfirm');
+    document.getElementById('modalTitle').textContent = i18n.t(
+      'transfer.waitingConfirm',
+    );
     document.getElementById('transferFileName').textContent = fileName;
-    document.getElementById('transferFileSize').textContent = i18n.t('transfer.waitingFor', { name: peerName });
+    document.getElementById('transferFileSize').textContent = i18n.t(
+      'transfer.waitingFor',
+      { name: peerName },
+    );
     document.getElementById('transferProgress').style.width = '0%';
     document.getElementById('transferPercent').textContent = '';
     document.getElementById('transferSpeed').textContent = '';
@@ -1861,7 +2030,9 @@ class CloudDrop {
     if (modal && modal.classList.contains('active')) {
       // 弹窗正在展示：入队，等待用户处理完当前文件
       this.downloadQueue.push({ fileName, blob });
-      debugLog(`[App] 下载弹窗排队: ${fileName}（队列 ${this.downloadQueue.length}）`);
+      debugLog(
+        `[App] 下载弹窗排队: ${fileName}（队列 ${this.downloadQueue.length}）`,
+      );
       return;
     }
 
@@ -1874,7 +2045,9 @@ class CloudDrop {
 
     // Update modal content
     document.getElementById('downloadFileName').textContent = fileName;
-    document.getElementById('downloadFileSize').textContent = ui.formatFileSize(blob.size);
+    document.getElementById('downloadFileSize').textContent = ui.formatFileSize(
+      blob.size,
+    );
 
     // Set download link
     const downloadBtn = document.getElementById('downloadFileBtn');
@@ -1902,7 +2075,10 @@ class CloudDrop {
     // 展示队列中的下一个文件
     const next = this.downloadQueue.shift();
     if (next) {
-      setTimeout(() => this.showFileDownloadModal(next.fileName, next.blob), 300);
+      setTimeout(
+        () => this.showFileDownloadModal(next.fileName, next.blob),
+        300,
+      );
     }
   }
 
@@ -1950,9 +2126,6 @@ class CloudDrop {
     }
   }
 
-
-
-
   /**
    * Send an image message
    * @param {string} peerId - Target peer ID
@@ -1986,8 +2159,6 @@ class CloudDrop {
     modal.classList.remove('active');
   }
 
-
-
   /**
    * 渲染聊天历史：新消息增量追加，状态变更/面板切换时全量重建
    * @param {string} peerId
@@ -2006,14 +2177,14 @@ class CloudDrop {
    * @param {HTMLElement} btn - Copy button element for feedback
    */
 
-
-
   setupEventListeners() {
     const app = document.getElementById('app');
     let dragCounter = 0;
 
     // 页面恢复可见时重连（配合 scheduleReconnect 的退避暂停）
-    document.addEventListener('visibilitychange', () => this.handleVisibilityChange());
+    document.addEventListener('visibilitychange', () =>
+      this.handleVisibilityChange(),
+    );
 
     // 点击设备卡片上的快速安全码 → 打开完整验证弹窗
     document.getElementById('peersGrid')?.addEventListener('click', (e) => {
@@ -2024,24 +2195,33 @@ class CloudDrop {
     });
 
     // 完整验证弹窗按钮
-    document.getElementById('peerVerifyConfirm')?.addEventListener('click', async () => {
-      const peerId = this._verifyPeerId;
-      const peer = this.peers.get(peerId);
-      if (peer) {
-        await this.trustDevice(peer);
-        ui.showToast(i18n.t('verify.trustedPinned', { name: peer.name }), 'success');
-      }
-      ui.hideModal('peerVerifyModal');
-      this._verifyPeerId = null;
-    });
-    document.getElementById('peerVerifyCancel')?.addEventListener('click', () => {
-      ui.hideModal('peerVerifyModal');
-      this._verifyPeerId = null;
-    });
-    document.getElementById('peerVerifyClose')?.addEventListener('click', () => {
-      ui.hideModal('peerVerifyModal');
-      this._verifyPeerId = null;
-    });
+    document
+      .getElementById('peerVerifyConfirm')
+      ?.addEventListener('click', async () => {
+        const peerId = this._verifyPeerId;
+        const peer = this.peers.get(peerId);
+        if (peer) {
+          await this.trustDevice(peer);
+          ui.showToast(
+            i18n.t('verify.trustedPinned', { name: peer.name }),
+            'success',
+          );
+        }
+        ui.hideModal('peerVerifyModal');
+        this._verifyPeerId = null;
+      });
+    document
+      .getElementById('peerVerifyCancel')
+      ?.addEventListener('click', () => {
+        ui.hideModal('peerVerifyModal');
+        this._verifyPeerId = null;
+      });
+    document
+      .getElementById('peerVerifyClose')
+      ?.addEventListener('click', () => {
+        ui.hideModal('peerVerifyModal');
+        this._verifyPeerId = null;
+      });
 
     app.addEventListener('dragenter', (e) => {
       e.preventDefault();
@@ -2086,35 +2266,44 @@ class CloudDrop {
       document.getElementById('nameInput').focus();
     });
 
-    document.getElementById('editNameConfirm')?.addEventListener('click', () => {
-      const newName = document.getElementById('nameInput').value.trim();
-      if (newName && newName !== this.deviceName) {
-        this.updateDeviceName(newName);
-      }
-      ui.hideModal('editNameModal');
-    });
+    document
+      .getElementById('editNameConfirm')
+      ?.addEventListener('click', () => {
+        const newName = document.getElementById('nameInput').value.trim();
+        if (newName && newName !== this.deviceName) {
+          this.updateDeviceName(newName);
+        }
+        ui.hideModal('editNameModal');
+      });
 
     document.getElementById('editNameCancel')?.addEventListener('click', () => {
       ui.hideModal('editNameModal');
     });
 
-    document.getElementById('editNameModalClose')?.addEventListener('click', () => {
-      ui.hideModal('editNameModal');
-    });
+    document
+      .getElementById('editNameModalClose')
+      ?.addEventListener('click', () => {
+        ui.hideModal('editNameModal');
+      });
 
     // Refresh room button - generate new room code
-    document.getElementById('refreshRoomBtn')?.addEventListener('click', async () => {
-      // Generate new room code
-      const newRoomCode = this.generateRoomCode();
+    document
+      .getElementById('refreshRoomBtn')
+      ?.addEventListener('click', async () => {
+        // Generate new room code
+        const newRoomCode = this.generateRoomCode();
 
-      // Clear room password since it's a new room
-      this.clearRoomPassword();
+        // Clear room password since it's a new room
+        this.clearRoomPassword();
 
-      // Switch to new room
-      this.switchRoom(newRoomCode);
-      this.triggerHaptic('medium');
-      ui.showToast(i18n.t('room.switchedToRoom', { room: newRoomCode }), 'success');
-    });
+        // Switch to new room
+        this.switchRoom(newRoomCode);
+        this.triggerHaptic('medium');
+        ui.showToast(
+          i18n.t('room.switchedToRoom', { room: newRoomCode }),
+          'success',
+        );
+      });
 
     // Join room button
     document.getElementById('joinRoomBtn')?.addEventListener('click', () => {
@@ -2123,43 +2312,24 @@ class CloudDrop {
     });
 
     // Join room modal
-    document.getElementById('joinRoomModalClose')?.addEventListener('click', () => ui.hideModal('joinRoomModal'));
-    document.getElementById('joinRoomCancel')?.addEventListener('click', () => ui.hideModal('joinRoomModal'));
-    document.getElementById('joinRoomConfirm')?.addEventListener('click', async () => {
-      const code = document.getElementById('roomInput').value.trim();
-      const password = document.getElementById('joinRoomPassword').value;
-
-      if (!code) {
-        ui.showToast(i18n.t('room.placeholder'), 'error');
-        return;
-      }
-
-      // If password is provided, join secure room
-      if (password) {
-        const success = await this.joinSecureRoom(code, password);
-        if (success) {
-          ui.hideModal('joinRoomModal');
-          // Use switchRoom to avoid page refresh (preserves password in memory)
-          this.switchRoom(code.toUpperCase());
-        }
-      } else {
-        // Check if room requires password
-        const requiresPassword = await this.checkRoomPassword(code);
-        if (requiresPassword) {
-          // Show password input
-          ui.showJoinRoomPasswordSection();
-          ui.showToast(i18n.t('room.passwordRequired'), 'warning');
-        } else {
-          // Regular room join (no password needed, can use page refresh)
-          this.joinRoom(code);
-        }
-      }
-    });
-    document.getElementById('roomInput')?.addEventListener('keydown', async (e) => {
-      if (e.key === 'Enter') {
+    document
+      .getElementById('joinRoomModalClose')
+      ?.addEventListener('click', () => ui.hideModal('joinRoomModal'));
+    document
+      .getElementById('joinRoomCancel')
+      ?.addEventListener('click', () => ui.hideModal('joinRoomModal'));
+    document
+      .getElementById('joinRoomConfirm')
+      ?.addEventListener('click', async () => {
         const code = document.getElementById('roomInput').value.trim();
         const password = document.getElementById('joinRoomPassword').value;
 
+        if (!code) {
+          ui.showToast(i18n.t('room.placeholder'), 'error');
+          return;
+        }
+
+        // If password is provided, join secure room
         if (password) {
           const success = await this.joinSecureRoom(code, password);
           if (success) {
@@ -2168,23 +2338,52 @@ class CloudDrop {
             this.switchRoom(code.toUpperCase());
           }
         } else {
+          // Check if room requires password
           const requiresPassword = await this.checkRoomPassword(code);
           if (requiresPassword) {
+            // Show password input
             ui.showJoinRoomPasswordSection();
             ui.showToast(i18n.t('room.passwordRequired'), 'warning');
           } else {
+            // Regular room join (no password needed, can use page refresh)
             this.joinRoom(code);
           }
         }
-      }
-    });
+      });
+    document
+      .getElementById('roomInput')
+      ?.addEventListener('keydown', async (e) => {
+        if (e.key === 'Enter') {
+          const code = document.getElementById('roomInput').value.trim();
+          const password = document.getElementById('joinRoomPassword').value;
+
+          if (password) {
+            const success = await this.joinSecureRoom(code, password);
+            if (success) {
+              ui.hideModal('joinRoomModal');
+              // Use switchRoom to avoid page refresh (preserves password in memory)
+              this.switchRoom(code.toUpperCase());
+            }
+          } else {
+            const requiresPassword = await this.checkRoomPassword(code);
+            if (requiresPassword) {
+              ui.showJoinRoomPasswordSection();
+              ui.showToast(i18n.t('room.passwordRequired'), 'warning');
+            } else {
+              this.joinRoom(code);
+            }
+          }
+        }
+      });
 
     // Password toggle for join room modal
-    document.getElementById('joinPasswordToggle')?.addEventListener('click', () => {
-      const passwordInput = document.getElementById('joinRoomPassword');
-      const isPassword = passwordInput.type === 'password';
-      passwordInput.type = isPassword ? 'text' : 'password';
-    });
+    document
+      .getElementById('joinPasswordToggle')
+      ?.addEventListener('click', () => {
+        const passwordInput = document.getElementById('joinRoomPassword');
+        const isPassword = passwordInput.type === 'password';
+        passwordInput.type = isPassword ? 'text' : 'password';
+      });
 
     // Room lock icon click - create secure room or show info
     document.getElementById('roomLockIcon')?.addEventListener('click', () => {
@@ -2203,56 +2402,69 @@ class CloudDrop {
     });
 
     // Create secure room modal
-    document.getElementById('createSecureRoomClose')?.addEventListener('click', () => ui.hideModal('createSecureRoomModal'));
-    document.getElementById('createSecureRoomCancel')?.addEventListener('click', () => ui.hideModal('createSecureRoomModal'));
-    document.getElementById('createSecureRoomConfirm')?.addEventListener('click', async () => {
-      // 设密要等服务端"在场满 3 秒"，期间必须挡住二次提交：
-      // 重复走一遍 switchRoom 会丢弃第一次的等待并被已设密的房间拒绝
-      if (this._setPasswordPending) return;
+    document
+      .getElementById('createSecureRoomClose')
+      ?.addEventListener('click', () => ui.hideModal('createSecureRoomModal'));
+    document
+      .getElementById('createSecureRoomCancel')
+      ?.addEventListener('click', () => ui.hideModal('createSecureRoomModal'));
+    document
+      .getElementById('createSecureRoomConfirm')
+      ?.addEventListener('click', async () => {
+        // 设密要等服务端"在场满 3 秒"，期间必须挡住二次提交：
+        // 重复走一遍 switchRoom 会丢弃第一次的等待并被已设密的房间拒绝
+        if (this._setPasswordPending) return;
 
-      const roomCode = document.getElementById('secureRoomCode').value.trim().toUpperCase();
-      const password = document.getElementById('secureRoomPassword').value;
+        const roomCode = document
+          .getElementById('secureRoomCode')
+          .value.trim()
+          .toUpperCase();
+        const password = document.getElementById('secureRoomPassword').value;
 
-      if (!roomCode) {
-        ui.showToast(i18n.t('room.roomCodePlaceholder'), 'error');
-        return;
-      }
-
-      if (!password || password.length < 6) {
-        ui.showToast(i18n.t('room.passwordMinLength'), 'error');
-        return;
-      }
-
-      this.setSecureCreateBusy(true);
-      try {
-        const success = await this.createSecureRoom(roomCode, password);
-        if (success) {
-          ui.hideModal('createSecureRoomModal');
-          ui.showToast(i18n.t('room.createSuccess'), 'success');
-          // 房间切换由 createSecureRoom 内部完成（加入后通过房间内信令设置密码）
+        if (!roomCode) {
+          ui.showToast(i18n.t('room.roomCodePlaceholder'), 'error');
+          return;
         }
-      } finally {
-        this.setSecureCreateBusy(false);
-      }
-    });
+
+        if (!password || password.length < 6) {
+          ui.showToast(i18n.t('room.passwordMinLength'), 'error');
+          return;
+        }
+
+        this.setSecureCreateBusy(true);
+        try {
+          const success = await this.createSecureRoom(roomCode, password);
+          if (success) {
+            ui.hideModal('createSecureRoomModal');
+            ui.showToast(i18n.t('room.createSuccess'), 'success');
+            // 房间切换由 createSecureRoom 内部完成（加入后通过房间内信令设置密码）
+          }
+        } finally {
+          this.setSecureCreateBusy(false);
+        }
+      });
 
     // Password toggle for create secure room modal
-    document.getElementById('createPasswordToggle')?.addEventListener('click', () => {
-      const passwordInput = document.getElementById('secureRoomPassword');
-      const isPassword = passwordInput.type === 'password';
-      passwordInput.type = isPassword ? 'text' : 'password';
-    });
+    document
+      .getElementById('createPasswordToggle')
+      ?.addEventListener('click', () => {
+        const passwordInput = document.getElementById('secureRoomPassword');
+        const isPassword = passwordInput.type === 'password';
+        passwordInput.type = isPassword ? 'text' : 'password';
+      });
 
     // Password strength indicator
-    document.getElementById('secureRoomPassword')?.addEventListener('input', (e) => {
-      const password = e.target.value;
-      if (password.length > 0) {
-        const strength = this.calculatePasswordStrength(password);
-        ui.showPasswordStrength(strength);
-      } else {
-        ui.hidePasswordStrength();
-      }
-    });
+    document
+      .getElementById('secureRoomPassword')
+      ?.addEventListener('input', (e) => {
+        const password = e.target.value;
+        if (password.length > 0) {
+          const strength = this.calculatePasswordStrength(password);
+          ui.showPasswordStrength(strength);
+        } else {
+          ui.hidePasswordStrength();
+        }
+      });
 
     // Modal close buttons
     document.getElementById('modalClose')?.addEventListener('click', () => {
@@ -2266,9 +2478,11 @@ class CloudDrop {
       this.triggerHaptic('medium');
       this.cancelCurrentTransfer();
     });
-    document.getElementById('receiveModalClose')?.addEventListener('click', () => {
-      this.declineFileRequest();
-    });
+    document
+      .getElementById('receiveModalClose')
+      ?.addEventListener('click', () => {
+        this.declineFileRequest();
+      });
     document.getElementById('receiveDecline')?.addEventListener('click', () => {
       this.triggerHaptic('light');
       this.declineFileRequest();
@@ -2277,14 +2491,20 @@ class CloudDrop {
       this.triggerHaptic('medium');
       this.acceptFileRequest();
     });
-    document.getElementById('receiveAlwaysAccept')?.addEventListener('click', () => {
-      this.triggerHaptic('medium');
-      this.acceptAndTrustDevice();
-    });
+    document
+      .getElementById('receiveAlwaysAccept')
+      ?.addEventListener('click', () => {
+        this.triggerHaptic('medium');
+        this.acceptAndTrustDevice();
+      });
 
     // Text modal
-    document.getElementById('textModalClose')?.addEventListener('click', () => ui.hideModal('textModal'));
-    document.getElementById('textCancel')?.addEventListener('click', () => ui.hideModal('textModal'));
+    document
+      .getElementById('textModalClose')
+      ?.addEventListener('click', () => ui.hideModal('textModal'));
+    document
+      .getElementById('textCancel')
+      ?.addEventListener('click', () => ui.hideModal('textModal'));
     document.getElementById('textSend')?.addEventListener('click', async () => {
       const text = document.getElementById('textInput').value.trim();
       if (text && this.selectedPeer) {
@@ -2298,8 +2518,12 @@ class CloudDrop {
     });
 
     // Received text modal
-    document.getElementById('receivedTextModalClose')?.addEventListener('click', () => ui.hideModal('receivedTextModal'));
-    document.getElementById('closeReceivedText')?.addEventListener('click', () => ui.hideModal('receivedTextModal'));
+    document
+      .getElementById('receivedTextModalClose')
+      ?.addEventListener('click', () => ui.hideModal('receivedTextModal'));
+    document
+      .getElementById('closeReceivedText')
+      ?.addEventListener('click', () => ui.hideModal('receivedTextModal'));
     document.getElementById('copyText')?.addEventListener('click', () => {
       const text = document.getElementById('receivedText').textContent;
       navigator.clipboard.writeText(text);
@@ -2307,68 +2531,91 @@ class CloudDrop {
     });
 
     // File download modal
-    document.getElementById('fileDownloadModalClose')?.addEventListener('click', () => this.cleanupDownloadModal());
-    document.getElementById('downloadFileClose')?.addEventListener('click', () => this.cleanupDownloadModal());
-    document.getElementById('downloadFileBtn')?.addEventListener('click', () => {
-      // Show success toast after user clicks download
-      ui.showToast(i18n.t('download.saved', { name: this._pendingDownloadName }), 'success');
-      // Delay cleanup to allow download to start
-      setTimeout(() => this.cleanupDownloadModal(), 500);
-    });
+    document
+      .getElementById('fileDownloadModalClose')
+      ?.addEventListener('click', () => this.cleanupDownloadModal());
+    document
+      .getElementById('downloadFileClose')
+      ?.addEventListener('click', () => this.cleanupDownloadModal());
+    document
+      .getElementById('downloadFileBtn')
+      ?.addEventListener('click', () => {
+        // Show success toast after user clicks download
+        ui.showToast(
+          i18n.t('download.saved', { name: this._pendingDownloadName }),
+          'success',
+        );
+        // Delay cleanup to allow download to start
+        setTimeout(() => this.cleanupDownloadModal(), 500);
+      });
 
     // Chat panel events
-    document.getElementById('closeChatPanel')?.addEventListener('click', () => this.closeChatPanel());
+    document
+      .getElementById('closeChatPanel')
+      ?.addEventListener('click', () => this.closeChatPanel());
 
-    document.getElementById('sendChatMessage')?.addEventListener('click', async () => {
-      if (!this.currentChatPeer) return;
-      const input = document.getElementById('chatInput');
-      const btn = document.getElementById('sendChatMessage');
-      const text = input.value.trim();
-      if (!text) return;
+    document
+      .getElementById('sendChatMessage')
+      ?.addEventListener('click', async () => {
+        if (!this.currentChatPeer) return;
+        const input = document.getElementById('chatInput');
+        const btn = document.getElementById('sendChatMessage');
+        const text = input.value.trim();
+        if (!text) return;
 
-      // Optimistic UI: show message immediately with sending state
-      const tempMessage = { type: 'sent', text, timestamp: Date.now(), sending: true };
-      this.saveMessage(this.currentChatPeer.id, tempMessage);
-      this.renderChatHistory(this.currentChatPeer.id);
-
-      // Disable input and show loading state
-      input.value = '';
-      input.disabled = true;
-      btn.disabled = true;
-      btn.classList.add('sending');
-
-      try {
-        await this.webrtc.sendText(this.currentChatPeer.id, text);
-        // Mark message as sent
-        tempMessage.sending = false;
+        // Optimistic UI: show message immediately with sending state
+        const tempMessage = {
+          type: 'sent',
+          text,
+          timestamp: Date.now(),
+          sending: true,
+        };
+        this.saveMessage(this.currentChatPeer.id, tempMessage);
         this.renderChatHistory(this.currentChatPeer.id);
-      } catch (e) {
-        // Mark message as failed
-        tempMessage.failed = true;
-        tempMessage.sending = false;
-        this.renderChatHistory(this.currentChatPeer.id);
-        ui.showToast(i18n.t('toast.sendFailed', { error: e.message }), 'error');
-      } finally {
-        // Re-enable input
-        input.disabled = false;
-        btn.disabled = false;
-        btn.classList.remove('sending');
-        input.focus();
-      }
-    });
 
-    document.getElementById('chatInput')?.addEventListener('keydown', async (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        // If there's a pending image, send it
-        if (this.pendingImage) {
-          await this.handleSendImageMessage();
-        } else {
-          const btn = document.getElementById('sendChatMessage');
-          if (btn) btn.click();
+        // Disable input and show loading state
+        input.value = '';
+        input.disabled = true;
+        btn.disabled = true;
+        btn.classList.add('sending');
+
+        try {
+          await this.webrtc.sendText(this.currentChatPeer.id, text);
+          // Mark message as sent
+          tempMessage.sending = false;
+          this.renderChatHistory(this.currentChatPeer.id);
+        } catch (e) {
+          // Mark message as failed
+          tempMessage.failed = true;
+          tempMessage.sending = false;
+          this.renderChatHistory(this.currentChatPeer.id);
+          ui.showToast(
+            i18n.t('toast.sendFailed', { error: e.message }),
+            'error',
+          );
+        } finally {
+          // Re-enable input
+          input.disabled = false;
+          btn.disabled = false;
+          btn.classList.remove('sending');
+          input.focus();
         }
-      }
-    });
+      });
+
+    document
+      .getElementById('chatInput')
+      ?.addEventListener('keydown', async (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          // If there's a pending image, send it
+          if (this.pendingImage) {
+            await this.handleSendImageMessage();
+          } else {
+            const btn = document.getElementById('sendChatMessage');
+            if (btn) btn.click();
+          }
+        }
+      });
 
     // Image attachment button
     document.getElementById('attachImageBtn')?.addEventListener('click', () => {
@@ -2377,74 +2624,90 @@ class CloudDrop {
     });
 
     // Image file input change
-    document.getElementById('chatImageInput')?.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      if (file) {
-        await this.showImagePreview(file);
-      }
-      // Reset input so same file can be selected again
-      e.target.value = '';
-    });
+    document
+      .getElementById('chatImageInput')
+      ?.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (file) {
+          await this.showImagePreview(file);
+        }
+        // Reset input so same file can be selected again
+        e.target.value = '';
+      });
 
     // Paste image from clipboard
-    document.getElementById('chatInput')?.addEventListener('paste', async (e) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
+    document
+      .getElementById('chatInput')
+      ?.addEventListener('paste', async (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
 
-      for (const item of items) {
-        if (item.type.startsWith('image/')) {
-          e.preventDefault();
-          const file = item.getAsFile();
-          if (file) {
-            await this.showImagePreview(file);
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            e.preventDefault();
+            const file = item.getAsFile();
+            if (file) {
+              await this.showImagePreview(file);
+            }
+            return;
           }
-          return;
         }
-      }
-    });
+      });
 
     // Also support paste on the chat panel container
-    document.getElementById('chatPanel')?.addEventListener('paste', async (e) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
+    document
+      .getElementById('chatPanel')
+      ?.addEventListener('paste', async (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
 
-      for (const item of items) {
-        if (item.type.startsWith('image/')) {
-          e.preventDefault();
-          const file = item.getAsFile();
-          if (file) {
-            await this.showImagePreview(file);
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            e.preventDefault();
+            const file = item.getAsFile();
+            if (file) {
+              await this.showImagePreview(file);
+            }
+            return;
           }
-          return;
         }
-      }
-    });
+      });
 
     // Remove preview image button
-    document.getElementById('removePreviewImage')?.addEventListener('click', () => {
-      this.clearImagePreview();
-    });
+    document
+      .getElementById('removePreviewImage')
+      ?.addEventListener('click', () => {
+        this.clearImagePreview();
+      });
 
     // Close fullscreen image modal
-    document.getElementById('closeFullscreenImage')?.addEventListener('click', () => {
-      this.hideImageFullscreen();
-    });
-
-    document.getElementById('imageFullscreenModal')?.addEventListener('click', (e) => {
-      if (e.target.id === 'imageFullscreenModal') {
+    document
+      .getElementById('closeFullscreenImage')
+      ?.addEventListener('click', () => {
         this.hideImageFullscreen();
-      }
-    });
+      });
+
+    document
+      .getElementById('imageFullscreenModal')
+      ?.addEventListener('click', (e) => {
+        if (e.target.id === 'imageFullscreenModal') {
+          this.hideImageFullscreen();
+        }
+      });
 
     // Modify send button to handle both text and image
     const originalSendHandler = document.getElementById('sendChatMessage');
     if (originalSendHandler) {
-      originalSendHandler.addEventListener('click', async () => {
-        // If there's a pending image, send it instead
-        if (this.pendingImage && this.currentChatPeer) {
-          await this.handleSendImageMessage();
-        }
-      }, true); // Use capture phase to run before the original handler
+      originalSendHandler.addEventListener(
+        'click',
+        async () => {
+          // If there's a pending image, send it instead
+          if (this.pendingImage && this.currentChatPeer) {
+            await this.handleSendImageMessage();
+          }
+        },
+        true,
+      ); // Use capture phase to run before the original handler
     }
   }
 
@@ -2467,13 +2730,19 @@ class CloudDrop {
     }
 
     try {
-      const success = await this.sendImageMessage(this.currentChatPeer.id, dataUrl);
+      const success = await this.sendImageMessage(
+        this.currentChatPeer.id,
+        dataUrl,
+      );
       if (success) {
         this.renderChatHistory(this.currentChatPeer.id);
         ui.showToast(i18n.t('chat.imageSent'), 'success');
       }
     } catch (e) {
-      ui.showToast(i18n.t('chat.imageSendFailed', { error: e.message }), 'error');
+      ui.showToast(
+        i18n.t('chat.imageSendFailed', { error: e.message }),
+        'error',
+      );
     } finally {
       if (btn) {
         btn.disabled = false;
@@ -2503,7 +2772,8 @@ class CloudDrop {
 
     const showPopover = () => {
       // Update room code display
-      document.getElementById('sharePopoverRoomCode').textContent = this.roomCode || '-';
+      document.getElementById('sharePopoverRoomCode').textContent =
+        this.roomCode || '-';
 
       // Generate QR code
       const canvas = document.getElementById('shareQRCode');
@@ -2591,7 +2861,9 @@ class CloudDrop {
     document.getElementById('navDevices')?.addEventListener('click', () => {
       this.triggerHaptic('light');
       // Scroll to peers grid
-      document.getElementById('peersGrid')?.scrollIntoView({ behavior: 'smooth' });
+      document
+        .getElementById('peersGrid')
+        ?.scrollIntoView({ behavior: 'smooth' });
     });
 
     document.getElementById('navRoom')?.addEventListener('click', () => {
@@ -2615,9 +2887,11 @@ class CloudDrop {
     });
 
     // Quick actions panel
-    document.getElementById('quickActionClose')?.addEventListener('click', () => {
-      this.hideQuickActions();
-    });
+    document
+      .getElementById('quickActionClose')
+      ?.addEventListener('click', () => {
+        this.hideQuickActions();
+      });
 
     document.getElementById('quickSendFile')?.addEventListener('click', () => {
       this.triggerHaptic('light');
@@ -2632,21 +2906,27 @@ class CloudDrop {
     });
 
     // Mobile settings panel
-    document.getElementById('mobileSettingsClose')?.addEventListener('click', () => {
-      ui.hideModal('mobileSettingsModal');
-    });
+    document
+      .getElementById('mobileSettingsClose')
+      ?.addEventListener('click', () => {
+        ui.hideModal('mobileSettingsModal');
+      });
 
-    document.getElementById('settingsEditName')?.addEventListener('click', () => {
-      ui.hideModal('mobileSettingsModal');
-      document.getElementById('nameInput').value = this.deviceName;
-      ui.showModal('editNameModal');
-    });
+    document
+      .getElementById('settingsEditName')
+      ?.addEventListener('click', () => {
+        ui.hideModal('mobileSettingsModal');
+        document.getElementById('nameInput').value = this.deviceName;
+        ui.showModal('editNameModal');
+      });
 
-    document.getElementById('settingsCopyRoom')?.addEventListener('click', () => {
-      navigator.clipboard.writeText(this.roomCode);
-      this.triggerHaptic('light');
-      ui.showToast(i18n.t('share.roomCodeCopied'), 'success');
-    });
+    document
+      .getElementById('settingsCopyRoom')
+      ?.addEventListener('click', () => {
+        navigator.clipboard.writeText(this.roomCode);
+        this.triggerHaptic('light');
+        ui.showToast(i18n.t('share.roomCodeCopied'), 'success');
+      });
 
     // 设置 Popover (桌面端)
     this.setupSettingsPopover();
@@ -2655,9 +2935,11 @@ class CloudDrop {
     this.setupSettingsControls();
 
     // Mobile share panel
-    document.getElementById('mobileShareClose')?.addEventListener('click', () => {
-      ui.hideModal('mobileShareModal');
-    });
+    document
+      .getElementById('mobileShareClose')
+      ?.addEventListener('click', () => {
+        ui.hideModal('mobileShareModal');
+      });
 
     document.getElementById('shareCopyLink')?.addEventListener('click', () => {
       const url = new URL(location.href);
@@ -2667,33 +2949,37 @@ class CloudDrop {
       ui.showToast(i18n.t('share.linkCopied'), 'success');
     });
 
-    document.getElementById('shareNative')?.addEventListener('click', async () => {
-      if (navigator.share) {
-        try {
-          const url = new URL(location.href);
-          url.searchParams.set('room', this.roomCode);
-          await navigator.share({
-            title: i18n.t('share.nativeShareTitle'),
-            text: i18n.t('share.nativeShareText', { room: this.roomCode }),
-            url: url.toString()
-          });
-          this.triggerHaptic('medium');
-        } catch (e) {
-          if (e.name !== 'AbortError') {
-            ui.showToast(i18n.t('toast.shareFailed'), 'error');
+    document
+      .getElementById('shareNative')
+      ?.addEventListener('click', async () => {
+        if (navigator.share) {
+          try {
+            const url = new URL(location.href);
+            url.searchParams.set('room', this.roomCode);
+            await navigator.share({
+              title: i18n.t('share.nativeShareTitle'),
+              text: i18n.t('share.nativeShareText', { room: this.roomCode }),
+              url: url.toString(),
+            });
+            this.triggerHaptic('medium');
+          } catch (e) {
+            if (e.name !== 'AbortError') {
+              ui.showToast(i18n.t('toast.shareFailed'), 'error');
+            }
           }
+        } else {
+          ui.showToast(i18n.t('toast.shareNotSupported'), 'warning');
         }
-      } else {
-        ui.showToast(i18n.t('toast.shareNotSupported'), 'warning');
-      }
-    });
+      });
 
     // Close quick actions when clicking outside
-    document.getElementById('mobileQuickActions')?.addEventListener('click', (e) => {
-      if (e.target.id === 'mobileQuickActions') {
-        this.hideQuickActions();
-      }
-    });
+    document
+      .getElementById('mobileQuickActions')
+      ?.addEventListener('click', (e) => {
+        if (e.target.id === 'mobileQuickActions') {
+          this.hideQuickActions();
+        }
+      });
   }
 
   // Empty state actions setup
@@ -2772,16 +3058,26 @@ class CloudDrop {
       // Handle paste
       input.addEventListener('paste', (e) => {
         e.preventDefault();
-        const pasteData = e.clipboardData.getData('text').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const pasteData = e.clipboardData
+          .getData('text')
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, '');
 
         // Distribute pasted characters across inputs
-        for (let i = 0; i < Math.min(pasteData.length, inputs.length - index); i++) {
+        for (
+          let i = 0;
+          i < Math.min(pasteData.length, inputs.length - index);
+          i++
+        ) {
           inputs[index + i].value = pasteData[i];
           inputs[index + i].classList.toggle('filled', pasteData[i].length > 0);
         }
 
         // Focus the next empty input or the last one
-        const nextEmptyIndex = Math.min(index + pasteData.length, inputs.length - 1);
+        const nextEmptyIndex = Math.min(
+          index + pasteData.length,
+          inputs.length - 1,
+        );
         inputs[nextEmptyIndex].focus();
 
         // Auto-submit if 6 digits filled
@@ -2803,7 +3099,9 @@ class CloudDrop {
     if (!container) return '';
 
     const inputs = container.querySelectorAll('.code-digit');
-    return Array.from(inputs).map(input => input.value).join('');
+    return Array.from(inputs)
+      .map((input) => input.value)
+      .join('');
   }
 
   // Handle quick join room action
@@ -2875,11 +3173,12 @@ class CloudDrop {
       statusEl.className = 'settings-value';
       const dotEl = statusEl.querySelector('.status-dot');
       if (dotEl) {
-        dotEl.style.background = currentStatus === 'connected'
-          ? 'var(--status-success)'
-          : currentStatus === 'disconnected'
-            ? 'var(--status-error)'
-            : 'var(--status-warning)';
+        dotEl.style.background =
+          currentStatus === 'connected'
+            ? 'var(--status-success)'
+            : currentStatus === 'disconnected'
+              ? 'var(--status-error)'
+              : 'var(--status-warning)';
       }
     }
 
@@ -2956,7 +3255,7 @@ class CloudDrop {
     // Use focus/blur events to detect keyboard
     const inputs = document.querySelectorAll('input, textarea');
 
-    inputs.forEach(input => {
+    inputs.forEach((input) => {
       input.addEventListener('focus', () => {
         // Small delay to let keyboard animate
         setTimeout(() => {
@@ -2983,19 +3282,32 @@ class CloudDrop {
 
         if (keyboardHeight > 100) {
           // Keyboard is visible
-          document.documentElement.style.setProperty('--keyboard-height', `${keyboardHeight}px`);
+          document.documentElement.style.setProperty(
+            '--keyboard-height',
+            `${keyboardHeight}px`,
+          );
           document.documentElement.classList.add('keyboard-visible');
 
           // Scroll active element into view
           const activeElement = document.activeElement;
-          if (activeElement && (activeElement.tagName === 'INPUT' || activeElement.tagName === 'TEXTAREA')) {
+          if (
+            activeElement &&
+            (activeElement.tagName === 'INPUT' ||
+              activeElement.tagName === 'TEXTAREA')
+          ) {
             setTimeout(() => {
-              activeElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              activeElement.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+              });
             }, 100);
           }
         } else {
           // Keyboard is hidden
-          document.documentElement.style.setProperty('--keyboard-height', '0px');
+          document.documentElement.style.setProperty(
+            '--keyboard-height',
+            '0px',
+          );
           document.documentElement.classList.remove('keyboard-visible');
         }
       };
@@ -3004,7 +3316,6 @@ class CloudDrop {
       viewport.addEventListener('scroll', handleViewportChange);
     }
   }
-
 }
 
 // 拆分出的模块以 mixin 方式挂载（chat.js / settings.js）
@@ -3014,5 +3325,3 @@ Object.assign(CloudDrop.prototype, SettingsMixin);
 // Initialize app
 const app = new CloudDrop();
 app.init().catch(console.error);
-
-

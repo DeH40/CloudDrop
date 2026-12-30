@@ -11,7 +11,9 @@ export const SettingsMixin = {
   loadSettings() {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : { ...DEFAULT_SETTINGS };
+      return saved
+        ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) }
+        : { ...DEFAULT_SETTINGS };
     } catch (e) {
       console.warn('Failed to load settings:', e);
       return { ...DEFAULT_SETTINGS };
@@ -20,7 +22,10 @@ export const SettingsMixin = {
 
   saveSettings() {
     try {
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(this.settings));
+      localStorage.setItem(
+        STORAGE_KEYS.SETTINGS,
+        JSON.stringify(this.settings),
+      );
     } catch (e) {
       console.warn('Failed to save settings:', e);
     }
@@ -59,8 +64,14 @@ export const SettingsMixin = {
 
   applyAllSettingsToWebRTC() {
     if (!this.webrtc) return;
-    this.applySettingToWebRTC('allowRelayFallback', this.settings.allowRelayFallback);
-    this.applySettingToWebRTC('relayFallbackTimeout', this.settings.relayFallbackTimeout);
+    this.applySettingToWebRTC(
+      'allowRelayFallback',
+      this.settings.allowRelayFallback,
+    );
+    this.applySettingToWebRTC(
+      'relayFallbackTimeout',
+      this.settings.relayFallbackTimeout,
+    );
     this.applySettingToWebRTC('enablePrewarm', this.settings.enablePrewarm);
   },
 
@@ -105,8 +116,10 @@ export const SettingsMixin = {
 
   saveTrustedDevices() {
     try {
-      localStorage.setItem(STORAGE_KEYS.TRUSTED_DEVICES,
-        JSON.stringify(Array.from(this.trustedDevices.entries())));
+      localStorage.setItem(
+        STORAGE_KEYS.TRUSTED_DEVICES,
+        JSON.stringify(Array.from(this.trustedDevices.entries())),
+      );
     } catch (e) {
       console.warn('Failed to save trusted devices:', e);
     }
@@ -118,10 +131,11 @@ export const SettingsMixin = {
     if (peer.deviceKey && cryptoManager.isIdentityPersistent()) {
       const hashBuffer = await crypto.subtle.digest(
         'SHA-256',
-        new TextEncoder().encode(`key:${peer.deviceKey}`)
+        new TextEncoder().encode(`key:${peer.deviceKey}`),
       );
       return Array.from(new Uint8Array(hashBuffer))
-        .map(b => b.toString(16).padStart(2, '0')).join('');
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
     }
     return null;
   },
@@ -143,7 +157,10 @@ export const SettingsMixin = {
 
     for (const [oldFp, info] of this.trustedDevices.entries()) {
       if (oldFp === fingerprint) continue;
-      if (info.name === peer.name && info.browserInfo === (peer.browserInfo || '')) {
+      if (
+        info.name === peer.name &&
+        info.browserInfo === (peer.browserInfo || '')
+      ) {
         return true;
       }
     }
@@ -154,14 +171,18 @@ export const SettingsMixin = {
     const fingerprint = await this.getDeviceFingerprint(peer);
     if (!fingerprint) {
       // 无法证明设备身份（旧客户端/身份未持久化）：不建立信任
-      ui.showToast(i18n.t('settings.trustRequiresDeviceKey') || '对方设备不支持身份验证，无法信任', 'warning');
+      ui.showToast(
+        i18n.t('settings.trustRequiresDeviceKey') ||
+          '对方设备不支持身份验证，无法信任',
+        'warning',
+      );
       return;
     }
     this.trustedDevices.set(fingerprint, {
       name: peer.name,
       deviceType: ui.normalizeDeviceType(peer.deviceType),
       browserInfo: peer.browserInfo,
-      trustedAt: Date.now()
+      trustedAt: Date.now(),
     });
     this.saveTrustedDevices();
     this.updateTrustedBadge(peer.id, true);
@@ -198,10 +219,12 @@ export const SettingsMixin = {
 
         const confirmed = await ui.showConfirmDialog({
           title: i18n.t('settings.untrust'),
-          message: i18n.t('settings.confirmUntrust', { name: ui.escapeHtml(peer.name) }),
+          message: i18n.t('settings.confirmUntrust', {
+            name: ui.escapeHtml(peer.name),
+          }),
           confirmText: i18n.t('settings.untrust'),
           cancelText: i18n.t('settings.keepTrust'),
-          type: 'warning'
+          type: 'warning',
         });
 
         if (confirmed) {
@@ -217,10 +240,12 @@ export const SettingsMixin = {
   },
 
   getTrustedDevicesList() {
-    return Array.from(this.trustedDevices.entries()).map(([fingerprint, info]) => ({
-      fingerprint,
-      ...info
-    }));
+    return Array.from(this.trustedDevices.entries()).map(
+      ([fingerprint, info]) => ({
+        fingerprint,
+        ...info,
+      }),
+    );
   },
 
   async removeTrustedDevice(fingerprint) {
@@ -230,7 +255,7 @@ export const SettingsMixin = {
 
     // Update any matching peer cards
     for (const [peerId, peer] of this.peers.entries()) {
-      if (await this.getDeviceFingerprint(peer) === fingerprint) {
+      if ((await this.getDeviceFingerprint(peer)) === fingerprint) {
         this.updateTrustedBadge(peerId, false);
       }
     }
@@ -250,12 +275,17 @@ export const SettingsMixin = {
     }
 
     const deviceTypeIcons = {
-      desktop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
-      mobile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>',
-      tablet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></svg>'
+      desktop:
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+      mobile:
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>',
+      tablet:
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></svg>',
     };
 
-    container.innerHTML = devices.map(device => `
+    container.innerHTML = devices
+      .map(
+        (device) => `
       <div class="trusted-device-item" data-fingerprint="${device.fingerprint}">
         <div class="trusted-device-info">
           <div class="trusted-device-icon">
@@ -272,10 +302,12 @@ export const SettingsMixin = {
           </svg>
         </button>
       </div>
-    `).join('');
+    `,
+      )
+      .join('');
 
     // Add click handlers for untrust buttons
-    container.querySelectorAll('.btn-untrust').forEach(btn => {
+    container.querySelectorAll('.btn-untrust').forEach((btn) => {
       btn.addEventListener('click', async (e) => {
         const fingerprint = e.currentTarget.dataset.fingerprint;
         const deviceInfo = this.trustedDevices.get(fingerprint);
@@ -284,16 +316,21 @@ export const SettingsMixin = {
 
         const confirmed = await ui.showConfirmDialog({
           title: i18n.t('settings.untrust'),
-          message: i18n.t('settings.confirmUntrust', { name: ui.escapeHtml(deviceInfo.name) }),
+          message: i18n.t('settings.confirmUntrust', {
+            name: ui.escapeHtml(deviceInfo.name),
+          }),
           confirmText: i18n.t('settings.untrust'),
           cancelText: i18n.t('settings.keepTrust'),
-          type: 'warning'
+          type: 'warning',
         });
 
         if (confirmed) {
           const info = await this.removeTrustedDevice(fingerprint);
           if (info) {
-            ui.showToast(i18n.t('toast.untrusted', { name: info.name }), 'info');
+            ui.showToast(
+              i18n.t('toast.untrusted', { name: info.name }),
+              'info',
+            );
           }
           this.renderTrustedDevicesList();
         }
@@ -304,7 +341,9 @@ export const SettingsMixin = {
   setupSettingsPopover() {
     const settingsBtn = document.getElementById('settingsBtn');
     const settingsPopover = document.getElementById('settingsPopover');
-    const settingsPopoverClose = document.getElementById('settingsPopoverClose');
+    const settingsPopoverClose = document.getElementById(
+      'settingsPopoverClose',
+    );
 
     if (!settingsBtn || !settingsPopover) return;
 
@@ -324,7 +363,10 @@ export const SettingsMixin = {
 
     // 点击外部关闭
     document.addEventListener('click', (e) => {
-      if (!settingsPopover.contains(e.target) && !settingsBtn.contains(e.target)) {
+      if (
+        !settingsPopover.contains(e.target) &&
+        !settingsBtn.contains(e.target)
+      ) {
         settingsPopover.classList.remove('active');
       }
     });
@@ -342,21 +384,36 @@ export const SettingsMixin = {
     this._bindThemeControls('theme-popover', 'theme-modal');
 
     // 布尔开关：两端同键双向同步（声明式配置，替代逐开关重复样板）
-    this._bindToggleSync('settingsRelayFallback', 'popoverRelayFallback', 'allowRelayFallback',
-      ['relayTimeoutRow', 'popoverRelayTimeoutRow']);
+    this._bindToggleSync(
+      'settingsRelayFallback',
+      'popoverRelayFallback',
+      'allowRelayFallback',
+      ['relayTimeoutRow', 'popoverRelayTimeoutRow'],
+    );
     this._bindToggleSync('settingsPrewarm', 'popoverPrewarm', 'enablePrewarm');
-    this._bindToggleSync('settingsNotifications', 'popoverNotifications', 'enableNotifications', null, true);
+    this._bindToggleSync(
+      'settingsNotifications',
+      'popoverNotifications',
+      'enableNotifications',
+      null,
+      true,
+    );
 
     // 降级超时：两端滑块+输入框四控件双向同步
-    this._bindTimeoutSync('settingsRelayTimeoutSlider', 'settingsRelayTimeout',
-      'popoverRelayTimeoutSlider', 'popoverRelayTimeout');
+    this._bindTimeoutSync(
+      'settingsRelayTimeoutSlider',
+      'settingsRelayTimeout',
+      'popoverRelayTimeoutSlider',
+      'popoverRelayTimeout',
+    );
   },
 
   /**
    * 绑定主题单选框：本面板变更 -> 保存设置 + 同步另一面板
    */
   _bindThemeControls(groupName, otherGroupName) {
-    const otherTarget = otherGroupName === 'theme-popover' ? 'popover' : 'modal';
+    const otherTarget =
+      otherGroupName === 'theme-popover' ? 'popover' : 'modal';
     document.querySelectorAll(`input[name="${groupName}"]`).forEach((input) => {
       input.addEventListener('change', (e) => {
         if (!e.target.checked) return;
@@ -374,7 +431,13 @@ export const SettingsMixin = {
    * @param {string[]|null} rowIds - [A 行 id, B 行 id]，联动显示/隐藏
    * @param {boolean} requestPermission - 开启前请求浏览器权限（通知）
    */
-  _bindToggleSync(idA, idB, settingKey, rowIds = null, requestPermission = false) {
+  _bindToggleSync(
+    idA,
+    idB,
+    settingKey,
+    rowIds = null,
+    requestPermission = false,
+  ) {
     const bind = (toggleId, otherId, ownRowId, otherRowId) => {
       const toggle = document.getElementById(toggleId);
       if (!toggle) return;
@@ -386,7 +449,11 @@ export const SettingsMixin = {
           const granted = await ui.requestNotificationPermission();
           if (!granted) {
             e.target.checked = false;
-            ui.showToast(i18n.t('toast.notificationPermissionDenied') || '浏览器通知权限被拒绝', 'warning');
+            ui.showToast(
+              i18n.t('toast.notificationPermissionDenied') ||
+                '浏览器通知权限被拒绝',
+              'warning',
+            );
             return;
           }
         }
@@ -416,14 +483,24 @@ export const SettingsMixin = {
    * 绑定降级超时滑块+输入框：两端四个控件双向同步
    */
   _bindTimeoutSync(sliderIdA, inputIdA, sliderIdB, inputIdB) {
-    const sliders = [document.getElementById(sliderIdA), document.getElementById(sliderIdB)].filter(Boolean);
-    const inputs = [document.getElementById(inputIdA), document.getElementById(inputIdB)].filter(Boolean);
+    const sliders = [
+      document.getElementById(sliderIdA),
+      document.getElementById(sliderIdB),
+    ].filter(Boolean);
+    const inputs = [
+      document.getElementById(inputIdA),
+      document.getElementById(inputIdB),
+    ].filter(Boolean);
 
     sliders.forEach((slider) => {
       slider.addEventListener('input', (e) => {
         const value = parseInt(e.target.value);
-        inputs.forEach((i) => { i.value = value; });
-        sliders.forEach((s) => { if (s !== e.target) s.value = value; });
+        inputs.forEach((i) => {
+          i.value = value;
+        });
+        sliders.forEach((s) => {
+          if (s !== e.target) s.value = value;
+        });
       });
       slider.addEventListener('change', (e) => {
         this.updateSetting('relayFallbackTimeout', parseInt(e.target.value));
@@ -434,8 +511,12 @@ export const SettingsMixin = {
       input.addEventListener('change', (e) => {
         const value = this.clampTimeout(parseInt(e.target.value) || 5);
         e.target.value = value;
-        inputs.forEach((i) => { if (i !== e.target) i.value = value; });
-        sliders.forEach((s) => { s.value = value; });
+        inputs.forEach((i) => {
+          if (i !== e.target) i.value = value;
+        });
+        sliders.forEach((s) => {
+          s.value = value;
+        });
         this.updateSetting('relayFallbackTimeout', value);
       });
     });
@@ -443,26 +524,44 @@ export const SettingsMixin = {
 
   syncSettingsToUI(target) {
     // 中继降级开关
-    const relayToggle = document.getElementById(target === 'popover' ? 'popoverRelayFallback' : 'settingsRelayFallback');
+    const relayToggle = document.getElementById(
+      target === 'popover' ? 'popoverRelayFallback' : 'settingsRelayFallback',
+    );
     if (relayToggle) relayToggle.checked = this.settings.allowRelayFallback;
 
     // 超时控件行的显示/隐藏
-    const timeoutRow = document.getElementById(target === 'popover' ? 'popoverRelayTimeoutRow' : 'relayTimeoutRow');
-    if (timeoutRow) timeoutRow.style.display = this.settings.allowRelayFallback ? 'flex' : 'none';
+    const timeoutRow = document.getElementById(
+      target === 'popover' ? 'popoverRelayTimeoutRow' : 'relayTimeoutRow',
+    );
+    if (timeoutRow)
+      timeoutRow.style.display = this.settings.allowRelayFallback
+        ? 'flex'
+        : 'none';
 
     // 超时滑块和输入框值
-    const timeoutSlider = document.getElementById(target === 'popover' ? 'popoverRelayTimeoutSlider' : 'settingsRelayTimeoutSlider');
-    const timeoutInput = document.getElementById(target === 'popover' ? 'popoverRelayTimeout' : 'settingsRelayTimeout');
+    const timeoutSlider = document.getElementById(
+      target === 'popover'
+        ? 'popoverRelayTimeoutSlider'
+        : 'settingsRelayTimeoutSlider',
+    );
+    const timeoutInput = document.getElementById(
+      target === 'popover' ? 'popoverRelayTimeout' : 'settingsRelayTimeout',
+    );
     if (timeoutSlider) timeoutSlider.value = this.settings.relayFallbackTimeout;
     if (timeoutInput) timeoutInput.value = this.settings.relayFallbackTimeout;
 
     // 预热开关
-    const prewarmToggle = document.getElementById(target === 'popover' ? 'popoverPrewarm' : 'settingsPrewarm');
+    const prewarmToggle = document.getElementById(
+      target === 'popover' ? 'popoverPrewarm' : 'settingsPrewarm',
+    );
     if (prewarmToggle) prewarmToggle.checked = this.settings.enablePrewarm;
 
     // 通知开关
-    const notificationsToggle = document.getElementById(target === 'popover' ? 'popoverNotifications' : 'settingsNotifications');
-    if (notificationsToggle) notificationsToggle.checked = this.settings.enableNotifications;
+    const notificationsToggle = document.getElementById(
+      target === 'popover' ? 'popoverNotifications' : 'settingsNotifications',
+    );
+    if (notificationsToggle)
+      notificationsToggle.checked = this.settings.enableNotifications;
 
     // 主题切换
     this.syncThemeToUI(target);
@@ -471,12 +570,15 @@ export const SettingsMixin = {
   syncThemeToUI(target) {
     const groupName = target === 'popover' ? 'theme-popover' : 'theme-modal';
     const theme = this.settings.theme || 'system';
-    const input = document.querySelector(`input[name="${groupName}"][value="${theme}"]`);
+    const input = document.querySelector(
+      `input[name="${groupName}"][value="${theme}"]`,
+    );
     if (input) input.checked = true;
   },
 
   syncTrustedDevicesToUI(target) {
-    const containerId = target === 'popover' ? 'popoverTrustedDevicesList' : 'trustedDevicesList';
+    const containerId =
+      target === 'popover' ? 'popoverTrustedDevicesList' : 'trustedDevicesList';
     const container = document.getElementById(containerId);
     if (!container) return;
 
@@ -487,7 +589,9 @@ export const SettingsMixin = {
       return;
     }
 
-    container.innerHTML = devices.map(device => `
+    container.innerHTML = devices
+      .map(
+        (device) => `
       <div class="trusted-device-item" data-fingerprint="${device.fingerprint}">
         <div class="trusted-device-info">
           <span class="trusted-device-name">${ui.escapeHtml(device.name)}</span>
@@ -499,10 +603,12 @@ export const SettingsMixin = {
           </svg>
         </button>
       </div>
-    `).join('');
+    `,
+      )
+      .join('');
 
     // 添加取消信任按钮事件
-    container.querySelectorAll('.btn-untrust').forEach(btn => {
+    container.querySelectorAll('.btn-untrust').forEach((btn) => {
       btn.addEventListener('click', async (e) => {
         const fingerprint = btn.dataset.fingerprint;
         const info = await this.removeTrustedDevice(fingerprint);

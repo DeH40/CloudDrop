@@ -22,7 +22,8 @@ function openDb() {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
+      req.onerror = () =>
+        reject(req.error || new Error('IndexedDB open failed'));
     } catch (e) {
       reject(e);
     }
@@ -42,7 +43,10 @@ export const chunkStore = {
       await openDb();
       return true;
     } catch (e) {
-      console.warn('[ChunkStore] IndexedDB unavailable, falling back to memory:', e.message);
+      console.warn(
+        '[ChunkStore] IndexedDB unavailable, falling back to memory:',
+        e.message,
+      );
       return false;
     }
   },
@@ -71,7 +75,8 @@ export const chunkStore = {
         const range = IDBKeyRange.bound(`${fileId}:`, `${fileId}:\uffff`);
         const req = tx.objectStore(STORE).getAll(range);
         req.onsuccess = () => resolve(req.result || []);
-        req.onerror = () => reject(req.error || new Error('chunk getAll failed'));
+        req.onerror = () =>
+          reject(req.error || new Error('chunk getAll failed'));
       } catch (e) {
         reject(e);
       }
@@ -115,5 +120,5 @@ export const chunkStore = {
     } catch (e) {
       // 忽略：数据库不可用
     }
-  }
+  },
 };

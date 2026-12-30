@@ -23,7 +23,8 @@ function openIdentityDb() {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error || new Error('identity db open failed'));
+      req.onerror = () =>
+        reject(req.error || new Error('identity db open failed'));
     } catch (e) {
       reject(e);
     }
@@ -69,10 +70,10 @@ export class CryptoManager {
     this.keyPair = await crypto.subtle.generateKey(
       {
         name: 'ECDH',
-        namedCurve: 'P-256'
+        namedCurve: 'P-256',
       },
       true, // extractable
-      ['deriveKey', 'deriveBits']
+      ['deriveKey', 'deriveBits'],
     );
     return this.keyPair;
   }
@@ -85,7 +86,10 @@ export class CryptoManager {
     if (!this.keyPair) {
       await this.generateKeyPair();
     }
-    const exported = await crypto.subtle.exportKey('spki', this.keyPair.publicKey);
+    const exported = await crypto.subtle.exportKey(
+      'spki',
+      this.keyPair.publicKey,
+    );
     return this.arrayBufferToBase64(exported);
   }
 
@@ -98,31 +102,31 @@ export class CryptoManager {
     const publicKeyBuffer = this.base64ToArrayBuffer(publicKeyBase64);
 
     this.peerPublicKeys.set(peerId, publicKeyBase64);
-    
+
     const peerPublicKey = await crypto.subtle.importKey(
       'spki',
       publicKeyBuffer,
       {
         name: 'ECDH',
-        namedCurve: 'P-256'
+        namedCurve: 'P-256',
       },
       false,
-      []
+      [],
     );
 
     // Derive shared secret using ECDH
     const sharedSecret = await crypto.subtle.deriveKey(
       {
         name: 'ECDH',
-        public: peerPublicKey
+        public: peerPublicKey,
       },
       this.keyPair.privateKey,
       {
         name: 'AES-GCM',
-        length: 256
+        length: 256,
       },
       false,
-      ['encrypt', 'decrypt']
+      ['encrypt', 'decrypt'],
     );
 
     this.sharedSecrets.set(peerId, sharedSecret);
@@ -162,7 +166,9 @@ export class CryptoManager {
     const identityParts = [myDeviceKey, peerDeviceKey || ''].sort();
     const hashBuffer = await crypto.subtle.digest(
       'SHA-256',
-      new TextEncoder().encode(ecdhParts.join('|') + '||' + identityParts.join('|'))
+      new TextEncoder().encode(
+        ecdhParts.join('|') + '||' + identityParts.join('|'),
+      ),
     );
     return new Uint8Array(hashBuffer);
   }
@@ -179,11 +185,13 @@ export class CryptoManager {
     if (!bytes) return null;
 
     const fingerprint = Array.from(bytes)
-      .map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+      .map((x) => x.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase();
 
     return {
       quick: fingerprint.slice(0, 8),
-      fingerprint
+      fingerprint,
     };
   }
 
@@ -218,9 +226,12 @@ export class CryptoManager {
     const iv = crypto.getRandomValues(new Uint8Array(12));
 
     // AAD 必须是 BufferSource；字符串统一转 UTF-8 字节
-    const aad = (additionalData === undefined || additionalData === null)
-      ? undefined
-      : (typeof additionalData === 'string' ? new TextEncoder().encode(additionalData) : additionalData);
+    const aad =
+      additionalData === undefined || additionalData === null
+        ? undefined
+        : typeof additionalData === 'string'
+          ? new TextEncoder().encode(additionalData)
+          : additionalData;
 
     // Safari 兼容：additionalData 为 undefined 时不能出现在参数对象里，
     // 否则抛 "AeadParams: additionalData: Not a BufferSource"
@@ -246,15 +257,22 @@ export class CryptoManager {
     }
 
     // AAD 必须是 BufferSource；字符串统一转 UTF-8 字节
-    const aad = (additionalData === undefined || additionalData === null)
-      ? undefined
-      : (typeof additionalData === 'string' ? new TextEncoder().encode(additionalData) : additionalData);
+    const aad =
+      additionalData === undefined || additionalData === null
+        ? undefined
+        : typeof additionalData === 'string'
+          ? new TextEncoder().encode(additionalData)
+          : additionalData;
 
     // Safari 兼容：undefined 时不传 additionalData
     const params = { name: 'AES-GCM', iv: iv };
     if (aad !== undefined) params.additionalData = aad;
 
-    const decrypted = await crypto.subtle.decrypt(params, sharedKey, encryptedData);
+    const decrypted = await crypto.subtle.decrypt(
+      params,
+      sharedKey,
+      encryptedData,
+    );
 
     return decrypted;
   }
@@ -284,7 +302,9 @@ export class CryptoManager {
 
     // Format: [room_iv_length (1 byte)][room_iv (0 or 12 bytes)][peer_iv (12 bytes)][encrypted_data]
     const roomIvLength = roomIv ? roomIv.length : 0;
-    const result = new Uint8Array(1 + roomIvLength + peerIv.length + encrypted.byteLength);
+    const result = new Uint8Array(
+      1 + roomIvLength + peerIv.length + encrypted.byteLength,
+    );
 
     result[0] = roomIvLength; // Store room IV length
     let offset = 1;
@@ -432,7 +452,7 @@ export class CryptoManager {
     this.identityKeyPair = await crypto.subtle.generateKey(
       { name: 'ECDSA', namedCurve: 'P-256' },
       false, // 不可导出
-      ['sign', 'verify']
+      ['sign', 'verify'],
     );
 
     try {
@@ -463,7 +483,7 @@ export class CryptoManager {
     const signature = await crypto.subtle.sign(
       { name: 'ECDSA', hash: 'SHA-256' },
       keyPair.privateKey,
-      new TextEncoder().encode(payload)
+      new TextEncoder().encode(payload),
     );
     return this.arrayBufferToBase64(signature);
   }
@@ -477,13 +497,13 @@ export class CryptoManager {
       this.base64ToArrayBuffer(publicKeyBase64),
       { name: 'ECDSA', namedCurve: 'P-256' },
       false,
-      ['verify']
+      ['verify'],
     );
     return crypto.subtle.verify(
       { name: 'ECDSA', hash: 'SHA-256' },
       publicKey,
       new TextEncoder().encode(payload),
-      this.base64ToArrayBuffer(signatureBase64)
+      this.base64ToArrayBuffer(signatureBase64),
     );
   }
 
@@ -516,7 +536,7 @@ export class CryptoManager {
       passwordBuffer,
       'PBKDF2',
       false,
-      ['deriveKey']
+      ['deriveKey'],
     );
 
     // Derive AES-GCM key using PBKDF2 (100,000 iterations for security)
@@ -525,15 +545,15 @@ export class CryptoManager {
         name: 'PBKDF2',
         salt: saltBuffer,
         iterations: 100000,
-        hash: 'SHA-256'
+        hash: 'SHA-256',
       },
       keyMaterial,
       {
         name: 'AES-GCM',
-        length: 256
+        length: 256,
       },
       false,
-      ['encrypt', 'decrypt']
+      ['encrypt', 'decrypt'],
     );
 
     return roomKey;
@@ -585,9 +605,12 @@ export class CryptoManager {
     // Generate random IV
     const iv = crypto.getRandomValues(new Uint8Array(12));
 
-    const aadBytes = (aad === undefined || aad === null)
-      ? undefined
-      : (typeof aad === 'string' ? new TextEncoder().encode(aad) : aad);
+    const aadBytes =
+      aad === undefined || aad === null
+        ? undefined
+        : typeof aad === 'string'
+          ? new TextEncoder().encode(aad)
+          : aad;
 
     // Safari 兼容：undefined 时不传 additionalData
     const params = { name: 'AES-GCM', iv: iv };
@@ -614,15 +637,22 @@ export class CryptoManager {
       throw new Error('IV is required for room key decryption');
     }
 
-    const aadBytes = (aad === undefined || aad === null)
-      ? undefined
-      : (typeof aad === 'string' ? new TextEncoder().encode(aad) : aad);
+    const aadBytes =
+      aad === undefined || aad === null
+        ? undefined
+        : typeof aad === 'string'
+          ? new TextEncoder().encode(aad)
+          : aad;
 
     // Safari 兼容：undefined 时不传 additionalData
     const params = { name: 'AES-GCM', iv: iv };
     if (aadBytes !== undefined) params.additionalData = aadBytes;
 
-    const decrypted = await crypto.subtle.decrypt(params, this.roomKey, encryptedData);
+    const decrypted = await crypto.subtle.decrypt(
+      params,
+      this.roomKey,
+      encryptedData,
+    );
 
     return decrypted;
   }
@@ -638,7 +668,7 @@ export class CryptoManager {
     const data = encoder.encode(`${password}:${roomCode}:clouddrop`);
     const hashBuffer = await crypto.subtle.digest('SHA-256', data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
   // ============================================
@@ -653,7 +683,10 @@ export class CryptoManager {
     const CHUNK_SIZE = 8192; // 8KB per chunk to avoid call-stack issues
     let binary = '';
     for (let i = 0; i < bytes.byteLength; i += CHUNK_SIZE) {
-      const chunk = bytes.subarray(i, Math.min(i + CHUNK_SIZE, bytes.byteLength));
+      const chunk = bytes.subarray(
+        i,
+        Math.min(i + CHUNK_SIZE, bytes.byteLength),
+      );
       binary += String.fromCharCode.apply(null, chunk);
     }
     return btoa(binary);
@@ -686,20 +719,20 @@ export class CryptoManager {
   async hash(data) {
     const hashBuffer = await crypto.subtle.digest('SHA-256', data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
   /**
    * Calculate challenge response for replay protection
    * Response = SHA-256(passwordHash + nonce)
-   * @param {string} passwordHash 
-   * @param {string} nonce 
+   * @param {string} passwordHash
+   * @param {string} nonce
    */
   async calculateChallengeResponse(passwordHash, nonce) {
     const encoder = new TextEncoder();
     const data = encoder.encode(passwordHash + nonce);
     const hashBuffer = await crypto.subtle.digest('SHA-256', data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 }
 

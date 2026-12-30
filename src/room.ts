@@ -17,7 +17,27 @@ export interface Env {
 }
 
 interface SignalingMessage {
-  type: 'join' | 'offer' | 'answer' | 'ice-candidate' | 'peer-joined' | 'peer-left' | 'relay-data' | 'name-changed' | 'key-exchange' | 'file-request' | 'file-response' | 'file-cancel' | 'identity-challenge' | 'identity-response' | 'set-password' | 'set-password-result' | 'room-locked' | 'auth' | 'auth-success' | 'challenge';
+  type:
+    | 'join'
+    | 'offer'
+    | 'answer'
+    | 'ice-candidate'
+    | 'peer-joined'
+    | 'peer-left'
+    | 'relay-data'
+    | 'name-changed'
+    | 'key-exchange'
+    | 'file-request'
+    | 'file-response'
+    | 'file-cancel'
+    | 'identity-challenge'
+    | 'identity-response'
+    | 'set-password'
+    | 'set-password-result'
+    | 'room-locked'
+    | 'auth'
+    | 'auth-success'
+    | 'challenge';
   from?: string;
   to?: string;
   data?: unknown;
@@ -25,7 +45,11 @@ interface SignalingMessage {
 
 export type DeviceType = 'desktop' | 'mobile' | 'tablet';
 
-const ALLOWED_DEVICE_TYPES: ReadonlySet<string> = new Set<DeviceType>(['desktop', 'mobile', 'tablet']);
+const ALLOWED_DEVICE_TYPES: ReadonlySet<string> = new Set<DeviceType>([
+  'desktop',
+  'mobile',
+  'tablet',
+]);
 
 /**
  * Normalize untrusted deviceType input against the allowlist
@@ -62,8 +86,14 @@ interface PeerAttachment {
 export class Room {
   private state: DurableObjectState;
   private passwordHash: string | null; // Password hash for secure rooms (null = no password)
-  private messageRateLimits: Map<WebSocket, { count: number; lastReset: number }> = new Map();
-  private relayByteBudget: Map<WebSocket, { tokens: number; lastRefill: number }> = new Map();
+  private messageRateLimits: Map<
+    WebSocket,
+    { count: number; lastReset: number }
+  > = new Map();
+  private relayByteBudget: Map<
+    WebSocket,
+    { tokens: number; lastRefill: number }
+  > = new Map();
   private relayDropWarn: Map<WebSocket, number> = new Map(); // ws -> last warning timestamp
   // peerId -> WebSocket cache to avoid getWebSockets()+JSON deserialization per message.
   // Lazily rebuilt (null on hibernation wake, stale entries pruned on close).
@@ -90,10 +120,11 @@ export class Room {
 
     // Load password hash from storage on initialization
     this.state.blockConcurrencyWhile(async () => {
-      this.passwordHash = await this.state.storage.get<string>('passwordHash') || null;
+      this.passwordHash =
+        (await this.state.storage.get<string>('passwordHash')) || null;
       // If there's a password, set an alarm to check for inactivity
       if (this.passwordHash) {
-         await this.scheduleInactivityCheck();
+        await this.scheduleInactivityCheck();
       }
     });
   }
@@ -102,10 +133,10 @@ export class Room {
    * Schedule inactivity check alarm
    */
   private async scheduleInactivityCheck() {
-     const currentAlarm = await this.state.storage.getAlarm();
-     if (currentAlarm === null) {
-        await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
-     }
+    const currentAlarm = await this.state.storage.getAlarm();
+    if (currentAlarm === null) {
+      await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
+    }
   }
 
   /**
@@ -116,7 +147,7 @@ export class Room {
     // Check if room has any AUTHENTICATED peers
     const activePeers = this.getActivePeers();
     let hasAuthenticatedUsers = false;
-    
+
     for (const { attachment } of activePeers.values()) {
       if (attachment.isAuthenticated) {
         hasAuthenticatedUsers = true;
@@ -125,17 +156,21 @@ export class Room {
     }
 
     if (!hasAuthenticatedUsers && this.passwordHash) {
-       // Room is empty (or only has unauthenticated ghosts) -> destroy it
-       this.passwordHash = null;
-       await this.state.storage.delete('passwordHash');
+      // Room is empty (or only has unauthenticated ghosts) -> destroy it
+      this.passwordHash = null;
+      await this.state.storage.delete('passwordHash');
 
-       // Close ALL connections (authenticated or not) - the room is gone.
-       // getActivePeers() only returns joined peers, so iterate sockets directly.
-       for (const ws of this.state.getWebSockets()) {
-         try { ws.close(4000, 'Room destroyed due to inactivity'); } catch (e) { /* ignore */ }
-       }
+      // Close ALL connections (authenticated or not) - the room is gone.
+      // getActivePeers() only returns joined peers, so iterate sockets directly.
+      for (const ws of this.state.getWebSockets()) {
+        try {
+          ws.close(4000, 'Room destroyed due to inactivity');
+        } catch (e) {
+          /* ignore */
+        }
+      }
 
-       console.log('[Room] Secure room destroyed due to inactivity');
+      console.log('[Room] Secure room destroyed due to inactivity');
     }
   }
 
@@ -158,18 +193,24 @@ export class Room {
    * Check if room requires password
    */
   private handleCheckPassword(_request: Request): Response {
-    return new Response(JSON.stringify({
-      hasPassword: this.passwordHash !== null
-    }), {
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(
+      JSON.stringify({
+        hasPassword: this.passwordHash !== null,
+      }),
+      {
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
   }
 
   /**
    * 通过 WebSocket 在房间内设置密码（替代原 HTTP 端点）
    * 要求发送者已加入房间（持有 peerId），从根本封死任意房间抢注
    */
-  private async handleSetPasswordViaWs(ws: WebSocket, msg: SignalingMessage): Promise<void> {
+  private async handleSetPasswordViaWs(
+    ws: WebSocket,
+    msg: SignalingMessage,
+  ): Promise<void> {
     const attachment = ws.deserializeAttachment() as PeerAttachment | null;
 
     // 未加入房间的连接不能设置密码
@@ -184,14 +225,25 @@ export class Room {
       return;
     }
 
-    if (!attachment.joinedAt || (Date.now() - attachment.joinedAt) < Room.ROOM_CLAIM_MIN_PRESENCE) {
-      this.sendErrorFrame(ws, 'FORBIDDEN', '需要先在房间内停留片刻才能设置密码');
+    if (
+      !attachment.joinedAt ||
+      Date.now() - attachment.joinedAt < Room.ROOM_CLAIM_MIN_PRESENCE
+    ) {
+      this.sendErrorFrame(
+        ws,
+        'FORBIDDEN',
+        '需要先在房间内停留片刻才能设置密码',
+      );
       return;
     }
 
     const body = msg.data as { passwordHash?: string };
     // 严格格式：64 位十六进制（SHA-256）
-    if (!body?.passwordHash || typeof body.passwordHash !== 'string' || !/^[a-f0-9]{64}$/i.test(body.passwordHash)) {
+    if (
+      !body?.passwordHash ||
+      typeof body.passwordHash !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(body.passwordHash)
+    ) {
       this.sendErrorFrame(ws, 'INVALID_PASSWORD_HASH', '无效的密码哈希');
       return;
     }
@@ -244,7 +296,10 @@ export class Room {
       isAuthenticated: this.passwordHash === null,
       authChallenge: nonce,
       authAttempts: 0,
-      clientBucket: this.sanitizeString(request.headers.get('X-Client-Bucket') || '', 64)
+      clientBucket: this.sanitizeString(
+        request.headers.get('X-Client-Bucket') || '',
+        64,
+      ),
     });
 
     // Initialize rate limiter for this connection
@@ -253,10 +308,12 @@ export class Room {
     // If password is required, send challenge immediately (携带房间号：
     // 无本地密码的客户端需要它来引导输入密码，自动分配房间此前拿不到 roomCode)
     if (this.passwordHash !== null) {
-      server.send(JSON.stringify({
-        type: 'challenge',
-        data: { nonce, roomCode }
-      }));
+      server.send(
+        JSON.stringify({
+          type: 'challenge',
+          data: { nonce, roomCode },
+        }),
+      );
       // Do NOT delete alarm here. Wait until auth success.
     }
 
@@ -270,8 +327,14 @@ export class Room {
    * Get all active peers from WebSocket attachments (survives hibernation)
    * Only returns peers with OPEN WebSocket connections
    */
-  private getActivePeers(): Map<string, { ws: WebSocket; attachment: PeerAttachment }> {
-    const peers = new Map<string, { ws: WebSocket; attachment: PeerAttachment }>();
+  private getActivePeers(): Map<
+    string,
+    { ws: WebSocket; attachment: PeerAttachment }
+  > {
+    const peers = new Map<
+      string,
+      { ws: WebSocket; attachment: PeerAttachment }
+    >();
     const webSockets = this.state.getWebSockets();
 
     for (const ws of webSockets) {
@@ -299,14 +362,24 @@ export class Room {
   /**
    * WebSocket message handler (Hibernation API)
    */
-  async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string): Promise<void> {
+  async webSocketMessage(
+    ws: WebSocket,
+    message: ArrayBuffer | string,
+  ): Promise<void> {
     try {
-      const data = typeof message === 'string' ? message : new TextDecoder().decode(message);
+      const data =
+        typeof message === 'string'
+          ? message
+          : new TextDecoder().decode(message);
 
       // 1. Message Size Validation (Basic DoS protection)
-      if (data.length > 262144) { 
-         this.sendErrorFrame(ws, 'MESSAGE_TOO_LARGE', 'Message exceeds size limit (256KB)');
-         return;
+      if (data.length > 262144) {
+        this.sendErrorFrame(
+          ws,
+          'MESSAGE_TOO_LARGE',
+          'Message exceeds size limit (256KB)',
+        );
+        return;
       }
 
       const msg: SignalingMessage = JSON.parse(data);
@@ -320,20 +393,32 @@ export class Room {
         if (!this.consumeRelayBudget(ws, data.length)) {
           if (msg.type === 'ice-candidate') {
             // ICE 候选被丢会伤 P2P 协商，明确告知
-            this.sendErrorFrame(ws, 'RATE_LIMIT_EXCEEDED', 'ICE candidate 发送过快');
+            this.sendErrorFrame(
+              ws,
+              'RATE_LIMIT_EXCEEDED',
+              'ICE candidate 发送过快',
+            );
           } else {
             // 分块丢弃由 ACK/重传自愈；限频告警（每秒最多一条）
             const now = Date.now();
             const lastWarn = this.relayDropWarn.get(ws) || 0;
             if (now - lastWarn > 1000) {
               this.relayDropWarn.set(ws, now);
-              this.sendErrorFrame(ws, 'RATE_LIMIT_EXCEEDED', '中继数据超速，部分分块已丢弃（将自动重传）');
+              this.sendErrorFrame(
+                ws,
+                'RATE_LIMIT_EXCEEDED',
+                '中继数据超速，部分分块已丢弃（将自动重传）',
+              );
             }
           }
           return;
         }
       } else if (this.isRateLimited(ws)) {
-        this.sendErrorFrame(ws, 'RATE_LIMIT_EXCEEDED', '消息发送过快，请稍后重试');
+        this.sendErrorFrame(
+          ws,
+          'RATE_LIMIT_EXCEEDED',
+          '消息发送过快，请稍后重试',
+        );
         return;
       }
 
@@ -342,19 +427,21 @@ export class Room {
       // If room has password and user is not authenticated yet
       if (this.passwordHash !== null) {
         const isAuthenticated = attachment?.isAuthenticated === true;
-        
+
         if (!isAuthenticated) {
           if (msg.type === 'auth') {
-             await this.handleAuth(ws, msg, attachment);
-             return;
+            await this.handleAuth(ws, msg, attachment);
+            return;
           }
-          
+
           // Reject any other message type if not authenticated
-          ws.send(JSON.stringify({
-            type: 'error',
-            error: 'PASSWORD_REQUIRED',
-            message: '此房间需要密码'
-          }));
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              error: 'PASSWORD_REQUIRED',
+              message: '此房间需要密码',
+            }),
+          );
           return;
         }
       }
@@ -396,11 +483,16 @@ export class Room {
   /**
    * 读取某网段桶的认证失败计数（过期自动视为清零）
    */
-  private async getBucketAuthFailures(bucket: string): Promise<{ count: number; windowStart: number }> {
-    const all = await this.state.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket') || {};
+  private async getBucketAuthFailures(
+    bucket: string,
+  ): Promise<{ count: number; windowStart: number }> {
+    const all =
+      (await this.state.storage.get<
+        Record<string, { count: number; windowStart: number }>
+      >('authFailuresByBucket')) || {};
     const now = Date.now();
     const entry = all[bucket];
-    if (entry && (now - entry.windowStart) < Room.AUTH_FAILURE_WINDOW) {
+    if (entry && now - entry.windowStart < Room.AUTH_FAILURE_WINDOW) {
       return entry;
     }
     return { count: 0, windowStart: now };
@@ -411,7 +503,10 @@ export class Room {
    */
   private async incrementBucketAuthFailures(bucket: string): Promise<void> {
     await this.state.blockConcurrencyWhile(async () => {
-      const all = await this.state.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket') || {};
+      const all =
+        (await this.state.storage.get<
+          Record<string, { count: number; windowStart: number }>
+        >('authFailuresByBucket')) || {};
       const now = Date.now();
 
       for (const k of Object.keys(all)) {
@@ -433,7 +528,9 @@ export class Room {
    * 认证成功后清除该网段桶的失败计数
    */
   private async clearBucketAuthFailures(bucket: string): Promise<void> {
-    const all = await this.state.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket');
+    const all = await this.state.storage.get<
+      Record<string, { count: number; windowStart: number }>
+    >('authFailuresByBucket');
     if (!all || !all[bucket]) return;
     delete all[bucket];
     await this.state.storage.put('authFailuresByBucket', all);
@@ -482,7 +579,10 @@ export class Room {
 
     // Refill based on elapsed time
     const elapsed = (now - budget.lastRefill) / 1000;
-    budget.tokens = Math.min(Room.RELAY_BURST_BYTES, budget.tokens + elapsed * Room.RELAY_BYTES_PER_SEC);
+    budget.tokens = Math.min(
+      Room.RELAY_BURST_BYTES,
+      budget.tokens + elapsed * Room.RELAY_BYTES_PER_SEC,
+    );
     budget.lastRefill = now;
 
     if (budget.tokens < bytes) {
@@ -507,11 +607,19 @@ export class Room {
   /**
    * Handle authentication request with brute-force protection
    */
-  private async handleAuth(ws: WebSocket, msg: SignalingMessage, currentAttachment: PeerAttachment | null): Promise<void> {
+  private async handleAuth(
+    ws: WebSocket,
+    msg: SignalingMessage,
+    currentAttachment: PeerAttachment | null,
+  ): Promise<void> {
     // Check per-connection attempts
     const attempts = currentAttachment?.authAttempts || 0;
     if (attempts >= Room.MAX_PASSWORD_ATTEMPTS) {
-      this.sendErrorFrame(ws, 'RATE_LIMIT_EXCEEDED', '尝试次数过多，请重新连接');
+      this.sendErrorFrame(
+        ws,
+        'RATE_LIMIT_EXCEEDED',
+        '尝试次数过多，请重新连接',
+      );
       ws.close(4002, 'RATE_LIMIT_EXCEEDED');
       return;
     }
@@ -519,13 +627,22 @@ export class Room {
     // Global room-level brute-force protection (survives reconnects - the
     // per-connection counter alone is trivially bypassed by reconnecting)
     const now = Date.now();
-    const storedFailures = await this.state.storage.get<{ count: number; windowStart: number }>('authFailures');
-    const failures = storedFailures && (now - storedFailures.windowStart) < Room.AUTH_FAILURE_WINDOW
-      ? storedFailures
-      : { count: 0, windowStart: now };
+    const storedFailures = await this.state.storage.get<{
+      count: number;
+      windowStart: number;
+    }>('authFailures');
+    const failures =
+      storedFailures &&
+      now - storedFailures.windowStart < Room.AUTH_FAILURE_WINDOW
+        ? storedFailures
+        : { count: 0, windowStart: now };
 
     if (failures.count >= Room.MAX_ROOM_AUTH_FAILURES) {
-      this.sendErrorFrame(ws, 'RATE_LIMIT_EXCEEDED', '尝试次数过多，请稍后再试');
+      this.sendErrorFrame(
+        ws,
+        'RATE_LIMIT_EXCEEDED',
+        '尝试次数过多，请稍后再试',
+      );
       ws.close(4002, 'RATE_LIMIT_EXCEEDED');
       return;
     }
@@ -536,7 +653,11 @@ export class Room {
     if (clientBucket) {
       const bucketFailures = await this.getBucketAuthFailures(clientBucket);
       if (bucketFailures.count >= Room.MAX_IP_AUTH_FAILURES) {
-        this.sendErrorFrame(ws, 'RATE_LIMIT_EXCEEDED', '尝试次数过多，请稍后再试');
+        this.sendErrorFrame(
+          ws,
+          'RATE_LIMIT_EXCEEDED',
+          '尝试次数过多，请稍后再试',
+        );
         ws.close(4002, 'RATE_LIMIT_EXCEEDED');
         return;
       }
@@ -546,8 +667,8 @@ export class Room {
     const expectedNonce = currentAttachment?.authChallenge;
 
     if (!expectedNonce || !this.passwordHash) {
-       ws.close(4002, 'AUTH_ERROR');
-       return;
+      ws.close(4002, 'AUTH_ERROR');
+      return;
     }
 
     // Verify response = SHA256(passwordHash + nonce)
@@ -555,11 +676,13 @@ export class Room {
     const data = encoder.encode(this.passwordHash + expectedNonce);
     const hashBuffer = await crypto.subtle.digest('SHA-256', data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const expectedResponse = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    
+    const expectedResponse = hashArray
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+
     if (authData && authData.response === expectedResponse) {
       // Authentication successful
-      
+
       // Reset global failure counter
       await this.state.storage.delete('authFailures');
 
@@ -573,15 +696,17 @@ export class Room {
         ...currentAttachment,
         isAuthenticated: true,
         authChallenge: undefined,
-        authAttempts: 0
+        authAttempts: 0,
       });
-      
+
       // Now that we have a verified user, we can clear the inactivity alarm
       await this.state.storage.deleteAlarm();
 
-      ws.send(JSON.stringify({
-        type: 'auth-success'
-      }));
+      ws.send(
+        JSON.stringify({
+          type: 'auth-success',
+        }),
+      );
     } else {
       // Authentication failed - increment attempts
       const newAttempts = attempts + 1;
@@ -600,16 +725,18 @@ export class Room {
       ws.serializeAttachment({
         ...currentAttachment,
         authChallenge: newNonce,
-        authAttempts: newAttempts
+        authAttempts: newAttempts,
       });
 
-      ws.send(JSON.stringify({
-        type: 'error',
-        error: 'PASSWORD_INCORRECT',
-        message: '密码错误',
-        data: { nonce: newNonce } // Send new nonce for retry
-      }));
-      
+      ws.send(
+        JSON.stringify({
+          type: 'error',
+          error: 'PASSWORD_INCORRECT',
+          message: '密码错误',
+          data: { nonce: newNonce }, // Send new nonce for retry
+        }),
+      );
+
       // If max attempts reached, close
       if (newAttempts >= Room.MAX_PASSWORD_ATTEMPTS) {
         ws.close(4002, 'RATE_LIMIT_EXCEEDED');
@@ -620,7 +747,12 @@ export class Room {
   /**
    * WebSocket close handler (Hibernation API)
    */
-  async webSocketClose(ws: WebSocket, _code: number, _reason: string, _wasClean: boolean): Promise<void> {
+  async webSocketClose(
+    ws: WebSocket,
+    _code: number,
+    _reason: string,
+    _wasClean: boolean,
+  ): Promise<void> {
     this.messageRateLimits.delete(ws);
     this.relayByteBudget.delete(ws);
     this.relayDropWarn.delete(ws);
@@ -659,8 +791,13 @@ export class Room {
   /**
    * Handle peer joining the room
    */
-  private async handleJoin(ws: WebSocket, msg: SignalingMessage): Promise<void> {
-    const joinData = (msg.data && typeof msg.data === 'object' ? msg.data : {}) as {
+  private async handleJoin(
+    ws: WebSocket,
+    msg: SignalingMessage,
+  ): Promise<void> {
+    const joinData = (
+      msg.data && typeof msg.data === 'object' ? msg.data : {}
+    ) as {
       name?: unknown;
       deviceType?: unknown;
       browserInfo?: unknown;
@@ -674,7 +811,10 @@ export class Room {
     const peerId = crypto.randomUUID();
 
     // Sanitize name and validate deviceType against allowlist
-    const rawName = typeof joinData.name === 'string' && joinData.name ? joinData.name : this.generateName();
+    const rawName =
+      typeof joinData.name === 'string' && joinData.name
+        ? joinData.name
+        : this.generateName();
     const sanitizedName = this.sanitizeString(rawName, Room.MAX_NAME_LENGTH);
     const normalizedDeviceType = normalizeDeviceType(joinData.deviceType);
 
@@ -709,28 +849,47 @@ export class Room {
     }
 
     // Setup auto-response for ping/pong
-    this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    this.state.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair('ping', 'pong'),
+    );
 
     // Get all other active peers from their WebSocket attachments
     const activePeers = this.getActivePeers();
 
     const otherPeers = Array.from(activePeers.entries())
       .filter(([id]) => id !== peerId)
-      .map(([id, { attachment: p }]) => ({ id, name: p.name, deviceType: normalizeDeviceType(p.deviceType), browserInfo: p.browserInfo, deviceKey: p.deviceKey }));
+      .map(([id, { attachment: p }]) => ({
+        id,
+        name: p.name,
+        deviceType: normalizeDeviceType(p.deviceType),
+        browserInfo: p.browserInfo,
+        deviceKey: p.deviceKey,
+      }));
 
     // Send peer their ID, room code, and list of other peers
-    ws.send(JSON.stringify({
-      type: 'joined',
-      peerId,
-      roomCode,
-      peers: otherPeers,
-    }));
+    ws.send(
+      JSON.stringify({
+        type: 'joined',
+        peerId,
+        roomCode,
+        peers: otherPeers,
+      }),
+    );
 
     // Notify other peers about new peer
-    this.broadcast({
-      type: 'peer-joined',
-      data: { id: peerId, name: attachment.name, deviceType: attachment.deviceType, browserInfo: attachment.browserInfo, deviceKey: attachment.deviceKey },
-    }, peerId);
+    this.broadcast(
+      {
+        type: 'peer-joined',
+        data: {
+          id: peerId,
+          name: attachment.name,
+          deviceType: attachment.deviceType,
+          browserInfo: attachment.browserInfo,
+          deviceKey: attachment.deviceKey,
+        },
+      },
+      peerId,
+    );
   }
 
   /**
@@ -741,7 +900,7 @@ export class Room {
     this.leaveNotified.add(ws);
 
     const peerId = this.getPeerIdFromWs(ws);
-    
+
     if (peerId) {
       // Notify other peers
       this.broadcast({
@@ -755,33 +914,33 @@ export class Room {
     // Actually handleLeave is called from webSocketClose/Error, so it should be fine or we check explicitly
     const activePeers = this.getActivePeers();
     // Note: The current WS is already in 'CLOSING' or 'CLOSED' state or about to be,
-    // but getActivePeers filters for OPEN. 
+    // but getActivePeers filters for OPEN.
     // However, to be safe, we check if count is 0.
-    
+
     if (activePeers.size === 0 && this.passwordHash) {
-       // Room became empty, schedule destruction
-       await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
+      // Room became empty, schedule destruction
+      await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
     } else {
-       // Room is not empty, check if we have any authenticated users
-       // If only unauthenticated users remain, we might want to schedule alarm anyway?
-       // For simplicity, we rely on handleAuth clearing alarm.
-       // But if everyone leaves except one unauthenticated user, handleLeave logic above keeps alarm cleared?
-       // Wait, handleLeave checks activePeers.size. If activePeers > 0, we don't set alarm.
-       // This is fine. If users are stuck in unauthenticated state, they can't do anything.
-       // But we should probably check if *only* unauthenticated users remain.
-       
-       let hasAuthenticated = false;
-       for (const { attachment } of activePeers.values()) {
-         if (attachment.isAuthenticated) {
-           hasAuthenticated = true;
-           break;
-         }
-       }
-       
-       if (!hasAuthenticated && this.passwordHash) {
-          // No authenticated users left, start countdown
-          await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
-       }
+      // Room is not empty, check if we have any authenticated users
+      // If only unauthenticated users remain, we might want to schedule alarm anyway?
+      // For simplicity, we rely on handleAuth clearing alarm.
+      // But if everyone leaves except one unauthenticated user, handleLeave logic above keeps alarm cleared?
+      // Wait, handleLeave checks activePeers.size. If activePeers > 0, we don't set alarm.
+      // This is fine. If users are stuck in unauthenticated state, they can't do anything.
+      // But we should probably check if *only* unauthenticated users remain.
+
+      let hasAuthenticated = false;
+      for (const { attachment } of activePeers.values()) {
+        if (attachment.isAuthenticated) {
+          hasAuthenticated = true;
+          break;
+        }
+      }
+
+      if (!hasAuthenticated && this.passwordHash) {
+        // No authenticated users left, start countdown
+        await this.state.storage.setAlarm(Date.now() + Room.SECURE_ROOM_TTL);
+      }
     }
   }
 
@@ -809,7 +968,10 @@ export class Room {
   /**
    * Handle WebRTC signaling messages (offer/answer/ice-candidate)
    */
-  private async handleSignaling(ws: WebSocket, msg: SignalingMessage): Promise<void> {
+  private async handleSignaling(
+    ws: WebSocket,
+    msg: SignalingMessage,
+  ): Promise<void> {
     if (!msg.to) return;
 
     const fromPeerId = this.getPeerIdFromWs(ws);
@@ -819,11 +981,13 @@ export class Room {
     if (!targetWs) return;
 
     try {
-      targetWs.send(JSON.stringify({
-        type: msg.type,
-        from: fromPeerId,
-        data: msg.data,
-      }));
+      targetWs.send(
+        JSON.stringify({
+          type: msg.type,
+          from: fromPeerId,
+          data: msg.data,
+        }),
+      );
     } catch (e) {
       console.error(`[Room] Failed to send signaling to ${msg.to}:`, e);
     }
@@ -833,7 +997,10 @@ export class Room {
    * Handle relay data messages (fallback when P2P fails)
    * Forwards binary data chunks between peers via WebSocket
    */
-  private async handleRelayData(ws: WebSocket, msg: SignalingMessage): Promise<void> {
+  private async handleRelayData(
+    ws: WebSocket,
+    msg: SignalingMessage,
+  ): Promise<void> {
     if (!msg.to) return;
 
     const fromPeerId = this.getPeerIdFromWs(ws);
@@ -849,7 +1016,10 @@ export class Room {
   /**
    * Handle key exchange messages (for relay mode encryption)
    */
-  private async handleKeyExchange(ws: WebSocket, msg: SignalingMessage): Promise<void> {
+  private async handleKeyExchange(
+    ws: WebSocket,
+    msg: SignalingMessage,
+  ): Promise<void> {
     if (!msg.to) return;
 
     const fromPeerId = this.getPeerIdFromWs(ws);
@@ -866,7 +1036,10 @@ export class Room {
    * Handle file request/response signaling messages
    * Used for file transfer confirmation flow
    */
-  private async handleFileSignaling(ws: WebSocket, msg: SignalingMessage): Promise<void> {
+  private async handleFileSignaling(
+    ws: WebSocket,
+    msg: SignalingMessage,
+  ): Promise<void> {
     if (!msg.to) return;
 
     const fromPeerId = this.getPeerIdFromWs(ws);
@@ -918,8 +1091,26 @@ export class Room {
    * Generate a random device name
    */
   private generateName(): string {
-    const adjectives = ['Swift', 'Bright', 'Cool', 'Fast', 'Sleek', 'Sharp', 'Bold', 'Calm'];
-    const nouns = ['Phoenix', 'Dragon', 'Falcon', 'Tiger', 'Eagle', 'Panda', 'Wolf', 'Lion'];
+    const adjectives = [
+      'Swift',
+      'Bright',
+      'Cool',
+      'Fast',
+      'Sleek',
+      'Sharp',
+      'Bold',
+      'Calm',
+    ];
+    const nouns = [
+      'Phoenix',
+      'Dragon',
+      'Falcon',
+      'Tiger',
+      'Eagle',
+      'Panda',
+      'Wolf',
+      'Lion',
+    ];
     const adj = adjectives[Math.floor(Math.random() * adjectives.length)];
     const noun = nouns[Math.floor(Math.random() * nouns.length)];
     return `${adj} ${noun}`;
@@ -928,13 +1119,19 @@ export class Room {
   /**
    * Handle peer name change
    */
-  private async handleNameChanged(ws: WebSocket, msg: SignalingMessage): Promise<void> {
+  private async handleNameChanged(
+    ws: WebSocket,
+    msg: SignalingMessage,
+  ): Promise<void> {
     const senderId = (ws.deserializeAttachment() as PeerAttachment | null)?.id;
     if (!senderId) return;
 
     const nameData = msg.data as { name: string };
-    const sanitizedName = this.sanitizeString(nameData.name, Room.MAX_NAME_LENGTH);
-    
+    const sanitizedName = this.sanitizeString(
+      nameData.name,
+      Room.MAX_NAME_LENGTH,
+    );
+
     // Update peer attachment with new name
     const attachment = ws.deserializeAttachment() as PeerAttachment | null;
     if (attachment) {
@@ -943,10 +1140,13 @@ export class Room {
     }
 
     // Broadcast name change to all other peers
-    this.broadcast({
-      type: 'name-changed',
-      from: senderId,
-      data: { name: sanitizedName }
-    }, senderId);
+    this.broadcast(
+      {
+        type: 'name-changed',
+        from: senderId,
+        data: { name: sanitizedName },
+      },
+      senderId,
+    );
   }
 }

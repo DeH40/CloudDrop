@@ -10,7 +10,17 @@ export class I18n {
     this.locale = 'zh'; // Default locale
     this.fallbackLocale = 'zh';
     this.translations = {};
-    this.supportedLocales = ['en', 'zh', 'zh-HK', 'ja', 'ko', 'es', 'fr', 'de', 'ar'];
+    this.supportedLocales = [
+      'en',
+      'zh',
+      'zh-HK',
+      'ja',
+      'ko',
+      'es',
+      'fr',
+      'de',
+      'ar',
+    ];
   }
 
   /**
@@ -59,24 +69,29 @@ export class I18n {
 
     // Map browser language codes to supported locales
     const langMap = {
-      'en': 'en',
-      'zh': 'zh',
-      'ja': 'ja',
-      'ko': 'ko',
-      'es': 'es',
-      'fr': 'fr',
-      'de': 'de',
-      'ar': 'ar'
+      en: 'en',
+      zh: 'zh',
+      ja: 'ja',
+      ko: 'ko',
+      es: 'es',
+      fr: 'fr',
+      de: 'de',
+      ar: 'ar',
     };
 
     // Special handling for zh-HK, zh-HK (Traditional Chinese)
-    if (browserLang.toLowerCase().startsWith('zh-tw') ||
-        browserLang.toLowerCase().startsWith('zh-hk') ||
-        browserLang.toLowerCase().startsWith('zh-hant')) {
+    if (
+      browserLang.toLowerCase().startsWith('zh-tw') ||
+      browserLang.toLowerCase().startsWith('zh-hk') ||
+      browserLang.toLowerCase().startsWith('zh-hant')
+    ) {
       return 'zh-HK';
     }
 
-    if (langMap[langCode] && this.supportedLocales.includes(langMap[langCode])) {
+    if (
+      langMap[langCode] &&
+      this.supportedLocales.includes(langMap[langCode])
+    ) {
       return langMap[langCode];
     }
 
@@ -90,7 +105,9 @@ export class I18n {
    */
   async loadLocale(locale) {
     if (!this.supportedLocales.includes(locale)) {
-      console.warn(`[i18n] Unsupported locale: ${locale}, using fallback: ${this.fallbackLocale}`);
+      console.warn(
+        `[i18n] Unsupported locale: ${locale}, using fallback: ${this.fallbackLocale}`,
+      );
       locale = this.fallbackLocale;
     }
 
@@ -108,10 +125,16 @@ export class I18n {
       if (locale !== this.fallbackLocale) {
         debugLog(`[i18n] Loading fallback locale: ${this.fallbackLocale}`);
         try {
-          const fallbackResponse = await fetch(`/locales/${this.fallbackLocale}.json`);
-          this.translations[this.fallbackLocale] = await fallbackResponse.json();
+          const fallbackResponse = await fetch(
+            `/locales/${this.fallbackLocale}.json`,
+          );
+          this.translations[this.fallbackLocale] =
+            await fallbackResponse.json();
         } catch (fallbackError) {
-          console.error(`[i18n] Failed to load fallback locale:`, fallbackError);
+          console.error(
+            `[i18n] Failed to load fallback locale:`,
+            fallbackError,
+          );
         }
       }
     }
@@ -129,7 +152,10 @@ export class I18n {
 
     // Fallback to fallback locale if translation not found
     if (translation === undefined && this.locale !== this.fallbackLocale) {
-      translation = this.getNestedValue(this.translations[this.fallbackLocale], key);
+      translation = this.getNestedValue(
+        this.translations[this.fallbackLocale],
+        key,
+      );
     }
 
     // Return key if no translation found
@@ -167,22 +193,22 @@ export class I18n {
     // Arabic: zero (0), one (1), two (2), few (3-10), many (11-99), other (100+)
 
     const pluralRules = {
-      'en': (n) => n === 1 ? 'one' : 'other',
-      'de': (n) => n === 1 ? 'one' : 'other',
-      'es': (n) => n === 1 ? 'one' : 'other',
-      'fr': (n) => n === 0 || n === 1 ? 'one' : 'other',
-      'zh': () => 'other',
+      en: (n) => (n === 1 ? 'one' : 'other'),
+      de: (n) => (n === 1 ? 'one' : 'other'),
+      es: (n) => (n === 1 ? 'one' : 'other'),
+      fr: (n) => (n === 0 || n === 1 ? 'one' : 'other'),
+      zh: () => 'other',
       'zh-HK': () => 'other',
-      'ja': () => 'other',
-      'ko': () => 'other',
-      'ar': (n) => {
+      ja: () => 'other',
+      ko: () => 'other',
+      ar: (n) => {
         if (n === 0) return 'zero';
         if (n === 1) return 'one';
         if (n === 2) return 'two';
         if (n >= 3 && n <= 10) return 'few';
         if (n >= 11 && n <= 99) return 'many';
         return 'other';
-      }
+      },
     };
 
     const getForm = pluralRules[locale] || pluralRules['en'];
@@ -219,31 +245,31 @@ export class I18n {
    */
   translatePage() {
     // Translate elements with data-i18n attribute
-    document.querySelectorAll('[data-i18n]').forEach(element => {
+    document.querySelectorAll('[data-i18n]').forEach((element) => {
       const key = element.getAttribute('data-i18n');
       element.textContent = this.t(key);
     });
 
     // Translate placeholders
-    document.querySelectorAll('[data-i18n-placeholder]').forEach(element => {
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((element) => {
       const key = element.getAttribute('data-i18n-placeholder');
       element.placeholder = this.t(key);
     });
 
     // Translate titles (tooltips)
-    document.querySelectorAll('[data-i18n-title]').forEach(element => {
+    document.querySelectorAll('[data-i18n-title]').forEach((element) => {
       const key = element.getAttribute('data-i18n-title');
       element.title = this.t(key);
     });
 
     // Translate data-tooltip attributes (for custom tooltip implementations)
-    document.querySelectorAll('[data-i18n-tooltip]').forEach(element => {
+    document.querySelectorAll('[data-i18n-tooltip]').forEach((element) => {
       const key = element.getAttribute('data-i18n-tooltip');
       element.setAttribute('data-tooltip', this.t(key));
     });
 
     // Translate HTML content (for elements that need HTML)
-    document.querySelectorAll('[data-i18n-html]').forEach(element => {
+    document.querySelectorAll('[data-i18n-html]').forEach((element) => {
       const key = element.getAttribute('data-i18n-html');
       element.innerHTML = this.t(key);
     });
@@ -342,15 +368,15 @@ export class I18n {
    */
   getOgLocale(locale) {
     const ogLocales = {
-      'en': 'en_US',
-      'zh': 'zh_CN',
+      en: 'en_US',
+      zh: 'zh_CN',
       'zh-HK': 'zh_TW',
-      'ja': 'ja_JP',
-      'ko': 'ko_KR',
-      'es': 'es_ES',
-      'fr': 'fr_FR',
-      'de': 'de_DE',
-      'ar': 'ar_SA'
+      ja: 'ja_JP',
+      ko: 'ko_KR',
+      es: 'es_ES',
+      fr: 'fr_FR',
+      de: 'de_DE',
+      ar: 'ar_SA',
     };
     return ogLocales[locale] || 'en_US';
   }
@@ -378,10 +404,12 @@ export class I18n {
     const baseUrl = window.location.origin + window.location.pathname;
 
     // Remove existing hreflang links
-    document.querySelectorAll('link[rel="alternate"][hreflang]').forEach(el => el.remove());
+    document
+      .querySelectorAll('link[rel="alternate"][hreflang]')
+      .forEach((el) => el.remove());
 
     // Add hreflang links for all supported locales
-    this.supportedLocales.forEach(locale => {
+    this.supportedLocales.forEach((locale) => {
       const link = document.createElement('link');
       link.setAttribute('rel', 'alternate');
       link.setAttribute('hreflang', this.getLanguageTag(locale));
@@ -404,15 +432,15 @@ export class I18n {
    */
   getLanguageTag(locale) {
     const tags = {
-      'en': 'en-US',
-      'zh': 'zh-CN',
+      en: 'en-US',
+      zh: 'zh-CN',
       'zh-HK': 'zh-HK',
-      'ja': 'ja-JP',
-      'ko': 'ko-KR',
-      'es': 'es-ES',
-      'fr': 'fr-FR',
-      'de': 'de-DE',
-      'ar': 'ar-SA'
+      ja: 'ja-JP',
+      ko: 'ko-KR',
+      es: 'es-ES',
+      fr: 'fr-FR',
+      de: 'de-DE',
+      ar: 'ar-SA',
     };
     return tags[locale] || locale;
   }
@@ -450,7 +478,9 @@ export class I18n {
     this.translatePage();
 
     // Emit custom event for other components to react
-    window.dispatchEvent(new CustomEvent('localeChanged', { detail: { locale: newLocale } }));
+    window.dispatchEvent(
+      new CustomEvent('localeChanged', { detail: { locale: newLocale } }),
+    );
 
     debugLog(`[i18n] Locale changed to: ${newLocale}`);
   }
@@ -470,15 +500,15 @@ export class I18n {
    */
   getLocaleDisplayName(locale) {
     const names = {
-      'en': 'English',
-      'zh': '简体中文',
+      en: 'English',
+      zh: '简体中文',
       'zh-HK': '繁體中文',
-      'ja': '日本語',
-      'ko': '한국어',
-      'es': 'Español',
-      'fr': 'Français',
-      'de': 'Deutsch',
-      'ar': 'العربية'
+      ja: '日本語',
+      ko: '한국어',
+      es: 'Español',
+      fr: 'Français',
+      de: 'Deutsch',
+      ar: 'العربية',
     };
     return names[locale] || locale;
   }
@@ -488,9 +518,9 @@ export class I18n {
    * @returns {Array<{code: string, name: string}>}
    */
   getSupportedLocales() {
-    return this.supportedLocales.map(code => ({
+    return this.supportedLocales.map((code) => ({
       code,
-      name: this.getLocaleDisplayName(code)
+      name: this.getLocaleDisplayName(code),
     }));
   }
 }

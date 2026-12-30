@@ -46,7 +46,9 @@ class MockElement {
           this._classes.add(c);
         }
       },
-      remove: (...cls) => { for (const c of cls) this._classes.delete(c); },
+      remove: (...cls) => {
+        for (const c of cls) this._classes.delete(c);
+      },
       contains: (c) => this._classes.has(c),
       toggle: (c, on) => (on ? this._classes.add(c) : this._classes.delete(c)),
     };
@@ -57,7 +59,12 @@ class MockElement {
   }
 
   set className(val) {
-    this._classes = new Set(String(val || '').trim().split(/\s+/).filter(Boolean));
+    this._classes = new Set(
+      String(val || '')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean),
+    );
   }
 
   get textContent() {
@@ -123,7 +130,17 @@ class MockElement {
 }
 
 const byId = new Map();
-for (const id of ['senderName', 'senderDeviceInfo', 'senderAvatar', 'receiveFileName', 'receiveFileSize', 'receiveFileType', 'fileIconLarge', 'receiveModeBadge', 'trustedDevicesList']) {
+for (const id of [
+  'senderName',
+  'senderDeviceInfo',
+  'senderAvatar',
+  'receiveFileName',
+  'receiveFileSize',
+  'receiveFileType',
+  'fileIconLarge',
+  'receiveModeBadge',
+  'trustedDevicesList',
+]) {
   byId.set(id, new MockElement('div', id));
 }
 
@@ -226,7 +243,11 @@ test('server normalizeDeviceType allows desktop/mobile/tablet and defaults other
     ['mobile'],
   ];
   for (const input of invalidInputs) {
-    assert.equal(serverNormalizeDeviceType(input), 'desktop', `expected desktop for ${JSON.stringify(input)}`);
+    assert.equal(
+      serverNormalizeDeviceType(input),
+      'desktop',
+      `expected desktop for ${JSON.stringify(input)}`,
+    );
   }
 });
 
@@ -237,23 +258,31 @@ test('Room.handleJoin normalizes malicious/unknown/non-string deviceType to desk
   const room = createRoomWithSockets([ws1, ws2, ws3], 'TEST01');
 
   // Peer 1 joins with a valid deviceType ('mobile')
-  await room.webSocketMessage(ws1, JSON.stringify({
-    type: 'join',
-    data: { name: 'PeerOne', deviceType: 'mobile' },
-  }));
+  await room.webSocketMessage(
+    ws1,
+    JSON.stringify({
+      type: 'join',
+      data: { name: 'PeerOne', deviceType: 'mobile' },
+    }),
+  );
   assert.equal(ws1.deserializeAttachment().deviceType, 'mobile');
 
   // Peer 2 joins with an HTML injection payload in deviceType
   const payload = 'desktop"><span data-canary="1">marker</span><div class="x';
-  await room.webSocketMessage(ws2, JSON.stringify({
-    type: 'join',
-    data: { name: 'PeerTwo', deviceType: payload },
-  }));
+  await room.webSocketMessage(
+    ws2,
+    JSON.stringify({
+      type: 'join',
+      data: { name: 'PeerTwo', deviceType: payload },
+    }),
+  );
 
   assert.equal(ws2.deserializeAttachment().deviceType, 'desktop');
 
   // Peer 1 should receive peer-joined with normalized deviceType 'desktop'
-  const peer2JoinedMsg = ws1.sent.find((m) => m.type === 'peer-joined' && m.data.name === 'PeerTwo');
+  const peer2JoinedMsg = ws1.sent.find(
+    (m) => m.type === 'peer-joined' && m.data.name === 'PeerTwo',
+  );
   assert.ok(peer2JoinedMsg, 'PeerOne should receive peer-joined for PeerTwo');
   assert.equal(peer2JoinedMsg.data.deviceType, 'desktop');
 
@@ -264,16 +293,28 @@ test('Room.handleJoin normalizes malicious/unknown/non-string deviceType to desk
   assert.equal(peer2JoinedSelf.peers[0].deviceType, 'mobile');
 
   // Peer 3 joins with prototype key and non-string values
-  for (const badType of ['constructor', 'toString', null, 42, ['tablet'], { a: 1 }]) {
-    await room.webSocketMessage(ws3, JSON.stringify({
-      type: 'join',
-      data: { name: 'PeerThree', deviceType: badType },
-    }));
+  for (const badType of [
+    'constructor',
+    'toString',
+    null,
+    42,
+    ['tablet'],
+    { a: 1 },
+  ]) {
+    await room.webSocketMessage(
+      ws3,
+      JSON.stringify({
+        type: 'join',
+        data: { name: 'PeerThree', deviceType: badType },
+      }),
+    );
     assert.equal(ws3.deserializeAttachment().deviceType, 'desktop');
   }
 
   // Subsequent peer-joined messages must all carry 'desktop'
-  const peer3Msgs = ws1.sent.filter((m) => m.type === 'peer-joined' && m.data.name === 'PeerThree');
+  const peer3Msgs = ws1.sent.filter(
+    (m) => m.type === 'peer-joined' && m.data.name === 'PeerThree',
+  );
   assert.equal(peer3Msgs.length, 6);
   for (const m of peer3Msgs) {
     assert.equal(m.data.deviceType, 'desktop');
@@ -289,7 +330,17 @@ test('client normalizeDeviceType allows desktop/mobile/tablet and defaults other
   assert.equal(ui.normalizeDeviceType('mobile'), 'mobile');
   assert.equal(ui.normalizeDeviceType('tablet'), 'tablet');
 
-  for (const bad of ['constructor', 'toString', '__proto__', null, undefined, 123, {}, ['mobile'], 'desktop"><img src=x>']) {
+  for (const bad of [
+    'constructor',
+    'toString',
+    '__proto__',
+    null,
+    undefined,
+    123,
+    {},
+    ['mobile'],
+    'desktop"><img src=x>',
+  ]) {
     assert.equal(ui.normalizeDeviceType(bad), 'desktop');
   }
 });
@@ -304,7 +355,11 @@ test('createPeerCard preserves valid deviceType classes and icons', () => {
     });
     const avatar = card.querySelector('.peer-avatar');
     assert.ok(avatar, 'avatar element should exist');
-    assert.equal(avatar.classList.contains(type), true, `avatar should have class ${type}`);
+    assert.equal(
+      avatar.classList.contains(type),
+      true,
+      `avatar should have class ${type}`,
+    );
     assert.equal(avatar.innerHTML, ui.deviceIcons[type]);
   }
 });
@@ -328,12 +383,32 @@ test('createPeerCard blocks HTML/attribute injection and prototype keys in devic
   assert.equal(deviceEl.textContent, 'deviceTypes.desktop');
 
   const html = card.innerHTML;
-  assert.equal(html.includes('<span data-canary="1">'), false, 'injected span must not appear in card.innerHTML');
-  assert.equal(html.includes('<b>PeerTwo</b>'), false, 'raw HTML in peer.name must be escaped');
-  assert.equal(html.includes('<img src=x>'), false, 'raw HTML in browserInfo must be escaped');
+  assert.equal(
+    html.includes('<span data-canary="1">'),
+    false,
+    'injected span must not appear in card.innerHTML',
+  );
+  assert.equal(
+    html.includes('<b>PeerTwo</b>'),
+    false,
+    'raw HTML in peer.name must be escaped',
+  );
+  assert.equal(
+    html.includes('<img src=x>'),
+    false,
+    'raw HTML in browserInfo must be escaped',
+  );
 
   // Prototype keys and non-strings must not throw or resolve inherited functions
-  for (const badType of ['constructor', 'toString', '__proto__', null, 123, {}, ['mobile']]) {
+  for (const badType of [
+    'constructor',
+    'toString',
+    '__proto__',
+    null,
+    123,
+    {},
+    ['mobile'],
+  ]) {
     const safeCard = ui.createPeerCard({
       id: 'peer-edge',
       name: 'EdgePeer',
@@ -370,16 +445,44 @@ test('renderTrustedDevicesList guards deviceTypeIcons lookup against prototype k
   const container = byId.get('trustedDevicesList');
   const fakeSettings = {
     getTrustedDevicesList: () => [
-      { fingerprint: 'fp1', name: 'ProtoDevice', deviceType: 'toString', browserInfo: 'Chrome' },
-      { fingerprint: 'fp2', name: 'CtorDevice', deviceType: 'constructor', browserInfo: 'Firefox' },
-      { fingerprint: 'fp3', name: 'ArrayDevice', deviceType: ['mobile'], browserInfo: 'Safari' },
-      { fingerprint: 'fp4', name: 'ValidMobile', deviceType: 'mobile', browserInfo: 'iOS' },
+      {
+        fingerprint: 'fp1',
+        name: 'ProtoDevice',
+        deviceType: 'toString',
+        browserInfo: 'Chrome',
+      },
+      {
+        fingerprint: 'fp2',
+        name: 'CtorDevice',
+        deviceType: 'constructor',
+        browserInfo: 'Firefox',
+      },
+      {
+        fingerprint: 'fp3',
+        name: 'ArrayDevice',
+        deviceType: ['mobile'],
+        browserInfo: 'Safari',
+      },
+      {
+        fingerprint: 'fp4',
+        name: 'ValidMobile',
+        deviceType: 'mobile',
+        browserInfo: 'iOS',
+      },
     ],
     trustedDevices: new Map(),
   };
 
   SettingsMixin.renderTrustedDevicesList.call(fakeSettings);
 
-  assert.equal(container.innerHTML.includes('function '), false, 'must not render inherited prototype function');
-  assert.equal(container.innerHTML.includes('<svg viewBox="0 0 24 24"'), true, 'should render desktop/mobile SVG icons');
+  assert.equal(
+    container.innerHTML.includes('function '),
+    false,
+    'must not render inherited prototype function',
+  );
+  assert.equal(
+    container.innerHTML.includes('<svg viewBox="0 0 24 24"'),
+    true,
+    'should render desktop/mobile SVG icons',
+  );
 });

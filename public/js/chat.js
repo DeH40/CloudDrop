@@ -48,7 +48,7 @@ export const ChatMixin = {
       // Create message payload
       const payload = JSON.stringify({
         type: 'image',
-        data: imageDataUrl
+        data: imageDataUrl,
       });
 
       await this.webrtc.sendText(peerId, payload);
@@ -56,14 +56,17 @@ export const ChatMixin = {
         type: 'sent',
         messageType: 'image',
         imageData: imageDataUrl,
-        timestamp: Date.now()
+        timestamp: Date.now(),
       });
       return true;
     } catch (e) {
       if (e.message === ERROR_CODES.MESSAGE_TOO_LARGE) {
         ui.showToast(i18n.t('errors.messageTooLarge'), 'error');
       } else {
-        ui.showToast(i18n.t('chat.imageSendFailed', { error: e.message }), 'error');
+        ui.showToast(
+          i18n.t('chat.imageSendFailed', { error: e.message }),
+          'error',
+        );
       }
       return false;
     }
@@ -131,7 +134,10 @@ export const ChatMixin = {
       previewImg.src = dataUrl;
       preview.style.display = 'block';
     } catch (e) {
-      ui.showToast(i18n.t('chat.imagePreviewFailed', { error: e.message }), 'error');
+      ui.showToast(
+        i18n.t('chat.imagePreviewFailed', { error: e.message }),
+        'error',
+      );
     }
   },
 
@@ -154,7 +160,10 @@ export const ChatMixin = {
 
   openChatPanel(peer) {
     this.currentChatPeer = peer;
-    document.getElementById('chatTitle').textContent = i18n.t('chat.titleWithPeer', { name: peer.name });
+    document.getElementById('chatTitle').textContent = i18n.t(
+      'chat.titleWithPeer',
+      { name: peer.name },
+    );
     this.renderChatHistory(peer.id);
     document.getElementById('chatPanel').classList.add('active');
 
@@ -199,7 +208,12 @@ export const ChatMixin = {
     }
 
     // 需要全量重建：强制标记、会话切换、历史缩短或容器与计数不一致
-    if (forceRebuild || peerChanged || renderedCount > messages.length || container.children.length !== renderedCount) {
+    if (
+      forceRebuild ||
+      peerChanged ||
+      renderedCount > messages.length ||
+      container.children.length !== renderedCount
+    ) {
       container.innerHTML = '';
       this.renderedChatCounts.set(peerId, 0);
     }
@@ -207,7 +221,9 @@ export const ChatMixin = {
     // 增量追加新消息
     let current = this.renderedChatCounts.get(peerId) || 0;
     for (let i = current; i < messages.length; i++) {
-      container.appendChild(this.buildChatMessageElement(peerId, messages[i], i));
+      container.appendChild(
+        this.buildChatMessageElement(peerId, messages[i], i),
+      );
     }
     this.renderedChatCounts.set(peerId, messages.length);
     this.renderedChatPeer = peerId;
@@ -234,9 +250,12 @@ export const ChatMixin = {
     if (msg.messageType === 'image' && msg.imageData) {
       // 防注入：仅接受 data:image/ 前缀的字符串，且通过 DOM 属性赋值，
       // 绝不把对端数据拼进 innerHTML
-      const safeSrc = (typeof msg.imageData === 'string' &&
+      const safeSrc =
+        typeof msg.imageData === 'string' &&
         msg.imageData.startsWith('data:image/') &&
-        msg.imageData.length < 300000) ? msg.imageData : null;
+        msg.imageData.length < 300000
+          ? msg.imageData
+          : null;
 
       if (safeSrc) {
         const imgEl = document.createElement('img');
@@ -367,7 +386,11 @@ export const ChatMixin = {
   async copyImageToClipboard(dataUrl, btn) {
     try {
       // Check if browser supports clipboard write
-      if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined') {
+      if (
+        !navigator.clipboard ||
+        !navigator.clipboard.write ||
+        typeof ClipboardItem === 'undefined'
+      ) {
         ui.showToast(i18n.t('chat.copyNotSupported'), 'warning');
         return;
       }
@@ -378,7 +401,7 @@ export const ChatMixin = {
 
       // Copy as image
       const item = new ClipboardItem({
-        [blob.type]: blob
+        [blob.type]: blob,
       });
       await navigator.clipboard.write([item]);
 

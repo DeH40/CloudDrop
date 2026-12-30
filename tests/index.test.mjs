@@ -12,7 +12,13 @@ import { ERROR_CODES, ROOM, RELAY } from '../public/js/config.js';
 import { cryptoManager } from '../public/js/crypto.js';
 
 test('ERROR_CODES 常量完整', () => {
-  const required = ['FILE_DECLINED', 'FILE_TIMEOUT', 'FILE_CANCELLED', 'MESSAGE_TOO_LARGE', 'TRANSFER_FAILED'];
+  const required = [
+    'FILE_DECLINED',
+    'FILE_TIMEOUT',
+    'FILE_CANCELLED',
+    'MESSAGE_TOO_LARGE',
+    'TRANSFER_FAILED',
+  ];
   for (const k of required) {
     assert.equal(typeof ERROR_CODES[k], 'string');
     assert.equal(ERROR_CODES[k], k); // 键值与常量一致，客户端跨模块可靠
@@ -34,7 +40,9 @@ test('ROOM 房间号规则', () => {
 test('RELAY 配置合法性', () => {
   assert.ok(RELAY.WINDOW_SIZE > 0);
   assert.ok(RELAY.ACK_TIMEOUT > 0);
-  assert.ok(RELAY.RETRANSMIT_GRACE >= RELAY.RETRANSMIT_WAIT * RELAY.RETRANSMIT_ROUNDS);
+  assert.ok(
+    RELAY.RETRANSMIT_GRACE >= RELAY.RETRANSMIT_WAIT * RELAY.RETRANSMIT_ROUNDS,
+  );
 });
 
 test('SAS 快速码与完整验证：对称一致且格式正确', async () => {
@@ -42,7 +50,9 @@ test('SAS 快速码与完整验证：对称一致且格式正确', async () => {
   await a.generateKeyPair();
   // 生成两个独立密钥对模拟双方
   const kpB = await crypto.subtle.generateKey(
-    { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits'],
   );
   const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
   const pubBB64 = a.arrayBufferToBase64(pubB);
@@ -71,9 +81,14 @@ test('SAS 快速码与完整验证：对称一致且格式正确', async () => {
   const myDevKey = await a.getDevicePublicKey();
   const ecdh = [pubA, pubBB64].sort().join('|');
   const identity = [myDevKey, 'PEERDEVKEY'].sort().join('|');
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ecdh + '||' + identity));
+  const hash = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(ecdh + '||' + identity),
+  );
   const expected = Array.from(new Uint8Array(hash))
-    .map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+    .map((x) => x.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
   assert.equal(full.fingerprint, expected);
 
   // 身份绑定：替换 deviceKey 必须改变指纹（信令 MITM 换身份会被发现）
@@ -85,7 +100,9 @@ test('SAS 快速码与完整验证：对称一致且格式正确', async () => {
 });
 
 test('安全词推导：多语言、确定性、词表范围', async () => {
-  const { SAS_WORDS, wordsFromDigest } = await import('../public/js/sasWords.js');
+  const { SAS_WORDS, wordsFromDigest } = await import(
+    '../public/js/sasWords.js'
+  );
   assert.equal(Object.keys(SAS_WORDS).length, 8);
   for (const lang of Object.keys(SAS_WORDS)) {
     assert.equal(SAS_WORDS[lang].length, 2048, lang);
@@ -118,7 +135,11 @@ test('base64 往返一致（分块实现）', () => {
 test('加密降级防护：密码房间缺 room 层被拒', async () => {
   const cm = cryptoManager;
   await cm.generateKeyPair();
-  const kpB = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const kpB = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits'],
+  );
   const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
   await cm.importPeerPublicKey('peer-audit', cm.arrayBufferToBase64(pubB));
   await cm.setRoomPassword('testpassword', 'ROOM01');
@@ -131,7 +152,10 @@ test('加密降级防护：密码房间缺 room 层被拒', async () => {
   frame.set(iv, 1);
   frame.set(new Uint8Array(encrypted), 1 + iv.length);
 
-  await assert.rejects(() => cm.decryptChunk('peer-audit', frame.buffer), /room encryption layer/i);
+  await assert.rejects(
+    () => cm.decryptChunk('peer-audit', frame.buffer),
+    /room encryption layer/i,
+  );
 
   cm.clearRoomPassword();
   cm.removePeer('peer-audit');
@@ -140,11 +164,19 @@ test('加密降级防护：密码房间缺 room 层被拒', async () => {
 test('AAD 绑定：分块元数据不符时解密失败（防换序/替换）', async () => {
   const cm = cryptoManager;
   await cm.generateKeyPair();
-  const kpB = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+  const kpB = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits'],
+  );
   const pubB = await crypto.subtle.exportKey('spki', kpB.publicKey);
   await cm.importPeerPublicKey('peer-aad', cm.arrayBufferToBase64(pubB));
 
-  const enc = await cm.encryptChunk('peer-aad', new TextEncoder().encode('chunk-data'), 'fid:0:2');
+  const enc = await cm.encryptChunk(
+    'peer-aad',
+    new TextEncoder().encode('chunk-data'),
+    'fid:0:2',
+  );
 
   // 错误 AAD（模拟换序分块）解密必须失败
   await assert.rejects(() => cm.decryptChunk('peer-aad', enc, 'fid:1:2'));
