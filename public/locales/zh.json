@@ -239,7 +239,8 @@
   "download": {
     "title": "文件接收完成",
     "saveFile": "保存文件",
-    "saved": "已保存: {{name}}"
+    "saved": "已保存: {{name}}",
+    "shareFile": "分享"
   },
   "toast": {
     "peerJoined": "{{name}} 已加入",
@@ -351,6 +352,15 @@
     "warning": "确认一致后点击下方按钮固定该设备公钥。若以后密钥发生变化，将显示红色警告并自动取消信任。",
     "confirmTrust": "确认一致并信任",
     "trustedPinned": "已固定 {{name}} 的公钥，密钥不变无需重复验证"
+  },
+  "stagedShare": {
+    "ariaLabel": "待发送的文件",
+    "title": {
+      "other": "{{count}} 个文件待发送"
+    },
+    "subtitle": "{{size}} · 点击下方设备即可发送",
+    "clear": "清除",
+    "moreFiles": "还有 {{count}} 个"
   },
   "accessibility": {
     "skipToMain": "跳至主要内容",

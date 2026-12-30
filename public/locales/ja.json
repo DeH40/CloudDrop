@@ -239,7 +239,8 @@
   "download": {
     "title": "ファイルを受信しました",
     "saveFile": "ファイルを保存",
-    "saved": "保存しました: {{name}}"
+    "saved": "保存しました: {{name}}",
+    "shareFile": "共有"
   },
   "toast": {
     "peerJoined": "{{name}}が参加しました",
@@ -351,6 +352,15 @@
     "warning": "一致を確認してこの端末の公開鍵を固定します。鍵が変わると赤い警告が表示され、信頼は取り消されます。",
     "confirmTrust": "一致を確認して信頼",
     "trustedPinned": "{{name}} の公開鍵を固定しました"
+  },
+  "stagedShare": {
+    "ariaLabel": "送信準備済みのファイル",
+    "title": {
+      "other": "{{count}} 件のファイルを送信可能"
+    },
+    "subtitle": "{{size}} · 下のデバイスをタップして送信",
+    "clear": "クリア",
+    "moreFiles": "他 {{count}} 件"
   },
   "accessibility": {
     "skipToMain": "メインコンテンツへスキップ",

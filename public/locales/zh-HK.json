@@ -239,7 +239,8 @@
   "download": {
     "title": "文件接收完成",
     "saveFile": "儲存文件",
-    "saved": "已儲存: {{name}}"
+    "saved": "已儲存: {{name}}",
+    "shareFile": "分享"
   },
   "toast": {
     "peerJoined": "{{name}} 已加入",
@@ -351,6 +352,15 @@
     "warning": "確認一致後固定該裝置公鑰。若密鑰變更，將顯示紅色警告並自動取消信任。",
     "confirmTrust": "確認一致並信任",
     "trustedPinned": "已固定 {{name}} 的公鑰"
+  },
+  "stagedShare": {
+    "ariaLabel": "待傳送的檔案",
+    "title": {
+      "other": "{{count}} 個檔案待傳送"
+    },
+    "subtitle": "{{size}} · 點擊下方裝置即可傳送",
+    "clear": "清除",
+    "moreFiles": "還有 {{count}} 個"
   },
   "accessibility": {
     "skipToMain": "跳至主要內容",

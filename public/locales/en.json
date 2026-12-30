@@ -240,7 +240,8 @@
   "download": {
     "title": "File Received",
     "saveFile": "Save File",
-    "saved": "Saved: {{name}}"
+    "saved": "Saved: {{name}}",
+    "shareFile": "Share"
   },
   "toast": {
     "peerJoined": "{{name}} joined",
@@ -352,6 +353,16 @@
     "warning": "Confirm they match, then pin this device's public key. If the key changes later, a red warning will be shown and trust will be revoked.",
     "confirmTrust": "Confirm & Trust",
     "trustedPinned": "Pinned {{name}}'s public key - no need to re-verify unless the key changes"
+  },
+  "stagedShare": {
+    "ariaLabel": "Staged files ready to send",
+    "title": {
+      "one": "{{count}} file ready to send",
+      "other": "{{count}} files ready to send"
+    },
+    "subtitle": "{{size}} · Tap a device below to send",
+    "clear": "Clear",
+    "moreFiles": "+{{count}} more"
   },
   "accessibility": {
     "skipToMain": "Skip to main content",

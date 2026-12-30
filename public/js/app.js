@@ -10,6 +10,7 @@ import { i18n } from './i18n.js';
 import { debugLog } from './logger.js';
 import { ChatMixin } from './chat.js';
 import { SettingsMixin } from './settings.js';
+import { shareStore } from './shareStore.js';
 
 // 服务端拒绝设密时回的错误码。收到即视为创建加密房间失败，
 // 直接结束等待，不必干等 set-password-result 超时
@@ -94,6 +95,11 @@ export class CloudDrop {
     // 下载弹窗队列（批量接收时逐个展示，避免 URL 被撤销覆盖）
     this.downloadQueue = [];
 
+    // PWA Share Target 暂存文件列表
+    this.stagedFiles = [];
+    this._pendingDownloadBlob = null;
+    this._pendingDownloadFile = null;
+
     // 启动期 i18n 就绪 Promise 与语言切换器刷新回调
     this._i18nReady = Promise.resolve();
     this._updateLanguageDisplay = null;
@@ -145,6 +151,9 @@ export class CloudDrop {
     ui.updateConnectionStatus(ui.getCurrentConnectionStatus());
     this.updateRoomDisplay();
     this.updateRoomSecurityBadge();
+    if (this.stagedFiles.length > 0) {
+      this.renderStagedFilesBanner();
+    }
 
     // 若有设备卡片在翻译完成前已渲染，补齐其本地化标签与提示
     document.querySelectorAll('.peer-card[data-peer-id]').forEach(card => {
@@ -751,9 +760,125 @@ export class CloudDrop {
     this.updateDeviceNameDisplay();
     this.setupKeyboardDetection();
     this.setupVisualViewport();
+    this.registerServiceWorker();
+    await this.checkShareTarget({ isStartup: true });
 
     // Check notification permission on startup
     await this.checkNotificationPermission();
+  }
+
+  /**
+   * 注册 Service Worker（用于 PWA 安装识别及拦截 POST /share-target）
+   */
+  registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((err) => {
+      debugLog('[App] Service worker registration failed:', err);
+    });
+  }
+
+  /**
+   * 检测并加载通过 PWA Share Target 暂存在 IndexedDB 中的文件
+   */
+  async checkShareTarget({ isStartup = false } = {}) {
+    const url = new URL(location.href);
+    const hasShareParam = url.searchParams.get('share_target') === 'files';
+
+    if (hasShareParam) {
+      url.searchParams.delete('share_target');
+      history.replaceState(null, '', url.toString());
+    } else if (isStartup) {
+      // 常规启动时清理过期的暂存文件，避免反复中断占用移动端存储配额
+      await shareStore.pruneExpired();
+    }
+
+    const files = await shareStore.getFiles();
+    if (files.length > 0) {
+      this.stagedFiles = files;
+      this.renderStagedFilesBanner();
+    } else if (hasShareParam) {
+      this.stagedFiles = [];
+      this.renderStagedFilesBanner();
+    }
+  }
+
+  /**
+   * 渲染或隐藏顶部暂存文件横幅
+   */
+  renderStagedFilesBanner() {
+    const banner = document.getElementById('stagedFilesBanner');
+    const titleEl = document.getElementById('stagedFilesTitle');
+    const subtitleEl = document.getElementById('stagedFilesSubtitle');
+    const chipsEl = document.getElementById('stagedFilesChips');
+    const peersGrid = document.getElementById('peersGrid');
+
+    if (!banner) return;
+
+    const files = this.stagedFiles || [];
+    if (files.length === 0) {
+      banner.hidden = true;
+      peersGrid?.classList.remove('has-staged-files');
+      if (chipsEl) chipsEl.textContent = '';
+      return;
+    }
+
+    const totalBytes = files.reduce((sum, file) => sum + (file?.size || 0), 0);
+    const formattedSize = ui.formatFileSize(totalBytes);
+
+    banner.setAttribute('aria-label', i18n.t('stagedShare.ariaLabel'));
+    if (titleEl) {
+      titleEl.textContent = i18n.t('stagedShare.title', { count: files.length });
+    }
+    if (subtitleEl) {
+      subtitleEl.textContent = i18n.t('stagedShare.subtitle', { size: formattedSize });
+    }
+
+    if (chipsEl) {
+      chipsEl.textContent = '';
+      const maxVisibleChips = 4;
+      const visibleFiles = files.slice(0, maxVisibleChips);
+
+      for (const file of visibleFiles) {
+        const chip = document.createElement('span');
+        chip.className = 'staged-file-chip';
+
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'staged-file-chip-icon';
+        iconSpan.setAttribute('aria-hidden', 'true');
+        const typeInfo = ui.getFileTypeInfo(file.name || '');
+        iconSpan.innerHTML = ui.fileTypeIcons[typeInfo.type] || ui.fileTypeIcons.default;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'staged-file-chip-name';
+        nameSpan.textContent = file.name || i18n.t('fileTypes.file');
+        nameSpan.title = file.name || '';
+
+        chip.appendChild(iconSpan);
+        chip.appendChild(nameSpan);
+        chipsEl.appendChild(chip);
+      }
+
+      if (files.length > maxVisibleChips) {
+        const moreChip = document.createElement('span');
+        moreChip.className = 'staged-file-chip';
+        moreChip.textContent = i18n.t('stagedShare.moreFiles', {
+          count: files.length - maxVisibleChips
+        });
+        chipsEl.appendChild(moreChip);
+      }
+    }
+
+    banner.hidden = false;
+    peersGrid?.classList.add('has-staged-files');
+  }
+
+  /**
+   * 清除暂存文件并删除 IndexedDB 中的记录
+   */
+  async clearStagedFiles() {
+    this.stagedFiles = [];
+    this.renderStagedFilesBanner();
+    await shareStore.clear();
   }
 
   /**
@@ -999,6 +1124,10 @@ export class CloudDrop {
           ui.updatePeerConnectionMode(card.dataset.peerId, mode);
         }
       });
+      // 如果当前有暂存文件横幅，使用新语言重新渲染
+      if (this.stagedFiles && this.stagedFiles.length > 0) {
+        this.renderStagedFilesBanner();
+      }
     });
   }
 
@@ -2052,6 +2181,15 @@ export class CloudDrop {
       return;
     }
 
+    // 如果有来自 OS 分享面板的暂存文件，点击设备卡片直接发送并清理暂存
+    if (this.stagedFiles && this.stagedFiles.length > 0) {
+      const filesToSend = this.stagedFiles.slice();
+      this.selectedPeer = peer;
+      this.clearStagedFiles();
+      this.sendFiles(peer.id, filesToSend);
+      return;
+    }
+
     // Default: select file
     this.selectedPeer = peer;
     const input = document.createElement('input');
@@ -2281,12 +2419,14 @@ export class CloudDrop {
       return;
     }
 
-    // Store blob URL for cleanup
+    // Store blob URL and File instance for download / native share / cleanup
     if (this._pendingDownloadUrl) {
       URL.revokeObjectURL(this._pendingDownloadUrl);
     }
     this._pendingDownloadUrl = URL.createObjectURL(blob);
     this._pendingDownloadName = fileName;
+    this._pendingDownloadBlob = blob;
+    this._pendingDownloadFile = this.createDownloadFile(fileName, blob);
 
     // Update modal content
     document.getElementById('downloadFileName').textContent = fileName;
@@ -2297,11 +2437,66 @@ export class CloudDrop {
     downloadBtn.href = this._pendingDownloadUrl;
     downloadBtn.download = fileName;
 
+    // Show native share button only when browser supports sharing this File
+    const shareBtn = document.getElementById('shareFileBtn');
+    if (shareBtn) {
+      shareBtn.hidden = !this.canShareFile(this._pendingDownloadFile);
+    }
+
     // Show modal
     ui.showModal('fileDownloadModal');
 
     // Trigger notification
     ui.triggerNotification('file');
+  }
+
+  /**
+   * Build a File object from a received Blob for navigator.share({ files })
+   */
+  createDownloadFile(fileName, blob) {
+    if (!blob || typeof File === 'undefined') return null;
+    try {
+      return new File([blob], fileName, {
+        type: blob.type || 'application/octet-stream'
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * Check whether navigator.canShare({ files: [file] }) is supported for this file
+   */
+  canShareFile(file) {
+    if (!file || typeof navigator === 'undefined') return false;
+    if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') {
+      return false;
+    }
+    try {
+      return navigator.canShare({ files: [file] }) === true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /**
+   * Invoke native OS share sheet for the currently received file
+   */
+  async shareDownloadedFile() {
+    const file = this._pendingDownloadFile;
+    if (!this.canShareFile(file)) {
+      ui.showToast(i18n.t('toast.shareNotSupported'), 'warning');
+      return;
+    }
+
+    try {
+      await navigator.share({ files: [file] });
+      this.triggerHaptic('medium');
+    } catch (e) {
+      if (e?.name !== 'AbortError') {
+        ui.showToast(i18n.t('toast.shareFailed'), 'error');
+      }
+    }
   }
 
   /**
@@ -2313,6 +2508,12 @@ export class CloudDrop {
       this._pendingDownloadUrl = null;
     }
     this._pendingDownloadName = null;
+    this._pendingDownloadBlob = null;
+    this._pendingDownloadFile = null;
+    const shareBtn = document.getElementById('shareFileBtn');
+    if (shareBtn) {
+      shareBtn.hidden = true;
+    }
     ui.hideModal('fileDownloadModal');
 
     // 展示队列中的下一个文件
@@ -2738,11 +2939,20 @@ export class CloudDrop {
     // File download modal
     document.getElementById('fileDownloadModalClose')?.addEventListener('click', () => this.cleanupDownloadModal());
     document.getElementById('downloadFileClose')?.addEventListener('click', () => this.cleanupDownloadModal());
+    document.getElementById('shareFileBtn')?.addEventListener('click', () => this.shareDownloadedFile());
     document.getElementById('downloadFileBtn')?.addEventListener('click', () => {
       // Show success toast after user clicks download
       ui.showToast(i18n.t('download.saved', { name: this._pendingDownloadName }), 'success');
       // Delay cleanup to allow download to start
       setTimeout(() => this.cleanupDownloadModal(), 500);
+    });
+
+    // Staged share target banner
+    document.getElementById('clearStagedFilesBtn')?.addEventListener('click', () => {
+      this.clearStagedFiles();
+    });
+    window.addEventListener('focus', () => {
+      this.checkShareTarget();
     });
 
     // Chat panel events

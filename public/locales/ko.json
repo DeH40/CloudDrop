@@ -239,7 +239,8 @@
   "download": {
     "title": "파일 수신 완료",
     "saveFile": "파일 저장",
-    "saved": "저장됨: {{name}}"
+    "saved": "저장됨: {{name}}",
+    "shareFile": "공유"
   },
   "toast": {
     "peerJoined": "{{name}}이(가) 참가했습니다",
@@ -351,6 +352,15 @@
     "warning": "일치를 확인한 후 이 기기의 공개 키를 고정합니다. 키가 변경되면 빨간 경고가 표시되고 신뢰가 취소됩니다.",
     "confirmTrust": "확인 및 신뢰",
     "trustedPinned": "{{name}}의 공개 키를 고정했습니다"
+  },
+  "stagedShare": {
+    "ariaLabel": "전송 준비된 파일",
+    "title": {
+      "other": "파일 {{count}}개 전송 준비 완료"
+    },
+    "subtitle": "{{size}} · 아래 기기를 탭하여 전송",
+    "clear": "지우기",
+    "moreFiles": "+{{count}}개 더"
   },
   "accessibility": {
     "skipToMain": "본문으로 건너뛰기",
