@@ -1356,6 +1356,7 @@ export class WebRTCManager {
     const transfer = this.activeTransfers.get(fileId);
     if (transfer) {
       transfer.cancelled = true;
+      this._wakeRelayWaiter(transfer);
     }
 
     // Clean up incoming transfer state
@@ -1395,6 +1396,7 @@ export class WebRTCManager {
     const transfer = this.activeTransfers.get(fileId);
     if (transfer) {
       transfer.cancelled = true;
+      this._wakeRelayWaiter(transfer);
     }
 
     // Clean up incoming transfer state
@@ -1525,8 +1527,9 @@ export class WebRTCManager {
       direction: 'send',
       cancelled: false,
       ackedChunks: new Set(),      // Chunks that have been acknowledged
-      pendingChunks: new Map(),    // Chunks waiting for ACK: index -> {data, retries, sentAt}
+      pendingChunks: new Map(),    // Chunks waiting for ACK: index -> {base64, retries, sentAt}
       lastAckTime: Date.now(),     // Last ACK received time
+      wakeWaiter: null,            // Event-driven flow-control waiter callback
     };
     this.activeTransfers.set(fileId, transferState);
 
@@ -1565,29 +1568,45 @@ export class WebRTCManager {
 
         // Flow control: wait if too many unacknowledged chunks
         while (transfer.pendingChunks.size >= RELAY.WINDOW_SIZE) {
-          // Check for timeout
-          if (Date.now() - transfer.lastAckTime > RELAY.ACK_TIMEOUT) {
-            // Retransmit oldest unacked chunk
-            const oldestPending = this._getOldestPendingChunk(transfer);
-            if (oldestPending) {
-              const { index, data, retries } = oldestPending;
+          if (transfer.cancelled) {
+            throw new Error(ERROR_CODES.FILE_CANCELLED);
+          }
+
+          const now = Date.now();
+          const oldestPending = this._getOldestPendingChunk(transfer);
+          let waitMs = RELAY.ACK_TIMEOUT;
+
+          if (oldestPending) {
+            const ackElapsed = now - transfer.lastAckTime;
+            const chunkElapsed = now - oldestPending.sentAt;
+            if (ackElapsed >= RELAY.ACK_TIMEOUT && chunkElapsed >= RELAY.ACK_TIMEOUT) {
+              const { index, base64, retries } = oldestPending;
               if (retries >= RELAY.MAX_CHUNK_RETRIES) {
                 console.error(`[WebRTC] Chunk ${index} failed after ${retries} retries`);
                 throw new Error(ERROR_CODES.TRANSFER_FAILED);
               }
               debugLog(`[WebRTC] Retransmitting chunk ${index}, retry ${retries + 1}`);
-              this._sendChunk(peerId, fileId, index, data.base64, retries + 1);
-              transfer.pendingChunks.get(index).retries = retries + 1;
-              transfer.pendingChunks.get(index).sentAt = Date.now();
+              this._sendChunk(peerId, fileId, index, base64, retries + 1);
+              const pendingEntry = transfer.pendingChunks.get(index);
+              if (pendingEntry) {
+                pendingEntry.retries = retries + 1;
+                pendingEntry.sentAt = Date.now();
+              }
+              continue;
             }
+            waitMs = Math.max(
+              RELAY.ACK_TIMEOUT - ackElapsed,
+              RELAY.ACK_TIMEOUT - chunkElapsed,
+              1
+            );
           }
 
-          // Check cancellation during wait
+          await this._waitForRelayWindow(transfer, waitMs);
+
+          // Check cancellation immediately after waking
           if (transfer.cancelled) {
             throw new Error(ERROR_CODES.FILE_CANCELLED);
           }
-
-          await new Promise(r => setTimeout(r, 50));
         }
 
         // Check transfer timeout (no progress)
@@ -1629,23 +1648,12 @@ export class WebRTCManager {
         await new Promise(r => setTimeout(r, this.relayChunkInterval || RELAY.CHUNK_INTERVAL));
       }
 
-      // Wait for all chunks to be acknowledged (with timeout)
-      const ackWaitStart = Date.now();
-      while (transferState.ackedChunks.size < totalChunks) {
-        if (Date.now() - ackWaitStart > RELAY.ACK_TIMEOUT * 2) {
-          console.warn(`[WebRTC] ACK timeout, ${totalChunks - transferState.ackedChunks.size} chunks unacked`);
-          break;
-        }
-        if (transferState.cancelled) {
-          throw new Error(ERROR_CODES.FILE_CANCELLED);
-        }
-        await new Promise(r => setTimeout(r, 100));
+      if (transferState.cancelled) {
+        throw new Error(ERROR_CODES.FILE_CANCELLED);
       }
 
-      // Extra delay to ensure last chunk is fully processed before file-end
-      await new Promise(r => setTimeout(r, 500));
-
-      // Send file-end
+      // Send file-end immediately after the final chunk; receiver serializes
+      // relay-data per peer and triggers retransmit-request if any chunk is missing
       this.signaling.send({
         type: 'relay-data',
         to: peerId,
@@ -1658,11 +1666,15 @@ export class WebRTCManager {
       const ok = await this._waitForFileEndAck(fileId, file.size);
       if (!ok) throw new Error(ERROR_CODES.TRANSFER_FAILED);
     } finally {
+      this._wakeRelayWaiter(transferState);
       // Keep transfer state for a grace period so the receiver can request
       // retransmission of chunks that were dropped in transit
-      setTimeout(() => {
+      const graceTimer = setTimeout(() => {
         this.activeTransfers.delete(fileId);
       }, RELAY.RETRANSMIT_GRACE);
+      if (typeof graceTimer === 'object' && typeof graceTimer.unref === 'function') {
+        graceTimer.unref();
+      }
     }
   }
 
@@ -1699,6 +1711,37 @@ export class WebRTCManager {
   }
 
   /**
+   * Wake an active relay flow-control waiter immediately (on ACK, cancel, or teardown)
+   */
+  _wakeRelayWaiter(transfer) {
+    if (transfer && transfer.wakeWaiter) {
+      const wake = transfer.wakeWaiter;
+      transfer.wakeWaiter = null;
+      wake();
+    }
+  }
+
+  /**
+   * Event-driven wait for relay sliding window space, cancellation, or retry timeout
+   */
+  _waitForRelayWindow(transfer, timeoutMs) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (transfer.wakeWaiter === done) {
+          transfer.wakeWaiter = null;
+        }
+        resolve();
+      };
+      const timer = setTimeout(done, Math.max(0, timeoutMs));
+      transfer.wakeWaiter = done;
+    });
+  }
+
+  /**
    * Handle ACK from receiver
    */
   handleRelayAck(peerId, data) {
@@ -1712,6 +1755,7 @@ export class WebRTCManager {
       transfer.pendingChunks.delete(index);
     }
     transfer.lastAckTime = Date.now();
+    this._wakeRelayWaiter(transfer);
 
     debugLog(`[WebRTC] Received ACK for chunks: ${acks.join(',')}, pending: ${transfer.pendingChunks.size}`);
   }
@@ -2948,6 +2992,10 @@ export class WebRTCManager {
       }
     }
     this.incomingTransfers.clear();
+    for (const transfer of this.activeTransfers.values()) {
+      transfer.cancelled = true;
+      this._wakeRelayWaiter(transfer);
+    }
     this.activeTransfers.clear();
 
     // Detach callbacks so late async completions are ignored
