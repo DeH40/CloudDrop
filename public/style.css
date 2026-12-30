@@ -59,6 +59,11 @@
   --accent-gradient: linear-gradient(135deg, #60a5fa 0%, #a78bfa 100%);
   --accent-glow: rgba(96, 165, 250, 0.3);
 
+  /* Focus Ring Tokens */
+  --focus-ring-color: var(--accent-primary);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
   /* Interactive fills — 保证白色前景 ≥4.5:1（WCAG AA），深浅主题共用。
      展示性渐变用 --accent-gradient，承载文字/图标的实心控件用下面这组。 */
   --accent-strong: #2563eb;   /* 白字 5.17:1 */
@@ -171,6 +176,7 @@
   --accent-secondary: #7c3aed; /* 5.26:1（原 #a78bfa 仅 2.72） */
   --accent-blue: #2563eb;
   --accent-gradient: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+  --focus-ring-color: var(--accent-primary);
 
   --status-success: #15803d; /* 4.63:1 */
   --status-warning: #b45309; /* 4.64:1（原 #fbbf24 仅 1.54，近乎隐形） */
@@ -765,6 +771,8 @@ body::after {
 }
 
 .peer-card:hover .peer-action-btn,
+.peer-card:focus-within .peer-action-btn,
+.peer-action-btn:focus-visible,
 .peer-action-btn.has-unread {
   opacity: 1;
   transform: scale(1);
@@ -1750,7 +1758,6 @@ body::after {
 }
 
 .text-input:focus {
-  outline: none;
   border-color: var(--accent-primary);
 }
 
@@ -1914,7 +1921,6 @@ body::after {
 }
 
 .room-input:focus {
-  outline: none;
   border-color: var(--accent-primary);
 }
 
@@ -1946,7 +1952,6 @@ body::after {
 }
 
 .name-input:focus {
-  outline: none;
   border-color: var(--accent-primary);
 }
 
@@ -3124,8 +3129,10 @@ body::after {
   height: 14px;
 }
 
-/* Desktop: show on hover */
-.chat-message:hover .chat-copy-btn {
+/* Desktop: show on hover or keyboard focus */
+.chat-message:hover .chat-copy-btn,
+.chat-message:focus-within .chat-copy-btn,
+.chat-copy-btn:focus-visible {
   opacity: 1;
   transform: scale(1);
 }
@@ -3198,7 +3205,6 @@ body::after {
 }
 
 .chat-input:focus {
-  outline: none;
   border-color: var(--accent-primary);
 }
 
@@ -3651,9 +3657,7 @@ body::after {
 }
 
 .settings-popover-number-input:focus {
-  outline: none;
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2);
 }
 
 .settings-popover-number-input::-webkit-inner-spin-button,
@@ -3749,6 +3753,11 @@ body::after {
   box-shadow: 0 0 20px var(--accent-glow);
 }
 
+.theme-option input:focus-visible + .theme-option-content {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
 .theme-option-label {
   font-size: var(--font-size-xs);
   font-weight: 600;
@@ -3817,8 +3826,9 @@ body::after {
   transform: translateX(20px);
 }
 
-.toggle-switch input:focus+.toggle-slider {
-  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.3);
+.toggle-switch input:focus-visible + .toggle-slider {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
 }
 
 /* ============================================
@@ -3923,9 +3933,7 @@ body::after {
 }
 
 .settings-number-input:focus {
-  outline: none;
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2);
 }
 
 .settings-number-input::-webkit-inner-spin-button,
@@ -4516,8 +4524,14 @@ body::after {
 }
 
 .code-digit:focus {
-  outline: none;
   background: rgba(96, 165, 250, 0.1);
+}
+
+.code-digit:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: 0;
+  position: relative;
+  z-index: 1;
 }
 
 .code-digit.filled {
@@ -4889,12 +4903,15 @@ body::after {
   }
 }
 
-/* Better focus states for accessibility */
-.btn:focus-visible,
-.peer-card:focus-visible,
-.mobile-nav-btn:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
+/* Better focus states for accessibility (WCAG 2.2 C45, G195) */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
 }
 
 /* Prevent text selection on interactive elements */
@@ -5010,6 +5027,25 @@ html {
   .modal-content,
   .toast {
     border-width: 2px;
+  }
+}
+
+/* Windows High Contrast / Forced Colors mode support */
+@media (forced-colors: active) {
+  :root {
+    --focus-ring-color: Highlight;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible,
+  .theme-option input:focus-visible + .theme-option-content,
+  .toggle-switch input:focus-visible + .toggle-slider,
+  .code-digit:focus-visible {
+    outline: 2px solid Highlight;
   }
 }
 
