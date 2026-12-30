@@ -2,7 +2,7 @@
  * CloudDrop - Accessible Modal Controller 单元测试
  *
  * 验证：
- * 1. public/index.html 中全部 13 个弹窗的 ARIA 语义与 12 个关闭按钮的可访问名称
+ * 1. public/index.html 中全部 12 个弹窗的 ARIA 语义与 11 个关闭按钮的可访问名称
  * 2. ui.js 集中式弹窗控制器的焦点进入、Tab 焦点锁定、背景 inert 隔离、堆叠弹窗与焦点恢复
  */
 import { test } from 'node:test';
@@ -231,7 +231,7 @@ const reset = () => {
   document.activeElement = body;
 };
 
-test('HTML: 全部 13 个弹窗具备 ARIA dialog/alertdialog 语义与可访问名称', () => {
+test('HTML: 全部 12 个弹窗具备 ARIA dialog/alertdialog 语义与可访问名称', () => {
   const html = fs.readFileSync(path.resolve('public/index.html'), 'utf8');
 
   const standardModals = [
@@ -239,7 +239,6 @@ test('HTML: 全部 13 个弹窗具备 ARIA dialog/alertdialog 语义与可访问
     ['transferModal', 'modalTitle'],
     ['receiveModal', 'receiveModalTitle'],
     ['textModal', 'textModalTitle'],
-    ['receivedTextModal', 'receivedTextModalTitle'],
     ['fileDownloadModal', 'fileDownloadModalTitle'],
     ['editNameModal', 'editNameModalTitle'],
     ['joinRoomModal', 'joinRoomModalTitle'],
@@ -272,14 +271,13 @@ test('HTML: 全部 13 个弹窗具备 ARIA dialog/alertdialog 语义与可访问
   assert.match(imageTag[0], /aria-label="[^"]+"/);
 });
 
-test('HTML: 全部 12 个纯图标关闭按钮具备本地化 aria-label 且装饰 SVG 标记 aria-hidden', () => {
+test('HTML: 全部 11 个纯图标关闭按钮具备本地化 aria-label 且装饰 SVG 标记 aria-hidden', () => {
   const html = fs.readFileSync(path.resolve('public/index.html'), 'utf8');
   const closeButtonIds = [
     'peerVerifyClose',
     'modalClose',
     'receiveModalClose',
     'textModalClose',
-    'receivedTextModalClose',
     'fileDownloadModalClose',
     'editNameModalClose',
     'joinRoomModalClose',
