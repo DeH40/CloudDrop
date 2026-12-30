@@ -1335,11 +1335,17 @@ export class CloudDrop {
       this.webrtc.destroy();
     }
 
-    this.webrtc = new WebRTCManager({
-      send: (msg) =>
-        this.ws.readyState === WebSocket.OPEN &&
-        this.ws.send(JSON.stringify(msg)),
-    });
+    this.webrtc = new WebRTCManager(
+      {
+        send: (msg) =>
+          this.ws.readyState === WebSocket.OPEN &&
+          this.ws.send(JSON.stringify(msg)),
+      },
+      {
+        getPeerDeviceKey: (peerId) => this.peers.get(peerId)?.deviceKey || null,
+        getRoomCode: () => this.roomCode || null,
+      },
+    );
 
     // 应用用户设置到 WebRTC
     this.applyAllSettingsToWebRTC();
@@ -1642,6 +1648,7 @@ export class CloudDrop {
           this.updateRoomDisplay();
           debugLog('[Signaling] Room code:', this.roomCode);
         }
+        this.webrtc.setRoomCode(this.roomCode);
         msg.peers?.forEach((p) => {
           this.addPeer(p);
         });

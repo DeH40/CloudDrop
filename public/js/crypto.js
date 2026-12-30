@@ -53,6 +53,26 @@ async function idbPut(key, value) {
 }
 
 export const IDENTITY_CHALLENGE_DOMAIN = 'clouddrop-id-v2';
+export const ECDH_KEY_SIGNATURE_DOMAIN = 'ecdh-key-v1';
+
+/**
+ * 构建带域分隔的临时 ECDH 公钥签名原文：
+ * 绑定房间号、发送方 peerId 和 Base64 SPKI 格式的临时 ECDH 公钥。
+ * 任一必填字段缺失或包含分隔符 ':' 时 fail-closed 返回 null。
+ */
+export function buildEcdhKeySignaturePayload(
+  roomCode,
+  senderPeerId,
+  publicKeyBase64,
+) {
+  const fields = [roomCode, senderPeerId, publicKeyBase64];
+  for (const field of fields) {
+    if (typeof field !== 'string' || !field || field.includes(':')) {
+      return null;
+    }
+  }
+  return `${ECDH_KEY_SIGNATURE_DOMAIN}:${roomCode}:${senderPeerId}:${publicKeyBase64}`;
+}
 
 /**
  * 构建带域分隔的身份挑战签名原文：
@@ -154,12 +174,29 @@ export class CryptoManager {
    * Import peer's public key and derive shared secret
    * @param {string} peerId - Peer identifier
    * @param {string} publicKeyBase64 - Base64-encoded public key
+   * @param {{ reset?: boolean }} [options] - Set reset: true to explicitly replace an existing key
    */
-  async importPeerPublicKey(peerId, publicKeyBase64) {
+  async importPeerPublicKey(peerId, publicKeyBase64, options = {}) {
+    const reset = Boolean(options?.reset);
+    const existingKey = this.peerPublicKeys.get(peerId);
+
+    if (existingKey && existingKey !== publicKeyBase64 && !reset) {
+      throw new Error(
+        `Refusing to overwrite existing ECDH public key for peer: ${peerId}`,
+      );
+    }
+
+    if (
+      existingKey &&
+      existingKey === publicKeyBase64 &&
+      this.sharedSecrets.has(peerId) &&
+      !reset
+    ) {
+      return this.sharedSecrets.get(peerId);
+    }
+
     const keyPair = this.keyPair || (await this.generateKeyPair());
     const publicKeyBuffer = this.base64ToArrayBuffer(publicKeyBase64);
-
-    this.peerPublicKeys.set(peerId, publicKeyBase64);
 
     const peerPublicKey = await crypto.subtle.importKey(
       'spki',
@@ -187,6 +224,15 @@ export class CryptoManager {
       ['encrypt', 'decrypt'],
     );
 
+    // Re-check after async crypto ops to prevent concurrent overwrite races
+    const currentKey = this.peerPublicKeys.get(peerId);
+    if (currentKey && currentKey !== publicKeyBase64 && !reset) {
+      throw new Error(
+        `Refusing to overwrite existing ECDH public key for peer: ${peerId}`,
+      );
+    }
+
+    this.peerPublicKeys.set(peerId, publicKeyBase64);
     this.sharedSecrets.set(peerId, sharedSecret);
     return sharedSecret;
   }
@@ -590,6 +636,73 @@ export class CryptoManager {
       this.base64ToArrayBuffer(signatureBase64),
       new TextEncoder().encode(payload),
     );
+  }
+
+  /**
+   * 用持久设备身份私钥对临时 ECDH 公钥签名（绑定房间号与发送方 peerId）
+   * @param {string} roomCode - 当前房间号
+   * @param {string} senderPeerId - 发送方 peerId
+   * @param {string|null} [publicKeyBase64] - 可选，默认导出本端 ECDH 公钥
+   * @returns {Promise<string>} Base64 ECDSA 签名
+   */
+  async signEphemeralPublicKey(roomCode, senderPeerId, publicKeyBase64 = null) {
+    const keyBase64 = publicKeyBase64 || (await this.exportPublicKey());
+    const payload = buildEcdhKeySignaturePayload(
+      roomCode,
+      senderPeerId,
+      keyBase64,
+    );
+    if (!payload) {
+      throw new Error('Invalid parameters for ephemeral ECDH key signature');
+    }
+    return this.signIdentityChallenge(payload);
+  }
+
+  /**
+   * 用对端持久设备公钥验证临时 ECDH 公钥签名（fail-closed）
+   * @param {string} devicePublicKeyBase64 - 对端持久设备公钥（SPKI Base64）
+   * @param {string} roomCode - 当前房间号
+   * @param {string} senderPeerId - 发送方 peerId
+   * @param {string} publicKeyBase64 - 对端临时 ECDH 公钥（SPKI Base64）
+   * @param {string} signatureBase64 - Base64 ECDSA 签名
+   * @returns {Promise<boolean>}
+   */
+  async verifyEphemeralPublicKey(
+    devicePublicKeyBase64,
+    roomCode,
+    senderPeerId,
+    publicKeyBase64,
+    signatureBase64,
+  ) {
+    if (
+      typeof devicePublicKeyBase64 !== 'string' ||
+      !devicePublicKeyBase64 ||
+      typeof signatureBase64 !== 'string' ||
+      !signatureBase64
+    ) {
+      return false;
+    }
+
+    const payload = buildEcdhKeySignaturePayload(
+      roomCode,
+      senderPeerId,
+      publicKeyBase64,
+    );
+    if (!payload) {
+      return false;
+    }
+
+    try {
+      return Boolean(
+        await this.verifyIdentityChallenge(
+          devicePublicKeyBase64,
+          payload,
+          signatureBase64,
+        ),
+      );
+    } catch (_e) {
+      return false;
+    }
   }
 
   /**
