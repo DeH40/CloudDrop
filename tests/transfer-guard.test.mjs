@@ -315,7 +315,7 @@ test('default constructor uses globalThis window/document/navigator stubs', asyn
 
 test('WebRTCManager receive cancellation drains activeTransfers and peer authorizedIncoming', () => {
   const sent = [];
-  const ctx = {
+  const ctx = Object.assign(Object.create(WebRTCManager.prototype), {
     activeTransfers: new Map([
       ['file-rx-1', { peerId: 'peerA', direction: 'receive', cancelled: false }],
       ['file-tx-1', { peerId: 'peerB', direction: 'send', cancelled: false }]
@@ -327,13 +327,13 @@ test('WebRTCManager receive cancellation drains activeTransfers and peer authori
       ['file-rx-2', { peerId: 'peerA', name: 'b.txt' }],
       ['file-other', { peerId: 'peerB', name: 'c.txt' }]
     ]),
+    fileEndAckWaiters: new Map(),
     pendingFileRequests: new Map(),
     dataChannels: new Map(),
-    signaling: { send: (m) => sent.push(m) },
-    _clearAuthorizedIncomingForPeer: WebRTCManager.prototype._clearAuthorizedIncomingForPeer
-  };
+    signaling: { send: (m) => sent.push(m) }
+  });
 
-  WebRTCManager.prototype.cancelTransfer.call(ctx, 'file-rx-1', 'peerA', 'user');
+  ctx.cancelTransfer('file-rx-1', 'peerA', 'user');
 
   assert.equal(ctx.activeTransfers.has('file-rx-1'), false, 'cancelled receive should be removed from activeTransfers');
   assert.equal(ctx.activeTransfers.has('file-tx-1'), true, 'other peer transfer should remain');
