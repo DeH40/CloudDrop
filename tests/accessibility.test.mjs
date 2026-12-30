@@ -189,6 +189,7 @@ globalThis.document = {
 
 const ui = await import('../public/js/ui.js');
 const { ChatMixin } = await import('../public/js/chat.js');
+const { i18n } = await import('../public/js/i18n.js');
 
 // ---- 1. HTML & CSS markup verification ----
 test('index.html mounts semantic ARIA roles and live regions while keeping #toastContainer non-live', () => {
@@ -374,20 +375,36 @@ test('showWaitingForConfirmation removes aria-valuenow and announces waiting sta
 test('updateConnectionStatus updates DOM on state changes and skips redundant identical updates', () => {
   const el = byId.get('connectionStatus');
   const textEl = el.querySelector('.status-text');
+  const prevReady = i18n.isReady;
 
-  ui.updateConnectionStatus('connected');
-  const mutationsAfterConnected = textEl.textMutations;
-  assert.equal(el.className, 'connection-status connected');
+  try {
+    // Before i18n is ready, className updates without flashing raw translation keys
+    i18n.isReady = false;
+    textEl.textContent = '连接中...';
+    const mutationsBeforeReady = textEl.textMutations;
+    ui.updateConnectionStatus('connected');
+    assert.equal(el.className, 'connection-status connected');
+    assert.equal(textEl.textMutations, mutationsBeforeReady);
 
-  // Repeated identical status must not re-mutate textContent
-  ui.updateConnectionStatus('connected');
-  ui.updateConnectionStatus('connected');
-  assert.equal(textEl.textMutations, mutationsAfterConnected);
+    // Once i18n is ready, text updates cleanly and redundant calls are skipped
+    i18n.isReady = true;
+    ui.updateConnectionStatus('connected');
+    const mutationsAfterConnected = textEl.textMutations;
+    assert.equal(el.className, 'connection-status connected');
+    assert.equal(mutationsAfterConnected, mutationsBeforeReady + 1);
 
-  // Transition to disconnected updates DOM
-  ui.updateConnectionStatus('disconnected');
-  assert.equal(el.className, 'connection-status disconnected');
-  assert.equal(textEl.textMutations, mutationsAfterConnected + 1);
+    // Repeated identical status must not re-mutate textContent
+    ui.updateConnectionStatus('connected');
+    ui.updateConnectionStatus('connected');
+    assert.equal(textEl.textMutations, mutationsAfterConnected);
+
+    // Transition to disconnected updates DOM
+    ui.updateConnectionStatus('disconnected');
+    assert.equal(el.className, 'connection-status disconnected');
+    assert.equal(textEl.textMutations, mutationsAfterConnected + 1);
+  } finally {
+    i18n.isReady = prevReady;
+  }
 });
 
 // ---- 8. Password strength tier transitions ----

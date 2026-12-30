@@ -255,7 +255,7 @@ export function updateReceiveModal({ senderName, senderDeviceType, senderBrowser
 /**
  * Get device label from device type
  */
-function getDeviceLabel(deviceType) {
+export function getDeviceLabel(deviceType) {
   const normalizedType = normalizeDeviceType(deviceType);
   const key = `deviceTypes.${normalizedType}`;
   return i18n.t(key);
@@ -981,6 +981,16 @@ export function updateConnectionStatus(status) {
   const el = document.getElementById('connectionStatus');
   if (!el) return;
 
+  const nextClassName = `connection-status ${status}`;
+
+  // 翻译尚未加载完时先保留已有文本，待 i18n.init 完成后统一重绘，避免闪现原始键名
+  if (!i18n.isReady) {
+    if (statusChanged || el.className !== nextClassName) {
+      el.className = nextClassName;
+    }
+    return;
+  }
+
   // 使用 i18n 获取翻译文本
   const statusTextKey = `common.${status}`;
   const nextText = i18n.t(statusTextKey);
@@ -988,11 +998,11 @@ export function updateConnectionStatus(status) {
   const textEl = el.querySelector('.status-text');
 
   // Guard against redundant DOM mutations that trigger duplicate screen-reader speech
-  if (!statusChanged && textEl && textEl.textContent === nextText && el.title === nextTitle) {
+  if (!statusChanged && el.className === nextClassName && textEl && textEl.textContent === nextText && el.title === nextTitle) {
     return;
   }
 
-  el.className = `connection-status ${status}`;
+  el.className = nextClassName;
   if (textEl && textEl.textContent !== nextText) {
     textEl.textContent = nextText;
   }
