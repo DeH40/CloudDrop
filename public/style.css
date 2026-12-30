@@ -70,9 +70,15 @@
 
   /* Text Colors */
   --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #828fa3; /* 5.04:1 on glass panel（原 #64748b 仅 3.47，不达 AA） */
+  --text-secondary: #cbd5e1;
+  --text-muted: #b8c4d6;
   --text-on-accent: #ffffff;
+
+  /* Semantic Contrast Tokens */
+  --danger-text: #fecaca;
+  --badge-danger-bg: #dc2626;
+  --input-border: #94a3b8;
+  --control-track: #94a3b8;
 
   /* Status Colors */
   --status-success: #34d399;
@@ -164,6 +170,12 @@
   --text-primary: #1f2a3a;
   --text-secondary: #4b5a6d;
   --text-muted: #55637a; /* 5.56:1 on light glass（原 #6b7a8c 仅 4.01） */
+
+  /* Semantic Contrast Tokens */
+  --danger-text: #c81e1e;
+  --badge-danger-bg: #dc2626;
+  --input-border: #64748b;
+  --control-track: #64748b;
 
   /* 亮色主题必须重调强调色与状态色：原值是为深色背景选的，
      直接沿用会掉到 1.5–2.5:1。以下均为 ≥4.5:1 on #f4f6f8。 */
@@ -563,7 +575,6 @@ body::after {
 .peer-browser {
   font-size: 10px;
   color: var(--text-muted);
-  opacity: 0.7;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -576,7 +587,6 @@ body::after {
   font-family: 'SF Mono', 'Fira Code', monospace;
   letter-spacing: 1px;
   color: var(--text-muted);
-  opacity: 0.85;
   margin-top: 2px;
   cursor: help;
 }
@@ -587,13 +597,12 @@ body::after {
 }
 
 .peer-safety-code.visible:hover {
-  opacity: 1;
   text-decoration: underline;
 }
 
 .peer-key-warning {
   font-size: 10px;
-  color: #ff5252;
+  color: var(--danger-text);
   margin-top: 2px;
   cursor: help;
 }
@@ -789,7 +798,7 @@ body::after {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  background: #ef4444;
+  background: var(--badge-danger-bg);
   color: var(--text-on-accent);
   font-size: 11px;
   font-weight: 600;
@@ -1743,7 +1752,7 @@ body::after {
   min-height: 120px;
   padding: var(--space-md);
   background: var(--bg-glass);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--input-border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font-family: inherit;
@@ -1927,7 +1936,7 @@ body::after {
   width: 100%;
   padding: var(--space-md);
   background: var(--bg-glass);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--input-border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font-family: monospace;
@@ -1962,7 +1971,7 @@ body::after {
   width: 100%;
   padding: var(--space-md);
   background: var(--bg-glass);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--input-border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font-family: inherit;
@@ -2985,13 +2994,8 @@ body::after {
   border: none;
   font-size: var(--font-size-xs);
   color: var(--status-success);
-  opacity: 0.8;
   margin: 0;
   flex: 0 0 auto;
-}
-
-.security-badge:hover {
-  opacity: 1;
 }
 
 .security-badge svg {
@@ -3221,7 +3225,7 @@ body::after {
   flex: 1;
   padding: var(--space-sm) var(--space-md);
   background: var(--bg-glass);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--input-border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font-size: var(--font-size-sm);
@@ -3233,6 +3237,10 @@ body::after {
 .chat-input:focus {
   outline: none;
   border-color: var(--accent-primary);
+}
+
+.chat-input::placeholder {
+  color: var(--text-muted);
 }
 
 .btn-send {
@@ -3638,7 +3646,7 @@ body::after {
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
-  background: var(--alpha-10);
+  background: var(--control-track);
   border-radius: 2px;
   cursor: pointer;
 }
@@ -3678,7 +3686,7 @@ body::after {
   width: 44px;
   padding: 4px 6px;
   background: var(--bg-tertiary);
-  border: 1px solid var(--alpha-10);
+  border: 1px solid var(--input-border);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: var(--font-size-xs);
@@ -3829,7 +3837,7 @@ body::after {
   position: absolute;
   cursor: pointer;
   inset: 0;
-  background: var(--alpha-10);
+  background: var(--control-track);
   border-radius: 24px;
   transition: all var(--transition-fast);
 }
@@ -3909,7 +3917,7 @@ body::after {
   -webkit-appearance: none;
   appearance: none;
   height: 6px;
-  background: var(--alpha-10);
+  background: var(--control-track);
   border-radius: 3px;
   cursor: pointer;
 }
@@ -3950,7 +3958,7 @@ body::after {
   width: 52px;
   padding: var(--space-xs) var(--space-sm);
   background: var(--bg-tertiary);
-  border: 1px solid var(--alpha-10);
+  border: 1px solid var(--input-border);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: var(--font-size-sm);
@@ -5176,10 +5184,23 @@ html {
 }
 
 /* High contrast mode support */
-@media (prefers-contrast: high) {
+@media (prefers-contrast: more) {
   :root {
     --bg-glass: var(--alpha-15);
-    --text-secondary: #b0b0b0;
+    --glass-border: rgba(255, 255, 255, 0.45);
+    --text-secondary: #e2e8f0;
+    --text-muted: #cbd5e1;
+    --input-border: #cbd5e1;
+    --control-track: #cbd5e1;
+  }
+
+  :root[data-theme="light"] {
+    --bg-glass: rgba(255, 255, 255, 0.85);
+    --glass-border: rgba(15, 23, 42, 0.55);
+    --text-secondary: #1e293b;
+    --text-muted: #334155;
+    --input-border: #334155;
+    --control-track: #334155;
   }
 
   .peer-card,
