@@ -141,21 +141,86 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   }));
 }
 
+const CHINA_STUN_SERVERS = [
+  { urls: 'stun:stun.miwifi.com:3478' },      // Xiaomi - China
+  { urls: 'stun:stun.yy.com:3478' },          // YY - China
+];
+
+const GLOBAL_STUN_SERVERS = [
+  { urls: 'stun:stun.cloudflare.com:3478' },  // Cloudflare
+  { urls: 'stun:stun.syncthing.net:3478' },   // Syncthing
+  { urls: 'stun:stun.nextcloud.com:3478' },   // Nextcloud
+];
+
+interface IceServerEntry {
+  urls?: string | string[];
+  username?: string;
+  credential?: string;
+}
+
+function getRequestCountry(request: Request): string | null {
+  const cfCountry = (request as Request & { cf?: { country?: unknown } }).cf?.country;
+  if (typeof cfCountry === 'string' && cfCountry.trim()) {
+    return cfCountry.trim().toUpperCase();
+  }
+  const headerCountry = request.headers.get('CF-IPCountry');
+  if (headerCountry && headerCountry.trim()) {
+    return headerCountry.trim().toUpperCase();
+  }
+  return null;
+}
+
+/**
+ * Return the 5 default STUN servers (2 China + 3 Global), placing regional
+ * servers first when request geography is available.
+ */
+export function getDefaultIceServers(request: Request): { urls: string }[] {
+  const country = getRequestCountry(request);
+  const isKnownNonChina = country !== null && country !== 'CN' && country !== 'XX' && country !== 'T1';
+  if (isKnownNonChina) {
+    return [...GLOBAL_STUN_SERVERS, ...CHINA_STUN_SERVERS];
+  }
+  return [...CHINA_STUN_SERVERS, ...GLOBAL_STUN_SERVERS];
+}
+
+/**
+ * Order ICE servers so TURN entries precede STUN-only entries while preserving
+ * relative order within each group.
+ */
+export function orderIceServersTurnFirst(iceServers: unknown[]): IceServerEntry[] {
+  const turnServers: IceServerEntry[] = [];
+  const stunServers: IceServerEntry[] = [];
+
+  for (const server of iceServers) {
+    if (!server || typeof server !== 'object') continue;
+    const entry = server as IceServerEntry;
+    const rawUrls = Array.isArray(entry.urls)
+      ? entry.urls
+      : typeof entry.urls === 'string'
+        ? [entry.urls]
+        : [];
+    const urls = rawUrls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0);
+    if (urls.length === 0) continue;
+
+    const isTurn = urls.some((url) => /^turns?:/i.test(url.trim()));
+    const isStun = urls.some((url) => /^stuns?:/i.test(url.trim()));
+    if (isTurn) {
+      turnServers.push(entry);
+    } else if (isStun) {
+      stunServers.push(entry);
+    }
+  }
+
+  return [...turnServers, ...stunServers];
+}
+
 /**
  * Return ICE servers configuration with TURN credentials
  */
-async function handleIceServers(request: Request, env: Env): Promise<Response> {
+export async function handleIceServers(request: Request, env: Env): Promise<Response> {
   // Default STUN-only configuration (fallback if TURN not configured)
-  // Prioritize China-accessible servers, with global fallbacks
-  const defaultIceServers = [
-    // China-accessible STUN servers (prioritized)
-    { urls: 'stun:stun.miwifi.com:3478' },      // Xiaomi - China
-    { urls: 'stun:stun.yy.com:3478' },          // YY - China
-    // Global STUN servers
-    { urls: 'stun:stun.cloudflare.com:3478' },  // Cloudflare
-    { urls: 'stun:stun.syncthing.net:3478' },   // Syncthing
-    { urls: 'stun:stun.nextcloud.com:3478' },   // Nextcloud
-  ];
+  // Preserves all 5 China + Global STUN servers, ordered by request geography when available
+  const defaultIceServers = getDefaultIceServers(request);
 
   const jsonHeaders = { 'Content-Type': 'application/json' };
 
@@ -192,21 +257,26 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
 
       if (response.ok) {
         const data = await response.json() as { iceServers: unknown[] };
-        // Filter out port 53 URLs (blocked by browsers)
-        const filteredServers = data.iceServers.map((server: unknown) => {
-          const s = server as { urls?: string | string[] };
-          if (Array.isArray(s.urls)) {
-            return { ...s, urls: s.urls.filter((url: string) => !url.includes(':53')) };
-          }
-          return s;
-        });
+        // Filter out port 53 URLs (blocked by browsers) and keep TURN before STUN
+        const filteredServers = orderIceServersTurnFirst(
+          (Array.isArray(data.iceServers) ? data.iceServers : []).map((server: unknown) => {
+            if (!server || typeof server !== 'object') return server;
+            const s = server as IceServerEntry;
+            if (Array.isArray(s.urls)) {
+              return { ...s, urls: s.urls.filter((url: string) => typeof url === 'string' && !/:53(?:\?|$)/.test(url)) };
+            }
+            return s;
+          })
+        );
 
-        // TTL 24h：缓存 23h，留 1h 余量；服务函数按"剩余 ≥1h"判有效
-        cachedIceServers = { iceServers: filteredServers, expiresAt: Date.now() + 23 * 60 * 60 * 1000 };
+        if (filteredServers.length > 0) {
+          // TTL 24h：缓存 23h，留 1h 余量；服务函数按"剩余 ≥1h"判有效
+          cachedIceServers = { iceServers: filteredServers, expiresAt: Date.now() + 23 * 60 * 60 * 1000 };
 
-        return new Response(JSON.stringify({ iceServers: filteredServers }), {
-          headers: { ...jsonHeaders, 'Cache-Control': 'public, max-age=300' },
-        });
+          return new Response(JSON.stringify({ iceServers: filteredServers }), {
+            headers: { ...jsonHeaders, 'Cache-Control': 'public, max-age=300' },
+          });
+        }
       }
     } catch (error) {
       console.error('Failed to fetch TURN credentials:', error);
