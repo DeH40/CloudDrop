@@ -29,7 +29,7 @@ export const DEFAULT_SETTINGS = {
   allowRelayFallback: true,      // 是否允许中继降级
   relayFallbackTimeout: 5,       // 中继降级超时（秒）
   enablePrewarm: true,           // 是否启用连接预热
-  enableNotifications: true,     // 是否启用浏览器通知（默认开启）
+  enableNotifications: false,    // 是否启用浏览器通知（默认关闭，用户主动开启时请求权限）
 };
 
 // =============================================================================
@@ -87,6 +87,9 @@ export const ERROR_CODES = {
   MESSAGE_TOO_LARGE: 'MESSAGE_TOO_LARGE',
   TRANSFER_FAILED: 'TRANSFER_FAILED',
   ZIP_TOO_LARGE: 'ZIP_TOO_LARGE',
+  PEER_DISCONNECTED: 'PEER_DISCONNECTED',
+  CONNECTION_CLOSED: 'CONNECTION_CLOSED',
+  TRANSFER_TIMEOUT: 'TRANSFER_TIMEOUT',
 };
 
 // 接收端安全上限：单文件最大 10GB，分块数上限与其对应
@@ -100,6 +103,9 @@ export const TRANSFER = {
   // Client-side store-only ZIP memory safety thresholds
   ZIP_MAX_BYTES: 200 * 1024 * 1024,        // 200 MB on desktop
   ZIP_MAX_BYTES_MOBILE: 100 * 1024 * 1024, // 100 MB on mobile
+
+  // Incoming transfer inactivity timeout (no chunks/file-end received)
+  INACTIVITY_TIMEOUT: 30000, // 30 seconds
 };
 
 // =============================================================================

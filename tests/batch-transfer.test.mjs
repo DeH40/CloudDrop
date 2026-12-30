@@ -16,7 +16,8 @@ function createMockManager() {
   const dc = {
     readyState: 'open',
     bufferedAmount: 0,
-    send: (payload) => sentChannel.push(payload)
+    send: (payload) => sentChannel.push(payload),
+    close: () => {}
   };
   mgr.dataChannels.set('peerB', dc);
   mgr.relayMode.set('peerB', false);

@@ -57,7 +57,9 @@
       "connected": "Connecté au serveur",
       "disconnected": "Déconnecté du serveur",
       "connecting": "Connexion au serveur..."
-    }
+    },
+    "reconnect": "Reconnecter",
+    "reconnectTooltip": "Se reconnecter immédiatement au serveur"
   },
   "emptyState": {
     "title": "En attente d'appareils",
@@ -129,7 +131,15 @@
     "safetyCodeUnavailable": "Clé du pair pas encore prête",
     "keyChanged": "Clé de l'appareil modifiée",
     "keyChangedTitle": "La clé publique ne correspond pas à l'enregistrement de confiance. Vérifiez à nouveau",
-    "keyChangedToast": "La clé de {{name}} a changé. Confiance précédente révoquée"
+    "keyChangedToast": "La clé de {{name}} a changé. Confiance précédente révoquée",
+    "failedTitle": "Échec du transfert",
+    "retry": "Réessayer",
+    "errors": {
+      "peerDisconnected": "L’autre appareil s’est déconnecté.",
+      "channelClosed": "La connexion directe s’est fermée de manière inattendue.",
+      "connectionLost": "Connexion perdue. Vérifiez votre réseau et réessayez.",
+      "timeout": "Le transfert a expiré faute de données reçues."
+    }
   },
   "fileRequest": {
     "title": "Fichier reçu",
@@ -230,7 +240,8 @@
   "download": {
     "title": "Fichier reçu",
     "saveFile": "Enregistrer le fichier",
-    "saved": "Enregistré : {{name}}"
+    "saved": "Enregistré : {{name}}",
+    "shareFile": "Partager"
   },
   "toast": {
     "peerJoined": "{{name}} a rejoint",
@@ -253,6 +264,8 @@
     "shareFailed": "Échec du partage",
     "invalidRoomCode": "Veuillez entrer le code de salle complet à 6 chiffres",
     "notificationPermissionDenied": "Permission de notification du navigateur refusée",
+    "notificationPermissionBlocked": "Les notifications sont bloquées. Veuillez les réactiver dans les paramètres du site de votre navigateur.",
+    "notificationNotSupported": "Votre navigateur ne prend pas en charge les notifications",
     "filesSent": "{{count}} fichiers envoyés"
   },
   "settings": {
@@ -295,7 +308,8 @@
     "room": "Salle",
     "send": "Envoyer",
     "share": "Partager",
-    "settings": "Paramètres"
+    "settings": "Paramètres",
+    "mobileNavLabel": "Navigation principale"
   },
   "quickActions": {
     "title": "Envoyer à...",
@@ -341,5 +355,20 @@
     "warning": "Confirmez la correspondance puis épinglez la clé publique. En cas de changement, un avertissement rouge s'affichera.",
     "confirmTrust": "Confirmer et faire confiance",
     "trustedPinned": "Clé publique de {{name}} épinglée"
+  },
+  "stagedShare": {
+    "ariaLabel": "Fichiers prêts à être envoyés",
+    "title": {
+      "one": "{{count}} fichier prêt à envoyer",
+      "other": "{{count}} fichiers prêts à envoyer"
+    },
+    "subtitle": "{{size}} · Touchez un appareil ci-dessous pour envoyer",
+    "clear": "Effacer",
+    "moreFiles": "+{{count}} de plus"
+  },
+  "accessibility": {
+    "skipToMain": "Aller au contenu principal",
+    "mainHeading": "CloudDrop - Partage de fichiers P2P sécurisé",
+    "peersHeading": "Appareils connectés"
   }
 }
