@@ -91,6 +91,7 @@ export const ERROR_CODES = {
   FILE_CANCELLED: 'FILE_CANCELLED',
   MESSAGE_TOO_LARGE: 'MESSAGE_TOO_LARGE',
   TRANSFER_FAILED: 'TRANSFER_FAILED',
+  ZIP_TOO_LARGE: 'ZIP_TOO_LARGE',
 };
 
 // 接收端安全上限：单文件最大 10GB，分块数上限与其对应
@@ -106,6 +107,10 @@ export const TRANSFER = {
 
   // Progress update throttle
   PROGRESS_THROTTLE: 100, // Update progress every 100ms max
+
+  // Client-side store-only ZIP memory safety thresholds
+  ZIP_MAX_BYTES: 200 * 1024 * 1024,        // 200 MB on desktop
+  ZIP_MAX_BYTES_MOBILE: 100 * 1024 * 1024, // 100 MB on mobile
 };
 
 // =============================================================================

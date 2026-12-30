@@ -5,7 +5,8 @@
 import { WebRTCManager } from './webrtc.js';
 import { cryptoManager } from './crypto.js';
 import * as ui from './ui.js';
-import { STORAGE_KEYS, SESSION_KEYS, ROOM, DEFAULT_SETTINGS, ERROR_CODES } from './config.js';
+import { STORAGE_KEYS, SESSION_KEYS, ROOM, DEFAULT_SETTINGS, ERROR_CODES, TRANSFER } from './config.js';
+import { createStoreZip } from './zip.js';
 import { i18n } from './i18n.js';
 import { debugLog } from './logger.js';
 import { ChatMixin } from './chat.js';
@@ -94,6 +95,9 @@ class CloudDrop {
 
     // 下载弹窗队列（批量接收时逐个展示，避免 URL 被撤销覆盖）
     this.downloadQueue = [];
+    this._pendingDownloadUrls = [];
+    this._pendingDownloadIsBatch = false;
+    this._pendingBatchFiles = null;
   }
 
   /**
@@ -1105,16 +1109,31 @@ class CloudDrop {
         fileSize: p.fileSize,
         percent: p.percent,
         speed: p.speed,
-        mode: isRelayMode ? 'relay' : 'p2p'
+        mode: isRelayMode ? 'relay' : 'p2p',
+        batch: p.batch || null
       });
     };
 
-    this.webrtc.onFileReceived = (peerId, name, blob) => {
+    this.webrtc.onFileReceived = (peerId, name, blob, batchMeta = null) => {
+      // Multi-file batch: keep #transferModal open until all files complete and ZIP is assembled
+      if (batchMeta && batchMeta.totalFiles > 1) {
+        if (batchMeta.completedFiles >= batchMeta.totalFiles) {
+          const nameEl = document.getElementById('transferFileName');
+          if (nameEl) nameEl.textContent = i18n.t('transfer.preparingZip');
+        }
+        return;
+      }
+
       ui.hideModal('transferModal');
 
       // Show download modal instead of auto-download (better mobile support)
-      this.showFileDownloadModal(name, blob);
+      const mode = this.webrtc.relayMode.get(peerId) ? 'relay' : 'p2p';
+      this.showFileDownloadModal(name, blob, mode);
       this.currentTransfer = null;
+    };
+
+    this.webrtc.onBatchReceived = async (peerId, batchPayload) => {
+      await this.handleBatchReceived(peerId, batchPayload);
     };
 
     // Note: onFileRequest is now handled via signaling (file-request message)
@@ -1128,11 +1147,23 @@ class CloudDrop {
         this.currentTransfer = {
           peerId,
           fileId: transfer.fileId,
+          batchId: transfer.batchId || null,
           fileName: transfer.name,
           direction: 'receive'
         };
         const isRelayMode = this.webrtc.relayMode.get(peerId) || false;
-        ui.showReceivingModal(info.name, info.size, isRelayMode ? 'relay' : 'p2p');
+        const mode = isRelayMode ? 'relay' : 'p2p';
+        if (info.batch && info.batch.totalFiles > 1) {
+          // Batch file N started: keep modal open and preserve overall progress bar
+          ui.updateTransferProgress({
+            fileName: info.name,
+            fileSize: info.size,
+            mode,
+            batch: info.batch
+          });
+        } else {
+          ui.showReceivingModal(info.name, info.size, mode);
+        }
       }
     };
 
@@ -1192,10 +1223,31 @@ class CloudDrop {
     };
 
     // Transfer start callback (for tracking fileId)
-    this.webrtc.onTransferStart = ({ peerId, fileId, fileName, direction }) => {
+    this.webrtc.onTransferStart = ({ peerId, fileId, fileName, fileSize, direction, batch = null }) => {
       // 对方已确认，离开「等待确认」阶段：之后的取消要走真正的 cancelTransfer
       this.pendingSend = null;
-      this.currentTransfer = { peerId, fileId, fileName, direction };
+      this.currentTransfer = {
+        peerId,
+        fileId,
+        batchId: batch?.batchId || null,
+        fileName,
+        direction
+      };
+      if (batch && batch.totalFiles > 1) {
+        const modalTitle = document.getElementById('modalTitle');
+        if (modalTitle) {
+          modalTitle.textContent = direction === 'receive'
+            ? i18n.t('transfer.receiving')
+            : i18n.t('transfer.sending');
+        }
+        const isRelayMode = this.webrtc.relayMode.get(peerId) || false;
+        ui.updateTransferProgress({
+          fileName,
+          fileSize,
+          mode: isRelayMode ? 'relay' : 'p2p',
+          batch
+        });
+      }
     };
 
     // Transfer cancelled callback
@@ -1433,19 +1485,20 @@ class CloudDrop {
    */
   async handleFileRequest(peerId, data) {
     const peer = this.peers.get(peerId);
-    const isRelayMode = data.transferMode === 'relay';
-    const isBatch = Array.isArray(data.files) && data.files.length >= 1;
+    const hasFilesArray = Array.isArray(data.files) && data.files.length >= 1;
+    const isBatch = hasFilesArray && data.files.length >= 2;
+    const isRelayMode = data.transferMode === 'relay' || (hasFilesArray && data.files[0]?.transferMode === 'relay');
 
     // 展示信息（批量：文件数+总大小）
     const displayName = isBatch
       ? i18n.t('transfer.fileCount', { count: data.files.length })
-      : data.name;
+      : (hasFilesArray ? data.files[0].name : data.name);
     const displaySize = isBatch
-      ? data.files.reduce((sum, f) => sum + (f.size || 0), 0)
-      : data.size;
+      ? (data.totalBytes ?? data.files.reduce((sum, f) => sum + (f.size || 0), 0))
+      : (hasFilesArray ? data.files[0].size : data.size);
 
     // Store pending request info（并发请求时用局部引用避免串号）
-    const request = { peerId, fileId: isBatch ? data.batchId : data.fileId, data, isBatch };
+    const request = { peerId, fileId: hasFilesArray ? data.batchId : data.fileId, data, isBatch, hasFilesArray };
     this.pendingFileRequest = request;
 
     // Check if this device is trusted - auto-accept if so
@@ -1469,7 +1522,8 @@ class CloudDrop {
       senderBrowserInfo: peer?.browserInfo,
       fileName: displayName,
       fileSize: displaySize,
-      mode: isRelayMode ? 'relay' : 'p2p'
+      mode: isRelayMode ? 'relay' : 'p2p',
+      files: isBatch ? data.files : null
     });
 
     // Trigger notification (vibration)
@@ -1495,16 +1549,18 @@ class CloudDrop {
   acceptFileRequest(request = this.pendingFileRequest) {
     if (!request) return;
 
-    const { peerId, fileId, data, isBatch } = request;
+    const { peerId, fileId, data, isBatch, hasFilesArray } = request;
 
     // Send acceptance
     this.webrtc.respondToFileRequest(peerId, fileId, true);
 
     // 登记接收授权（file-start 只接受登记过的 fileId）
     if (isBatch) {
-      for (const f of data.files) {
-        this.webrtc.authorizeIncomingTransfer(peerId, f.fileId, f);
-      }
+      const totalBytes = data.totalBytes ?? data.files.reduce((sum, f) => sum + (f.size || 0), 0);
+      this.webrtc.registerIncomingBatch(peerId, fileId, data.files, totalBytes);
+    } else if (hasFilesArray) {
+      const single = data.files[0];
+      this.webrtc.authorizeIncomingTransfer(peerId, single.fileId, single);
     } else {
       this.webrtc.authorizeIncomingTransfer(peerId, fileId, {
         name: data.name,
@@ -1518,35 +1574,49 @@ class CloudDrop {
     this.currentTransfer = {
       peerId,
       fileId,
-      fileName: isBatch ? i18n.t('transfer.fileCount', { count: data.files.length }) : data.name,
+      batchId: isBatch ? fileId : null,
+      fileName: isBatch
+        ? (data.files[0]?.name || i18n.t('transfer.fileCount', { count: data.files.length }))
+        : (hasFilesArray ? data.files[0].name : data.name),
       direction: 'receive'
     };
 
     // Hide confirmation, show receiving progress
     ui.hideModal('receiveModal');
-    const isRelayMode = data.transferMode === 'relay' || (isBatch && data.files[0]?.transferMode === 'relay');
+    const isRelayMode = data.transferMode === 'relay' || (hasFilesArray && data.files[0]?.transferMode === 'relay');
 
     if (isBatch) {
-      // 批量：后续每个文件的 file-start 会自行建立传输状态（confirmed 直接开始）
-      const totalSize = data.files.reduce((sum, f) => sum + (f.size || 0), 0);
+      // 批量：后续每个文件的 file-start 会自行建立传输状态（confirmed 直接开始），弹窗保持开启显示整体进度
+      const totalBytes = data.totalBytes ?? data.files.reduce((sum, f) => sum + (f.size || 0), 0);
+      const firstFile = data.files[0];
       ui.showReceivingModal(
-        i18n.t('transfer.fileCount', { count: data.files.length }),
-        totalSize,
-        isRelayMode ? 'relay' : 'p2p'
+        firstFile?.name || i18n.t('transfer.fileCount', { count: data.files.length }),
+        firstFile?.size ?? totalBytes,
+        isRelayMode ? 'relay' : 'p2p',
+        {
+          batchId: fileId,
+          fileIndex: 1,
+          totalFiles: data.files.length,
+          sentBytes: 0,
+          totalBytes,
+          percent: 0
+        }
       );
       this.pendingFileRequest = null;
       return;
     }
 
-    ui.showReceivingModal(data.name, data.size, isRelayMode ? 'relay' : 'p2p');
+    const singleMeta = hasFilesArray ? data.files[0] : data;
+    const singleFileId = hasFilesArray ? data.files[0].fileId : fileId;
+    ui.showReceivingModal(singleMeta.name, singleMeta.size, isRelayMode ? 'relay' : 'p2p');
 
     // Initialize transfer state for receiving
     this.webrtc.incomingTransfers.set(peerId, {
-      fileId: fileId,
-      name: data.name,
-      size: data.size,
-      mimeType: data.mimeType || 'application/octet-stream', // Save MIME type
-      totalChunks: data.totalChunks,
+      fileId: singleFileId,
+      name: singleMeta.name,
+      size: singleMeta.size,
+      mimeType: singleMeta.mimeType || 'application/octet-stream', // Save MIME type
+      totalChunks: singleMeta.totalChunks,
       chunks: [],
       received: 0,
       startTime: Date.now(),
@@ -1612,10 +1682,14 @@ class CloudDrop {
       return;
     }
 
-    const { peerId, fileId, fileName, direction } = this.currentTransfer;
+    const { peerId, fileId, batchId } = this.currentTransfer;
 
-    // Cancel the transfer via WebRTC
-    this.webrtc.cancelTransfer(fileId, peerId, 'user');
+    // Cancel the transfer (or entire batch) via WebRTC
+    if (batchId) {
+      this.webrtc.cancelBatch(batchId, peerId, 'user');
+    } else {
+      this.webrtc.cancelTransfer(fileId, peerId, 'user');
+    }
 
     // Hide modal and show feedback
     ui.hideModal('transferModal');
@@ -1834,6 +1908,7 @@ class CloudDrop {
     // 记录「等待对方确认」状态：用于阻止误触关闭，并让取消能撤回请求
     this.pendingSend = peerId ? { peerId } : null;
 
+    document.getElementById('transferBatchMeta')?.classList.add('hidden');
     document.getElementById('modalTitle').textContent = i18n.t('transfer.waitingConfirm');
     document.getElementById('transferFileName').textContent = fileName;
     document.getElementById('transferFileSize').textContent = i18n.t('transfer.waitingFor', { name: peerName });
@@ -1853,56 +1928,188 @@ class CloudDrop {
   }
 
   /**
-   * Show file download modal (for mobile-friendly download)
-   * 批量接收时若弹窗已打开，则排队展示，避免前一文件的下载 URL 被撤销覆盖
+   * Handle completion of a multi-file batch: build store-only ZIP (with fallback on error/oversize)
+   * and open #fileDownloadModal once.
    */
-  showFileDownloadModal(fileName, blob) {
+  async handleBatchReceived(peerId, { batchId, files, totalFiles, totalBytes, mode }) {
+    if (!Array.isArray(files) || files.length === 0) {
+      ui.hideModal('transferModal');
+      this.currentTransfer = null;
+      return;
+    }
+
+    // Single-file guardrail: never wrap a single file in ZIP
+    if (files.length === 1) {
+      ui.hideModal('transferModal');
+      this.currentTransfer = null;
+      this.showFileDownloadModal(files[0].name, files[0].blob, mode);
+      return;
+    }
+
+    const maxZipBytes = typeof this._zipMaxBytesOverride === 'number'
+      ? this._zipMaxBytesOverride
+      : (ui.isMobile() ? TRANSFER.ZIP_MAX_BYTES_MOBILE : TRANSFER.ZIP_MAX_BYTES);
+
+    let zipResult = null;
+    let fallbackReason = null;
+
+    try {
+      zipResult = await createStoreZip(files, {
+        maxTotalBytes: maxZipBytes,
+        archiveName: `CloudDrop-${files.length}-files.zip`
+      });
+    } catch (err) {
+      console.warn('[App] ZIP bundling skipped/failed, falling back to individual downloads:', err);
+      fallbackReason = err?.message === ERROR_CODES.ZIP_TOO_LARGE ? 'too_large' : 'error';
+    }
+
+    ui.hideModal('transferModal');
+    this.currentTransfer = null;
+
+    this.showBatchDownloadModal({
+      batchId,
+      files,
+      totalFiles: totalFiles || files.length,
+      totalBytes: totalBytes ?? files.reduce((sum, f) => sum + (f.size || f.blob?.size || 0), 0),
+      mode: mode || (this.webrtc?.relayMode?.get(peerId) ? 'relay' : 'p2p'),
+      zipResult,
+      fallbackReason
+    });
+  }
+
+  /**
+   * Show file download modal for a single file (no ZIP overhead)
+   */
+  showFileDownloadModal(fileName, blob, mode = 'p2p') {
     const modal = document.getElementById('fileDownloadModal');
     if (modal && modal.classList.contains('active')) {
-      // 弹窗正在展示：入队，等待用户处理完当前文件
-      this.downloadQueue.push({ fileName, blob });
+      // 弹窗正在展示：入队，等待用户处理完当前下载
+      this.downloadQueue.push({ type: 'single', fileName, blob, mode });
       debugLog(`[App] 下载弹窗排队: ${fileName}（队列 ${this.downloadQueue.length}）`);
       return;
     }
 
-    // Store blob URL for cleanup
-    if (this._pendingDownloadUrl) {
-      URL.revokeObjectURL(this._pendingDownloadUrl);
-    }
-    this._pendingDownloadUrl = URL.createObjectURL(blob);
+    this._revokePendingDownloadUrls();
+    const url = URL.createObjectURL(blob);
+    this._pendingDownloadUrls.push(url);
+    this._pendingDownloadUrl = url;
     this._pendingDownloadName = fileName;
+    this._pendingDownloadIsBatch = false;
+    this._pendingBatchFiles = null;
 
-    // Update modal content
-    document.getElementById('downloadFileName').textContent = fileName;
-    document.getElementById('downloadFileSize').textContent = ui.formatFileSize(blob.size);
+    ui.renderFileDownloadModal({
+      isBatch: false,
+      fileName,
+      fileSize: blob.size,
+      downloadUrl: url,
+      mode
+    });
 
-    // Set download link
-    const downloadBtn = document.getElementById('downloadFileBtn');
-    downloadBtn.href = this._pendingDownloadUrl;
-    downloadBtn.download = fileName;
-
-    // Show modal
     ui.showModal('fileDownloadModal');
-
-    // Trigger notification
     ui.triggerNotification('file');
   }
 
   /**
-   * Clean up download modal resources（关闭后展示队列中的下一个文件）
+   * Show unified batch download modal with primary Save ZIP Archive button and individual Save list
+   */
+  showBatchDownloadModal({ files, totalFiles, totalBytes, mode = 'p2p', zipResult = null, fallbackReason = null }) {
+    const modal = document.getElementById('fileDownloadModal');
+    if (modal && modal.classList.contains('active')) {
+      this.downloadQueue.push({
+        type: 'batch',
+        files,
+        totalFiles,
+        totalBytes,
+        mode,
+        zipResult,
+        fallbackReason
+      });
+      debugLog(`[App] 批量下载弹窗排队（${files.length} 个文件，队列 ${this.downloadQueue.length}）`);
+      return;
+    }
+
+    this._revokePendingDownloadUrls();
+    this._pendingDownloadIsBatch = true;
+    this._pendingBatchFiles = files;
+
+    let zipUrl = null;
+    if (zipResult && zipResult.blob) {
+      zipUrl = URL.createObjectURL(zipResult.blob);
+      this._pendingDownloadUrls.push(zipUrl);
+      this._pendingDownloadUrl = zipUrl;
+      this._pendingDownloadName = zipResult.fileName;
+    } else {
+      this._pendingDownloadUrl = null;
+      this._pendingDownloadName = i18n.t('transfer.fileCount', { count: totalFiles });
+    }
+
+    const items = files.map((f) => {
+      const url = URL.createObjectURL(f.blob);
+      this._pendingDownloadUrls.push(url);
+      return {
+        name: f.name,
+        size: f.size ?? f.blob?.size ?? 0,
+        url
+      };
+    });
+
+    ui.renderFileDownloadModal({
+      isBatch: true,
+      fileName: zipResult?.fileName || `CloudDrop-${totalFiles}-files.zip`,
+      fileSize: zipResult?.totalSize ?? totalBytes,
+      totalFiles,
+      mode,
+      zipUrl,
+      fallbackReason,
+      items,
+      onItemDownload: (item) => {
+        ui.showToast(i18n.t('download.saved', { name: item.name }), 'success');
+      }
+    });
+
+    ui.showModal('fileDownloadModal');
+    ui.triggerNotification('file');
+  }
+
+  /**
+   * Revoke all active Blob URLs created for #fileDownloadModal
+   */
+  _revokePendingDownloadUrls() {
+    if (Array.isArray(this._pendingDownloadUrls)) {
+      for (const url of this._pendingDownloadUrls) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch (e) { /* ignore */ }
+      }
+      this._pendingDownloadUrls = [];
+    }
+    this._pendingDownloadUrl = null;
+  }
+
+  /**
+   * Clean up download modal resources（关闭后释放全部 Blob URL 并展示队列中的下一个下载）
    */
   cleanupDownloadModal() {
-    if (this._pendingDownloadUrl) {
-      URL.revokeObjectURL(this._pendingDownloadUrl);
-      this._pendingDownloadUrl = null;
-    }
+    this._revokePendingDownloadUrls();
     this._pendingDownloadName = null;
+    this._pendingDownloadIsBatch = false;
+    this._pendingBatchFiles = null;
+
+    const filesListEl = document.getElementById('downloadFilesList');
+    if (filesListEl) filesListEl.innerHTML = '';
+
     ui.hideModal('fileDownloadModal');
 
-    // 展示队列中的下一个文件
+    // 展示队列中的下一个文件或批次
     const next = this.downloadQueue.shift();
     if (next) {
-      setTimeout(() => this.showFileDownloadModal(next.fileName, next.blob), 300);
+      setTimeout(() => {
+        if (next.type === 'batch') {
+          this.showBatchDownloadModal(next);
+        } else {
+          this.showFileDownloadModal(next.fileName, next.blob, next.mode);
+        }
+      }, 300);
     }
   }
 
@@ -2309,11 +2516,21 @@ class CloudDrop {
     // File download modal
     document.getElementById('fileDownloadModalClose')?.addEventListener('click', () => this.cleanupDownloadModal());
     document.getElementById('downloadFileClose')?.addEventListener('click', () => this.cleanupDownloadModal());
+    document.getElementById('downloadFilesToggle')?.addEventListener('click', () => {
+      const toggle = document.getElementById('downloadFilesToggle');
+      const list = document.getElementById('downloadFilesList');
+      if (!toggle || !list) return;
+      const expanded = toggle.getAttribute('aria-expanded') !== 'false';
+      toggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+      list.classList.toggle('collapsed', expanded);
+    });
     document.getElementById('downloadFileBtn')?.addEventListener('click', () => {
       // Show success toast after user clicks download
       ui.showToast(i18n.t('download.saved', { name: this._pendingDownloadName }), 'success');
-      // Delay cleanup to allow download to start
-      setTimeout(() => this.cleanupDownloadModal(), 500);
+      // For single-file downloads, keep auto-close behavior; for batches, keep modal open so user can also grab individual files until they close it
+      if (!this._pendingDownloadIsBatch) {
+        setTimeout(() => this.cleanupDownloadModal(), 500);
+      }
     });
 
     // Chat panel events

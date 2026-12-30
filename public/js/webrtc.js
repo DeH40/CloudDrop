@@ -304,6 +304,7 @@ export class WebRTCManager {
     this.ignoreOffer = new Map(); // peerId -> boolean
 
     this.onFileReceived = null;
+    this.onBatchReceived = null; // Called when all files in a multi-file batch have been received
     this.onFileRequest = null; // Called when file request needs user confirmation
     this.onFileRequestResponse = null; // Called when sender receives accept/decline
     this.onTransferStart = null; // Called when file transfer starts (with fileId)
@@ -333,7 +334,8 @@ export class WebRTCManager {
     this.FILE_REQUEST_TIMEOUT = 60000; // 60 seconds to respond
 
     // Active transfer tracking for cancellation support
-    this.activeTransfers = new Map(); // fileId -> { peerId, direction: 'send'|'receive', cancelled: boolean }
+    this.activeTransfers = new Map(); // fileId -> { peerId, direction: 'send'|'receive', cancelled: boolean, batchId?: string }
+    this.activeBatches = new Map(); // batchId -> batch transfer state
     this.onTransferCancelled = null; // Callback when transfer is cancelled by peer
     this.onTransferFailed = null; // Callback when a transfer fails (e.g. incomplete data)
     this.onPeerKeyReady = null; // Callback when peer ECDH key becomes available (SAS 安全码)
@@ -1126,7 +1128,7 @@ export class WebRTCManager {
   }
 
   /**
-   * 批量发送多个文件：只弹一次确认框，确认后逐个传输
+   * 批量发送多个文件：只弹一次确认框，确认后逐个传输并上报整体进度
    * @param {string} peerId - Target peer ID
    * @param {File[]} files - Files to send
    */
@@ -1134,7 +1136,10 @@ export class WebRTCManager {
     // Try to establish connection (may result in P2P or relay)
     await this.ensureConnection(peerId);
 
-    const isRelayMode = this.relayMode.get(peerId);
+    const batchId = crypto.randomUUID();
+    const initialRelayMode = this.relayMode.get(peerId);
+    const totalFiles = files.length;
+    const totalBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
 
     const metas = files.map(file => ({
       fileId: crypto.randomUUID(),
@@ -1142,41 +1147,94 @@ export class WebRTCManager {
       size: file.size,
       mimeType: file.type || 'application/octet-stream',
       totalChunks: Math.ceil(file.size / CHUNK_SIZE),
-      transferMode: isRelayMode ? 'relay' : 'p2p'
+      transferMode: initialRelayMode ? 'relay' : 'p2p'
     }));
 
     // Step 1: Send one batch request and wait for a single confirmation
-    debugLog(`[WebRTC] Requesting batch transfer permission (${files.length} files) from ${peerId}`);
-    const accepted = await this._requestFileTransferBatch(peerId, metas);
+    debugLog(`[WebRTC] Requesting batch transfer permission (${totalFiles} files, ${totalBytes} bytes) from ${peerId}`);
+    const accepted = await this._requestFileTransferBatch(peerId, metas, batchId, totalBytes);
 
     if (!accepted) {
       throw new Error(ERROR_CODES.FILE_DECLINED);
     }
 
+    const batch = {
+      batchId,
+      peerId,
+      direction: 'send',
+      totalFiles,
+      totalBytes,
+      completedBytes: 0,
+      completedFiles: 0,
+      fileIds: metas.map(m => m.fileId),
+      startTime: Date.now(),
+      cancelled: false
+    };
+    this.activeBatches.set(batchId, batch);
+
     // Step 2: Transfer each file sequentially
-    for (let i = 0; i < files.length; i++) {
-      const meta = metas[i];
+    try {
+      for (let i = 0; i < files.length; i++) {
+        if (batch.cancelled) {
+          throw new Error(ERROR_CODES.FILE_CANCELLED);
+        }
 
-      // Notify about transfer start (for tracking/cancellation)
-      if (this.onTransferStart) {
-        this.onTransferStart({ peerId, fileId: meta.fileId, fileName: meta.name, fileSize: meta.size, direction: 'send' });
-      }
+        const meta = metas[i];
+        const batchContext = { batchId, fileIndex: i };
 
-      if (isRelayMode) {
-        debugLog(`[WebRTC] Sending batch file ${i + 1}/${files.length} via relay: ${meta.name}`);
-        await this._sendFileDataViaRelay(peerId, files[i], meta.fileId);
-      } else {
-        // Verify we have a working P2P channel
-        const dc = this.dataChannels.get(peerId);
-        if (!dc || dc.readyState !== 'open') {
-          debugLog(`[WebRTC] No P2P channel for batch, using relay for ${meta.name}`);
-          this._switchToRelay(peerId, null, true);
-          await this._sendFileDataViaRelay(peerId, files[i], meta.fileId);
+        // Notify about transfer start (for tracking/cancellation)
+        if (this.onTransferStart) {
+          this.onTransferStart({
+            peerId,
+            fileId: meta.fileId,
+            fileName: meta.name,
+            fileSize: meta.size,
+            direction: 'send',
+            batch: this._buildBatchProgress(batchId, i, 0, meta.size)
+          });
+        }
+
+        const isRelayMode = this.relayMode.get(peerId);
+        if (isRelayMode) {
+          debugLog(`[WebRTC] Sending batch file ${i + 1}/${totalFiles} via relay: ${meta.name}`);
+          await this._sendFileDataViaRelay(peerId, files[i], meta.fileId, batchContext);
         } else {
-          debugLog(`[WebRTC] Sending batch file ${i + 1}/${files.length} via P2P: ${meta.name}`);
-          await this._sendFileDataViaP2P(peerId, files[i], meta.fileId, dc);
+          // Verify we have a working P2P channel
+          const dc = this.dataChannels.get(peerId);
+          if (!dc || dc.readyState !== 'open') {
+            debugLog(`[WebRTC] No P2P channel for batch, using relay for ${meta.name}`);
+            this._switchToRelay(peerId, null, true);
+            await this._sendFileDataViaRelay(peerId, files[i], meta.fileId, batchContext);
+          } else {
+            debugLog(`[WebRTC] Sending batch file ${i + 1}/${totalFiles} via P2P: ${meta.name}`);
+            await this._sendFileDataViaP2P(peerId, files[i], meta.fileId, dc, batchContext);
+          }
+        }
+
+        if (batch.cancelled) {
+          throw new Error(ERROR_CODES.FILE_CANCELLED);
+        }
+
+        batch.completedBytes += files[i].size;
+        batch.completedFiles += 1;
+
+        if (this.onProgress) {
+          const batchProgress = this._buildBatchProgress(batchId, i, 0, 0);
+          this.onProgress({
+            peerId,
+            fileId: meta.fileId,
+            fileName: meta.name,
+            fileSize: meta.size,
+            sent: meta.size,
+            total: meta.size,
+            percent: 100,
+            speed: batchProgress ? batchProgress.speed : 0,
+            batch: batchProgress
+          });
         }
       }
+    } finally {
+      this.activeBatches.delete(batchId);
     }
   }
 
@@ -1185,10 +1243,12 @@ export class WebRTCManager {
    * 接收方单次确认，响应 fileId 使用 batchId
    * @returns {Promise<boolean>} - true if accepted, false if declined
    */
-  _requestFileTransferBatch(peerId, metas) {
-    return new Promise((resolve, reject) => {
-      const batchId = crypto.randomUUID();
+  _requestFileTransferBatch(peerId, metas, batchId = crypto.randomUUID(), totalBytes = null) {
+    const computedTotalBytes = totalBytes !== null
+      ? totalBytes
+      : metas.reduce((sum, m) => sum + (m.size || 0), 0);
 
+    return new Promise((resolve, reject) => {
       const timeoutId = setTimeout(() => {
         this.pendingFileRequests.delete(batchId);
         reject(new Error(ERROR_CODES.FILE_TIMEOUT));
@@ -1216,10 +1276,73 @@ export class WebRTCManager {
         to: peerId,
         data: {
           batchId,
+          totalFiles: metas.length,
+          totalBytes: computedTotalBytes,
           files: metas
         }
       });
     });
+  }
+
+  /**
+   * Build cumulative batch progress snapshot for UI reporting
+   */
+  _buildBatchProgress(batchId, fileIndex, currentFileBytes, currentFileSize) {
+    if (!batchId) return null;
+    const batch = this.activeBatches.get(batchId);
+    if (!batch) return null;
+
+    const boundedCurrent = currentFileSize > 0
+      ? Math.min(currentFileBytes, currentFileSize)
+      : 0;
+    const sentBytes = Math.min(batch.completedBytes + boundedCurrent, batch.totalBytes);
+    const elapsed = Math.max((Date.now() - batch.startTime) / 1000, 0.001);
+    const percent = batch.totalBytes > 0
+      ? Math.min((sentBytes / batch.totalBytes) * 100, 100)
+      : Math.min(((batch.completedFiles + (currentFileSize === 0 && currentFileBytes === 0 ? 0 : 1)) / Math.max(batch.totalFiles, 1)) * 100, 100);
+
+    return {
+      batchId: batch.batchId,
+      fileIndex: (fileIndex ?? 0) + 1,
+      totalFiles: batch.totalFiles,
+      completedFiles: batch.completedFiles,
+      sentBytes,
+      totalBytes: batch.totalBytes,
+      percent,
+      speed: sentBytes / elapsed
+    };
+  }
+
+  /**
+   * Register an accepted multi-file batch on the receiver side
+   */
+  registerIncomingBatch(peerId, batchId, files, totalBytes = null) {
+    const computedTotalBytes = totalBytes !== null
+      ? totalBytes
+      : files.reduce((sum, f) => sum + (f.size || 0), 0);
+
+    const batch = {
+      batchId,
+      peerId,
+      direction: 'receive',
+      totalFiles: files.length,
+      totalBytes: computedTotalBytes,
+      completedBytes: 0,
+      completedFiles: 0,
+      fileIds: files.map(f => f.fileId),
+      receivedFiles: [],
+      startTime: Date.now(),
+      cancelled: false
+    };
+    this.activeBatches.set(batchId, batch);
+
+    for (let i = 0; i < files.length; i++) {
+      this.authorizeIncomingTransfer(peerId, files[i].fileId, files[i], {
+        batchId,
+        fileIndex: i
+      });
+    }
+    return batch;
   }
 
   /**
@@ -1344,12 +1467,100 @@ export class WebRTCManager {
   }
 
   /**
+   * Abort local state for a batch transfer (both sender and receiver sides)
+   * @returns {string|null} active fileId if one was in flight
+   */
+  _abortBatchLocal(batchId) {
+    const batch = this.activeBatches.get(batchId);
+    if (!batch) return null;
+
+    batch.cancelled = true;
+    let activeFileId = null;
+
+    for (const fid of batch.fileIds) {
+      const active = this.activeTransfers.get(fid);
+      if (active) {
+        active.cancelled = true;
+        activeFileId = fid;
+      }
+      this.authorizedIncoming.delete(fid);
+      this._resolveFileEndAck(fid, false);
+    }
+
+    const incoming = this.incomingTransfers.get(batch.peerId);
+    if (incoming && (incoming.batchId === batchId || batch.fileIds.includes(incoming.fileId))) {
+      activeFileId = activeFileId || incoming.fileId;
+      if (incoming.retransmitTimer) {
+        clearTimeout(incoming.retransmitTimer);
+        incoming.retransmitTimer = null;
+      }
+      if (incoming.useIdb) {
+        chunkStore.deleteFile(incoming.fileId).catch(() => {});
+      }
+      this.incomingTransfers.delete(batch.peerId);
+    }
+
+    if (Array.isArray(batch.receivedFiles)) {
+      batch.receivedFiles.length = 0;
+    }
+    this.activeBatches.delete(batchId);
+    return activeFileId;
+  }
+
+  /**
+   * Find an active batch by batchId or contained fileId
+   */
+  _findActiveBatch(batchId, fileId) {
+    if (batchId && this.activeBatches.has(batchId)) {
+      return this.activeBatches.get(batchId);
+    }
+    if (fileId) {
+      for (const batch of this.activeBatches.values()) {
+        if (batch.fileIds.includes(fileId)) {
+          return batch;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Cancel an entire batch transfer (stops active file + aborts all remaining queued files)
+   */
+  cancelBatch(batchId, peerId, reason = 'user') {
+    debugLog(`[WebRTC] Cancelling batch ${batchId} with ${peerId}, reason: ${reason}`);
+    const activeFileId = this._abortBatchLocal(batchId);
+    const cancelFileId = activeFileId || batchId;
+
+    this.signaling.send({
+      type: 'file-cancel',
+      to: peerId,
+      data: { fileId: cancelFileId, batchId, reason }
+    });
+
+    const dc = this.dataChannels.get(peerId);
+    if (dc && dc.readyState === 'open') {
+      try {
+        dc.send(JSON.stringify({ type: 'file-cancel', fileId: cancelFileId, batchId, reason }));
+      } catch (e) {
+        console.warn('[WebRTC] Failed to send batch cancel via data channel:', e);
+      }
+    }
+  }
+
+  /**
    * Cancel an active transfer (either sending or receiving)
    * @param {string} fileId - File ID to cancel
    * @param {string} peerId - Peer ID involved in transfer
    * @param {string} reason - Optional reason for cancellation
    */
   cancelTransfer(fileId, peerId, reason = 'user') {
+    const batch = this._findActiveBatch(null, fileId);
+    if (batch) {
+      this.cancelBatch(batch.batchId, peerId, reason);
+      return;
+    }
+
     debugLog(`[WebRTC] Cancelling transfer ${fileId} with ${peerId}, reason: ${reason}`);
 
     // Mark as cancelled in active transfers
@@ -1389,7 +1600,13 @@ export class WebRTCManager {
   handleFileCancel(peerId, data) {
     debugLog(`[WebRTC] Received file cancel from ${peerId}:`, data);
 
-    const { fileId, reason } = data;
+    const { fileId, batchId, reason } = data;
+
+    // Abort entire batch if this cancel targets an active batch
+    const batch = this._findActiveBatch(batchId, fileId);
+    if (batch) {
+      this._abortBatchLocal(batch.batchId);
+    }
 
     // Mark transfer as cancelled
     const transfer = this.activeTransfers.get(fileId);
@@ -1413,7 +1630,7 @@ export class WebRTCManager {
     this.authorizedIncoming.delete(fileId);
 
     // Also check pending file requests (cancel during confirmation wait)
-    const pendingRequest = this.pendingFileRequests.get(fileId);
+    const pendingRequest = this.pendingFileRequests.get(fileId) || (batchId && this.pendingFileRequests.get(batchId));
     if (pendingRequest) {
       pendingRequest.reject(new Error(ERROR_CODES.FILE_CANCELLED));
     }
@@ -1445,9 +1662,14 @@ export class WebRTCManager {
   /**
    * Send file data via P2P (after confirmation)
    */
-  async _sendFileDataViaP2P(peerId, file, fileId, dc) {
+  async _sendFileDataViaP2P(peerId, file, fileId, dc, batchContext = null) {
     // Register active transfer
-    this.activeTransfers.set(fileId, { peerId, direction: 'send', cancelled: false });
+    this.activeTransfers.set(fileId, {
+      peerId,
+      direction: 'send',
+      cancelled: false,
+      batchId: batchContext?.batchId || null
+    });
 
     const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
 
@@ -1491,12 +1713,17 @@ export class WebRTCManager {
         chunkIndex++;
 
         if (this.onProgress) {
-          const elapsed = (Date.now() - startTime) / 1000;
+          const elapsed = Math.max((Date.now() - startTime) / 1000, 0.001);
+          const sent = Math.min(offset, file.size);
+          const batchProgress = batchContext
+            ? this._buildBatchProgress(batchContext.batchId, batchContext.fileIndex, sent, file.size)
+            : null;
           this.onProgress({
             peerId, fileId, fileName: file.name, fileSize: file.size,
-            sent: offset, total: file.size,
-            percent: (offset / file.size) * 100,
-            speed: offset / elapsed
+            sent, total: file.size,
+            percent: file.size > 0 ? Math.min((sent / file.size) * 100, 100) : 100,
+            speed: batchProgress ? batchProgress.speed : (sent / elapsed),
+            batch: batchProgress
           });
         }
       }
@@ -1505,7 +1732,11 @@ export class WebRTCManager {
 
       // 等待接收方确认组装完成（批量发送顺序保障；超时随文件大小伸缩）
       const ok = await this._waitForFileEndAck(fileId, file.size);
-      if (!ok) throw new Error(ERROR_CODES.TRANSFER_FAILED);
+      if (!ok) {
+        const t = this.activeTransfers.get(fileId);
+        if (t && t.cancelled) throw new Error(ERROR_CODES.FILE_CANCELLED);
+        throw new Error(ERROR_CODES.TRANSFER_FAILED);
+      }
     } finally {
       this.activeTransfers.delete(fileId);
     }
@@ -1515,7 +1746,7 @@ export class WebRTCManager {
    * Send file data via relay with reliability (after confirmation)
    * Features: flow control, ACK, retransmission, timeout handling
    */
-  async _sendFileDataViaRelay(peerId, file, fileId) {
+  async _sendFileDataViaRelay(peerId, file, fileId, batchContext = null) {
     // 每个文件重置自适应限速状态
     this.relayChunkInterval = null;
 
@@ -1524,6 +1755,7 @@ export class WebRTCManager {
       peerId,
       direction: 'send',
       cancelled: false,
+      batchId: batchContext?.batchId || null,
       ackedChunks: new Set(),      // Chunks that have been acknowledged
       pendingChunks: new Map(),    // Chunks waiting for ACK: index -> {data, retries, sentAt}
       lastAckTime: Date.now(),     // Last ACK received time
@@ -1616,12 +1848,17 @@ export class WebRTCManager {
         chunkIndex++;
 
         if (this.onProgress) {
-          const elapsed = (Date.now() - startTime) / 1000;
+          const elapsed = Math.max((Date.now() - startTime) / 1000, 0.001);
+          const sent = Math.min(offset, file.size);
+          const batchProgress = batchContext
+            ? this._buildBatchProgress(batchContext.batchId, batchContext.fileIndex, sent, file.size)
+            : null;
           this.onProgress({
             peerId, fileId, fileName: file.name, fileSize: file.size,
-            sent: Math.min(offset, file.size), total: file.size,
-            percent: Math.min((offset / file.size) * 100, 100),
-            speed: offset / elapsed
+            sent, total: file.size,
+            percent: file.size > 0 ? Math.min((sent / file.size) * 100, 100) : 100,
+            speed: batchProgress ? batchProgress.speed : (sent / elapsed),
+            batch: batchProgress
           });
         }
 
@@ -1656,7 +1893,10 @@ export class WebRTCManager {
 
       // 等待接收方确认组装完成（批量发送顺序保障；超时随文件大小伸缩）
       const ok = await this._waitForFileEndAck(fileId, file.size);
-      if (!ok) throw new Error(ERROR_CODES.TRANSFER_FAILED);
+      if (!ok) {
+        if (transferState.cancelled) throw new Error(ERROR_CODES.FILE_CANCELLED);
+        throw new Error(ERROR_CODES.TRANSFER_FAILED);
+      }
     } finally {
       // Keep transfer state for a grace period so the receiver can request
       // retransmission of chunks that were dropped in transit
@@ -1759,18 +1999,77 @@ export class WebRTCManager {
   /**
    * 登记用户确认过的接收（单文件或批量每个文件都要登记）
    */
-  authorizeIncomingTransfer(peerId, fileId, meta) {
+  authorizeIncomingTransfer(peerId, fileId, meta, batchMeta = null) {
     this.authorizedIncoming.set(fileId, {
       peerId,
       name: meta.name,
       size: meta.size,
       mimeType: meta.mimeType || 'application/octet-stream',
-      totalChunks: meta.totalChunks
+      totalChunks: meta.totalChunks,
+      batchId: batchMeta?.batchId || null,
+      fileIndex: batchMeta?.fileIndex ?? null
     });
     // 防无界增长：只保留最近 500 个授权
     while (this.authorizedIncoming.size > 500) {
       this.authorizedIncoming.delete(this.authorizedIncoming.keys().next().value);
     }
+  }
+
+  /**
+   * Complete a received file (single-file or part of a multi-file batch)
+   */
+  _completeIncomingFile(peerId, transfer, blob) {
+    const batch = transfer.batchId ? this.activeBatches.get(transfer.batchId) : null;
+    if (batch) {
+      batch.completedBytes += transfer.size;
+      batch.completedFiles += 1;
+      batch.receivedFiles.push({
+        fileId: transfer.fileId,
+        name: transfer.name,
+        size: blob.size,
+        mimeType: transfer.mimeType || 'application/octet-stream',
+        blob
+      });
+
+      const batchProgress = this._buildBatchProgress(batch.batchId, transfer.fileIndex, 0, 0);
+      if (this.onProgress && batchProgress) {
+        this.onProgress({
+          peerId,
+          fileId: transfer.fileId,
+          fileName: transfer.name,
+          fileSize: transfer.size,
+          sent: transfer.size,
+          total: transfer.size,
+          percent: 100,
+          speed: batchProgress.speed,
+          batch: batchProgress
+        });
+      }
+
+      const batchMeta = {
+        batchId: batch.batchId,
+        fileIndex: (transfer.fileIndex ?? 0) + 1,
+        completedFiles: batch.completedFiles,
+        totalFiles: batch.totalFiles,
+        totalBytes: batch.totalBytes
+      };
+      if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob, batchMeta);
+
+      if (batch.completedFiles >= batch.totalFiles) {
+        const payload = {
+          batchId: batch.batchId,
+          files: batch.receivedFiles,
+          totalFiles: batch.totalFiles,
+          totalBytes: batch.totalBytes,
+          mode: this.relayMode.get(peerId) ? 'relay' : 'p2p'
+        };
+        this.activeBatches.delete(batch.batchId);
+        if (this.onBatchReceived) this.onBatchReceived(peerId, payload);
+      }
+      return;
+    }
+
+    if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob);
   }
 
   /**
@@ -1903,9 +2202,9 @@ export class WebRTCManager {
     });
 
     this.authorizedIncoming.delete(transfer.fileId);
-    if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob);
     this.incomingTransfers.delete(peerId);
     this.activeTransfers.delete(transfer.fileId);
+    this._completeIncomingFile(peerId, transfer, blob);
   }
 
   /**
@@ -1924,6 +2223,9 @@ export class WebRTCManager {
       data: { type: 'file-end-ack', fileId: transfer.fileId, ok: false }
     });
     this.authorizedIncoming.delete(transfer.fileId);
+    if (transfer.batchId) {
+      this._abortBatchLocal(transfer.batchId);
+    }
     if (this.onTransferFailed) {
       this.onTransferFailed(peerId, transfer.fileId, transfer.name, 'incomplete');
     }
@@ -1987,28 +2289,47 @@ export class WebRTCManager {
         if (existingTransfer && existingTransfer.confirmed && existingTransfer.fileId === msg.fileId) {
           // Transfer was already confirmed, update with actual start time
           existingTransfer.startTime = Date.now();
+          existingTransfer.batchId = authorized.batchId || null;
+          existingTransfer.fileIndex = authorized.fileIndex ?? null;
           await this._initTransferStorage(existingTransfer, msg.fileId, msg.totalChunks);
           // Register as active transfer for cancellation support
-          this.activeTransfers.set(msg.fileId, { peerId, direction: 'receive', cancelled: false });
+          this.activeTransfers.set(msg.fileId, {
+            peerId,
+            direction: 'receive',
+            cancelled: false,
+            batchId: authorized.batchId || null
+          });
           debugLog(`[WebRTC] Starting confirmed file transfer: ${msg.name}`);
         } else {
-          // Legacy flow or direct P2P without confirmation
+          // Legacy flow or direct P2P without confirmation (or batch file N)
           // Initialize new transfer
           const transfer = {
             fileId: msg.fileId, name: msg.name, size: msg.size,
             mimeType: msg.mimeType || 'application/octet-stream', // Save MIME type
             totalChunks: msg.totalChunks, chunks: [], received: 0, startTime: Date.now(),
-            confirmed: true // Mark as confirmed since it's already starting
+            confirmed: true, // Mark as confirmed since it's already starting
+            batchId: authorized.batchId || null,
+            fileIndex: authorized.fileIndex ?? null
           };
           this.incomingTransfers.set(peerId, transfer);
           await this._initTransferStorage(transfer, msg.fileId, msg.totalChunks);
           // Register as active transfer
-          this.activeTransfers.set(msg.fileId, { peerId, direction: 'receive', cancelled: false });
+          this.activeTransfers.set(msg.fileId, {
+            peerId,
+            direction: 'receive',
+            cancelled: false,
+            batchId: authorized.batchId || null
+          });
           debugLog(`[WebRTC] File transfer started (direct): ${msg.name}`);
         }
 
         // Notify for progress modal update
-        if (this.onFileRequest) this.onFileRequest(peerId, msg);
+        if (this.onFileRequest) {
+          const batchProgress = authorized.batchId
+            ? this._buildBatchProgress(authorized.batchId, authorized.fileIndex, 0, msg.size)
+            : null;
+          this.onFileRequest(peerId, batchProgress ? { ...msg, batch: batchProgress } : msg);
+        }
       } else if (msg.type === 'file-end') {
         const transfer = this.incomingTransfers.get(peerId);
         if (transfer) {
@@ -2041,6 +2362,9 @@ export class WebRTCManager {
 
           if (!blob) {
             console.error(`[WebRTC] P2P transfer incomplete: ${chunkCount}/${expectedChunks} chunks, ${transfer.received}/${transfer.size} bytes - discarding`);
+            if (transfer.batchId) {
+              this._abortBatchLocal(transfer.batchId);
+            }
             if (this.onTransferFailed) {
               this.onTransferFailed(peerId, transfer.fileId, transfer.name, 'incomplete');
             }
@@ -2049,9 +2373,9 @@ export class WebRTCManager {
             return;
           }
 
-          if (this.onFileReceived) this.onFileReceived(peerId, transfer.name, blob);
           this.incomingTransfers.delete(peerId);
           this.activeTransfers.delete(transfer.fileId);
+          this._completeIncomingFile(peerId, transfer, blob);
         }
       } else if (msg.type === 'file-cancel') {
         // Handle cancel message from data channel
@@ -2095,12 +2419,16 @@ export class WebRTCManager {
         transfer.received += decrypted.byteLength;
 
         if (this.onProgress) {
-          const elapsed = (Date.now() - transfer.startTime) / 1000;
+          const elapsed = Math.max((Date.now() - transfer.startTime) / 1000, 0.001);
+          const batchProgress = transfer.batchId
+            ? this._buildBatchProgress(transfer.batchId, transfer.fileIndex, transfer.received, transfer.size)
+            : null;
           this.onProgress({
             peerId, fileId: transfer.fileId, fileName: transfer.name, fileSize: transfer.size,
             sent: transfer.received, total: transfer.size,
-            percent: (transfer.received / transfer.size) * 100,
-            speed: transfer.received / elapsed
+            percent: transfer.size > 0 ? Math.min((transfer.received / transfer.size) * 100, 100) : 100,
+            speed: batchProgress ? batchProgress.speed : (transfer.received / elapsed),
+            batch: batchProgress
           });
         }
       }
@@ -2138,12 +2466,19 @@ export class WebRTCManager {
       if (existingTransfer && existingTransfer.confirmed && existingTransfer.fileId === data.fileId) {
         // Transfer was already confirmed - RESET chunk state to avoid stale data!
         existingTransfer.startTime = Date.now();
+        existingTransfer.batchId = authorized.batchId || null;
+        existingTransfer.fileIndex = authorized.fileIndex ?? null;
         await this._initTransferStorage(existingTransfer, data.fileId, data.totalChunks);
         existingTransfer.received = 0;
         existingTransfer.totalChunks = data.totalChunks;
         existingTransfer.receivedIndices = new Set(); // Track received chunk indices
         // Register as active transfer for cancellation support
-        this.activeTransfers.set(data.fileId, { peerId, direction: 'receive', cancelled: false });
+        this.activeTransfers.set(data.fileId, {
+          peerId,
+          direction: 'receive',
+          cancelled: false,
+          batchId: authorized.batchId || null
+        });
         debugLog(`[WebRTC] Starting confirmed relay file transfer: ${data.name} (chunks reset)`);
       } else {
         // Clean up any stale transfer first
@@ -2167,17 +2502,29 @@ export class WebRTCManager {
           receivedIndices: new Set(), // Track received chunk indices
           received: 0,
           startTime: Date.now(),
-          confirmed: true
+          confirmed: true,
+          batchId: authorized.batchId || null,
+          fileIndex: authorized.fileIndex ?? null
         };
         this.incomingTransfers.set(peerId, transfer);
         await this._initTransferStorage(transfer, data.fileId, data.totalChunks);
         // Register as active transfer
-        this.activeTransfers.set(data.fileId, { peerId, direction: 'receive', cancelled: false });
+        this.activeTransfers.set(data.fileId, {
+          peerId,
+          direction: 'receive',
+          cancelled: false,
+          batchId: authorized.batchId || null
+        });
         debugLog(`[WebRTC] Relay file transfer started (direct): ${data.name}`);
       }
 
       // Notify for progress modal update
-      if (this.onFileRequest) this.onFileRequest(peerId, data);
+      if (this.onFileRequest) {
+        const batchProgress = authorized.batchId
+          ? this._buildBatchProgress(authorized.batchId, authorized.fileIndex, 0, data.size)
+          : null;
+        this.onFileRequest(peerId, batchProgress ? { ...data, batch: batchProgress } : data);
+      }
     } else if (data.type === 'file-cancel') {
       // Handle cancel message
       this.handleFileCancel(peerId, data);
@@ -2269,12 +2616,16 @@ export class WebRTCManager {
           }
 
           if (this.onProgress) {
-            const elapsed = (Date.now() - transfer.startTime) / 1000;
+            const elapsed = Math.max((Date.now() - transfer.startTime) / 1000, 0.001);
+            const batchProgress = transfer.batchId
+              ? this._buildBatchProgress(transfer.batchId, transfer.fileIndex, transfer.received, transfer.size)
+              : null;
             this.onProgress({
               peerId, fileId: transfer.fileId, fileName: transfer.name, fileSize: transfer.size,
               sent: transfer.received, total: transfer.size,
-              percent: (transfer.received / transfer.size) * 100,
-              speed: transfer.received / elapsed
+              percent: transfer.size > 0 ? Math.min((transfer.received / transfer.size) * 100, 100) : 100,
+              speed: batchProgress ? batchProgress.speed : (transfer.received / elapsed),
+              batch: batchProgress
             });
           }
 
@@ -2949,9 +3300,11 @@ export class WebRTCManager {
     }
     this.incomingTransfers.clear();
     this.activeTransfers.clear();
+    this.activeBatches.clear();
 
     // Detach callbacks so late async completions are ignored
     this.onFileReceived = null;
+    this.onBatchReceived = null;
     this.onFileRequest = null;
     this.onFileRequestResponse = null;
     this.onTransferStart = null;

@@ -201,7 +201,7 @@ export function getFileTypeInfo(filename) {
  * Update the receive confirmation modal with file and sender info
  * @param {Object} options - Options
  */
-export function updateReceiveModal({ senderName, senderDeviceType, senderBrowserInfo, fileName, fileSize, mode }) {
+export function updateReceiveModal({ senderName, senderDeviceType, senderBrowserInfo, fileName, fileSize, mode, files = null }) {
   // Update sender info
   const senderNameEl = document.getElementById('senderName');
   const senderDeviceInfoEl = document.getElementById('senderDeviceInfo');
@@ -223,16 +223,63 @@ export function updateReceiveModal({ senderName, senderDeviceType, senderBrowser
   const fileSizeEl = document.getElementById('receiveFileSize');
   const fileTypeEl = document.getElementById('receiveFileType');
   const fileIconEl = document.getElementById('fileIconLarge');
+  const isBatch = Array.isArray(files) && files.length > 1;
 
   if (fileNameEl) fileNameEl.textContent = fileName || i18n.t('fileTypes.file');
   if (fileSizeEl) fileSizeEl.textContent = formatFileSize(fileSize || 0);
 
-  const fileTypeInfo = getFileTypeInfo(fileName || '');
+  const fileTypeInfo = isBatch
+    ? { type: 'archive', label: i18n.t('fileRequest.batchType') }
+    : getFileTypeInfo(fileName || '');
   if (fileTypeEl) fileTypeEl.textContent = fileTypeInfo.label;
 
   if (fileIconEl) {
     fileIconEl.className = `file-icon-large ${fileTypeInfo.type}`;
     fileIconEl.innerHTML = fileTypeIcons[fileTypeInfo.type] || fileTypeIcons.default;
+  }
+
+  // Update batch incoming file preview list
+  const fileListEl = document.getElementById('receiveFileList');
+  const fileListTitleEl = document.getElementById('receiveFileListTitle');
+  const fileItemsEl = document.getElementById('receiveFileItems');
+  if (fileListEl && fileItemsEl) {
+    if (isBatch) {
+      fileListEl.classList.remove('hidden');
+      if (fileListTitleEl) {
+        fileListTitleEl.textContent = i18n.t('fileRequest.batchFiles', { count: files.length });
+      }
+      fileItemsEl.innerHTML = '';
+      for (const f of files) {
+        const li = document.createElement('li');
+        li.className = 'receive-file-item';
+
+        const left = document.createElement('div');
+        left.className = 'receive-file-item-left';
+
+        const typeInfo = getFileTypeInfo(f.name || '');
+        const iconSpan = document.createElement('span');
+        iconSpan.className = `receive-file-item-icon ${typeInfo.type}`;
+        iconSpan.innerHTML = fileTypeIcons[typeInfo.type] || fileTypeIcons.default;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'receive-file-item-name';
+        nameSpan.textContent = f.name || i18n.t('fileTypes.file');
+        nameSpan.title = f.name || '';
+
+        const sizeSpan = document.createElement('span');
+        sizeSpan.className = 'receive-file-item-size';
+        sizeSpan.textContent = formatFileSize(f.size || 0);
+
+        left.appendChild(iconSpan);
+        left.appendChild(nameSpan);
+        li.appendChild(left);
+        li.appendChild(sizeSpan);
+        fileItemsEl.appendChild(li);
+      }
+    } else {
+      fileListEl.classList.add('hidden');
+      fileItemsEl.innerHTML = '';
+    }
   }
 
   // Update transfer mode badge
@@ -791,17 +838,42 @@ export function setupModalCloseHandlers() {
 }
 
 // Transfer progress
-export function updateTransferProgress({ fileName, fileSize, percent, speed, mode }) {
+export function updateTransferProgress({ fileName, fileSize, percent, speed, mode, batch = null }) {
   // Remove waiting state classes when actual transfer starts
   document.querySelector('.transfer-info')?.classList.remove('waiting');
   document.querySelector('.progress-container')?.classList.remove('waiting');
   document.querySelector('.transfer-stats')?.classList.remove('waiting');
 
+  const batchMetaEl = document.getElementById('transferBatchMeta');
+  const batchIndexEl = document.getElementById('transferBatchIndex');
+  const batchBytesEl = document.getElementById('transferBatchBytes');
+  const isBatch = batch && batch.totalFiles > 1;
+
+  if (batchMetaEl) {
+    if (isBatch) {
+      batchMetaEl.classList.remove('hidden');
+      if (batchIndexEl) {
+        batchIndexEl.textContent = i18n.t('transfer.fileIndex', {
+          current: batch.fileIndex,
+          total: batch.totalFiles
+        });
+      }
+      if (batchBytesEl) {
+        batchBytesEl.textContent = `${formatFileSize(batch.sentBytes || 0)} / ${formatFileSize(batch.totalBytes || 0)}`;
+      }
+    } else {
+      batchMetaEl.classList.add('hidden');
+    }
+  }
+
   if (fileName !== undefined) document.getElementById('transferFileName').textContent = fileName;
   if (fileSize !== undefined) document.getElementById('transferFileSize').textContent = formatFileSize(fileSize);
-  if (percent !== undefined) {
-    document.getElementById('transferProgress').style.width = `${percent}%`;
-    document.getElementById('transferPercent').textContent = `${Math.round(percent)}%`;
+
+  const effectivePercent = isBatch && batch.percent !== undefined ? batch.percent : percent;
+  if (effectivePercent !== undefined) {
+    const clamped = Math.max(0, Math.min(100, effectivePercent));
+    document.getElementById('transferProgress').style.width = `${clamped}%`;
+    document.getElementById('transferPercent').textContent = `${Math.round(clamped)}%`;
   }
   if (speed !== undefined) document.getElementById('transferSpeed').textContent = formatSpeed(speed);
 
@@ -838,16 +910,197 @@ export function updateTransferModeIndicator(mode) {
   }
 }
 
-export function showSendingModal(fileName, fileSize, mode = 'p2p') {
+export function showSendingModal(fileName, fileSize, mode = 'p2p', batch = null) {
   document.getElementById('modalTitle').textContent = i18n.t('transfer.sending');
-  updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode });
+  updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode, batch });
   showModal('transferModal');
 }
 
-export function showReceivingModal(fileName, fileSize, mode = 'p2p') {
+export function showReceivingModal(fileName, fileSize, mode = 'p2p', batch = null) {
   document.getElementById('modalTitle').textContent = i18n.t('transfer.receiving');
-  updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode });
+  updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode, batch });
   showModal('transferModal');
+}
+
+const DOWNLOAD_ICONS = {
+  single: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg>`,
+  zip: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><path d="M12 11v6M10 13h4M10 16h4"/></svg>`,
+  itemDownload: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>`
+};
+
+/**
+ * Render #fileDownloadModal for single-file or multi-file batch (ZIP or fallback)
+ */
+export function renderFileDownloadModal({
+  isBatch = false,
+  fileName = '-',
+  fileSize = 0,
+  downloadUrl = '#',
+  mode = 'p2p',
+  totalFiles = 1,
+  zipUrl = null,
+  fallbackReason = null,
+  items = [],
+  onItemDownload = null
+}) {
+  const titleEl = document.getElementById('downloadModalTitle');
+  const modeBadgeEl = document.getElementById('downloadModeBadge');
+  const iconEl = document.getElementById('downloadFileIcon');
+  const nameEl = document.getElementById('downloadFileName');
+  const sizeEl = document.getElementById('downloadFileSize');
+  const batchProgressEl = document.getElementById('downloadBatchProgress');
+  const batchProgressTextEl = document.getElementById('downloadBatchProgressText');
+  const fallbackNoticeEl = document.getElementById('downloadFallbackNotice');
+  const fallbackTextEl = document.getElementById('downloadFallbackText');
+  const filesSectionEl = document.getElementById('downloadFilesSection');
+  const filesToggleEl = document.getElementById('downloadFilesToggle');
+  const filesHeaderEl = document.getElementById('downloadFilesHeader');
+  const filesListEl = document.getElementById('downloadFilesList');
+  const downloadBtn = document.getElementById('downloadFileBtn');
+  const downloadBtnLabel = document.getElementById('downloadFileBtnLabel');
+  const actionsEl = downloadBtn?.closest('.download-actions');
+
+  if (titleEl) {
+    titleEl.textContent = isBatch ? i18n.t('download.batchTitle') : i18n.t('download.title');
+  }
+
+  if (modeBadgeEl) {
+    if (mode) {
+      modeBadgeEl.classList.remove('hidden');
+      modeBadgeEl.dataset.mode = mode === 'relay' ? 'relay' : 'p2p';
+      modeBadgeEl.textContent = mode === 'relay'
+        ? i18n.t('transfer.modes.relay')
+        : i18n.t('transfer.modes.p2p');
+    } else {
+      modeBadgeEl.classList.add('hidden');
+    }
+  }
+
+  if (!isBatch) {
+    if (iconEl) iconEl.innerHTML = DOWNLOAD_ICONS.single;
+    if (nameEl) {
+      nameEl.textContent = fileName;
+      nameEl.title = fileName;
+    }
+    if (sizeEl) sizeEl.textContent = formatFileSize(fileSize);
+
+    batchProgressEl?.classList.add('hidden');
+    fallbackNoticeEl?.classList.add('hidden');
+    filesSectionEl?.classList.add('hidden');
+    if (filesListEl) filesListEl.innerHTML = '';
+
+    if (downloadBtn) {
+      downloadBtn.classList.remove('hidden');
+      downloadBtn.href = downloadUrl;
+      downloadBtn.download = fileName;
+    }
+    if (downloadBtnLabel) downloadBtnLabel.textContent = i18n.t('download.saveFile');
+    actionsEl?.classList.remove('fallback-only');
+    return;
+  }
+
+  // Batch mode (ZIP archive or individual fallback)
+  const hasZip = !!zipUrl;
+  if (iconEl) iconEl.innerHTML = DOWNLOAD_ICONS.zip;
+  if (nameEl) {
+    const heading = hasZip ? fileName : i18n.t('transfer.fileCount', { count: totalFiles });
+    nameEl.textContent = heading;
+    nameEl.title = heading;
+  }
+  if (sizeEl) {
+    sizeEl.textContent = hasZip
+      ? i18n.t('download.batchSummary', { count: totalFiles, size: formatFileSize(fileSize) })
+      : i18n.t('download.batchSummaryFallback', { count: totalFiles, size: formatFileSize(fileSize) });
+  }
+
+  if (batchProgressEl) {
+    batchProgressEl.classList.remove('hidden');
+    if (batchProgressTextEl) {
+      batchProgressTextEl.textContent = i18n.t('transfer.batchProgress', {
+        completed: totalFiles,
+        total: totalFiles
+      });
+    }
+  }
+
+  if (fallbackNoticeEl) {
+    if (fallbackReason) {
+      fallbackNoticeEl.classList.remove('hidden');
+      if (fallbackTextEl) {
+        fallbackTextEl.textContent = fallbackReason === 'too_large'
+          ? i18n.t('download.fallbackNoticeTooLarge')
+          : i18n.t('download.fallbackNoticeError');
+      }
+    } else {
+      fallbackNoticeEl.classList.add('hidden');
+    }
+  }
+
+  if (filesSectionEl && filesListEl) {
+    filesSectionEl.classList.remove('hidden');
+    if (filesToggleEl) filesToggleEl.setAttribute('aria-expanded', 'true');
+    filesListEl.classList.remove('collapsed');
+    if (filesHeaderEl) {
+      filesHeaderEl.textContent = i18n.t('download.includedFiles', { count: items.length });
+    }
+    filesListEl.innerHTML = '';
+
+    for (const item of items) {
+      const li = document.createElement('li');
+      li.className = 'download-file-row';
+
+      const info = document.createElement('div');
+      info.className = 'download-file-row-info';
+
+      const typeInfo = getFileTypeInfo(item.name || '');
+      const iconSpan = document.createElement('span');
+      iconSpan.className = `download-file-row-icon ${typeInfo.type}`;
+      iconSpan.innerHTML = fileTypeIcons[typeInfo.type] || fileTypeIcons.default;
+
+      const rowName = document.createElement('span');
+      rowName.className = 'download-file-row-name';
+      rowName.textContent = item.name || i18n.t('fileTypes.file');
+      rowName.title = item.name || '';
+
+      const rowSize = document.createElement('span');
+      rowSize.className = 'download-file-row-size';
+      rowSize.textContent = formatFileSize(item.size || 0);
+
+      info.appendChild(iconSpan);
+      info.appendChild(rowName);
+      info.appendChild(rowSize);
+
+      const link = document.createElement('a');
+      link.className = 'download-item-btn';
+      link.href = item.url;
+      link.download = item.name || 'file';
+      link.setAttribute('aria-label', i18n.t('download.downloadItem', { name: item.name || '' }));
+      link.title = i18n.t('download.downloadItem', { name: item.name || '' });
+      link.innerHTML = DOWNLOAD_ICONS.itemDownload;
+      if (onItemDownload) {
+        link.addEventListener('click', () => onItemDownload(item));
+      }
+
+      li.appendChild(info);
+      li.appendChild(link);
+      filesListEl.appendChild(li);
+    }
+  }
+
+  if (downloadBtn) {
+    if (hasZip) {
+      downloadBtn.classList.remove('hidden');
+      downloadBtn.href = zipUrl;
+      downloadBtn.download = fileName;
+      if (downloadBtnLabel) downloadBtnLabel.textContent = i18n.t('download.saveZip');
+      actionsEl?.classList.remove('fallback-only');
+    } else {
+      downloadBtn.classList.add('hidden');
+      downloadBtn.href = '#';
+      downloadBtn.removeAttribute('download');
+      actionsEl?.classList.add('fallback-only');
+    }
+  }
 }
 
 // Toast notifications

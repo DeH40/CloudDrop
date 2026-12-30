@@ -125,6 +125,9 @@
     "transferIncomplete": "传输失败：文件不完整，请重试",
     "safetyCodeTitle": "安全码：两台设备显示一致即确认连接未被中间人篡改",
     "transferComplete": "传输完成",
+    "fileIndex": "第 {{current}} / {{total}} 个文件",
+    "batchProgress": "已传输 {{completed}} / {{total}} 个文件",
+    "preparingZip": "正在打包 ZIP 压缩包...",
     "releaseToDrop": "释放以发送文件",
     "fileCount": {
       "other": "{{count}} 个文件"
@@ -140,6 +143,9 @@
   },
   "fileRequest": {
     "title": "收到文件",
+    "batchTitle": "收到批量文件",
+    "batchFiles": "待接收文件 ({{count}})",
+    "batchType": "批量文件",
     "from": "来自:",
     "securityNotice": "文件已加密传输,安全可靠",
     "alwaysAccept": "总是接收该设备的文件",
@@ -236,8 +242,17 @@
   },
   "download": {
     "title": "文件接收完成",
+    "batchTitle": "批量文件接收完成",
     "saveFile": "保存文件",
-    "saved": "已保存: {{name}}"
+    "saveZip": "保存 ZIP 压缩包",
+    "saved": "已保存: {{name}}",
+    "readyToSave": "已准备就绪",
+    "includedFiles": "包含的文件 ({{count}})",
+    "downloadItem": "下载 {{name}}",
+    "batchSummary": "{{count}} 个文件 · {{size}} · 已准备就绪",
+    "batchSummaryFallback": "{{count}} 个文件 · {{size}} · 逐个下载",
+    "fallbackNoticeTooLarge": "文件总大小超出浏览器 ZIP 打包内存限制，请在下方逐个保存文件。",
+    "fallbackNoticeError": "当前浏览器打包 ZIP 失败，请在下方逐个保存文件。"
   },
   "toast": {
     "peerJoined": "{{name}} 已加入",
