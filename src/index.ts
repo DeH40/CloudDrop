@@ -208,10 +208,12 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
 
   let roomId: string;
   let roomCode: string; // User-friendly room code to display
+  let isExplicitRoom = false;
 
   if (explicitRoom && /^[a-zA-Z0-9]{6}$/.test(explicitRoom)) {
     // Explicit room code from URL parameter
     roomCode = explicitRoom.toUpperCase();
+    isExplicitRoom = true;
   } else {
     // Auto-assign room based on client IP
     const clientIP = request.headers.get('CF-Connecting-IP') ||
@@ -236,9 +238,10 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   // Forward the WebSocket request to the room with room info
   const wsUrl = new URL(request.url);
   wsUrl.pathname = '/ws';
-  // Pass room code via header so Room can include it in join response
+  // Pass room code and mode via server-controlled headers (overwriting any client-supplied values)
   const headers = new Headers(request.headers);
   headers.set('X-Room-Code', roomCode);
+  headers.set('X-Room-Explicit', isExplicitRoom ? 'true' : 'false');
   if (ipBucket) {
     headers.set('X-Client-Bucket', ipBucket);
   } else {

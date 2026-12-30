@@ -183,6 +183,7 @@
     "creatingSecure": "Creating secure room…",
     "createSecureFailed": "Failed to create secure room",
     "alreadyTakenByOther": "This room is already encrypted. Enter its password to join.",
+    "roomOccupied": "Other devices are already in this room. Choose a new room code to create an encrypted room.",
     "createSuccess": "Encrypted room created successfully",
     "secureSessionRestored": "Rejoined the encrypted room with the password remembered for this session",
     "passwordError": "Password incorrect",

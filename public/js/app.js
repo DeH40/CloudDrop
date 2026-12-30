@@ -16,6 +16,7 @@ import { shareStore } from './shareStore.js';
 // 直接结束等待，不必干等 set-password-result 超时
 const SET_PASSWORD_REJECTIONS = new Set([
   'FORBIDDEN',
+  'ROOM_OCCUPIED',
   'PASSWORD_ALREADY_SET',
   'INVALID_PASSWORD_HASH',
   'PASSWORD_REQUIRED'
@@ -521,6 +522,8 @@ export class CloudDrop {
       case 'PASSWORD_ALREADY_SET':
       case 'PASSWORD_REQUIRED':
         return i18n.t('room.alreadyTakenByOther');
+      case 'ROOM_OCCUPIED':
+        return i18n.t('room.roomOccupied');
       default:
         return i18n.t('room.createSecureFailed');
     }
