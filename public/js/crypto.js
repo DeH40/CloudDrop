@@ -249,6 +249,27 @@ export class CryptoManager {
   }
 
   /**
+   * Build Safari-safe AES-GCM algorithm parameters
+   * @param {Uint8Array} iv - Initialization vector
+   * @param {string|BufferSource} [additionalData] - Optional AAD
+   * @returns {AesGcmParams}
+   */
+  _buildAesGcmParams(iv, additionalData) {
+    // AAD 必须是 BufferSource；字符串统一转 UTF-8 字节
+    const aad = (additionalData === undefined || additionalData === null)
+      ? undefined
+      : (typeof additionalData === 'string' ? new TextEncoder().encode(additionalData) : additionalData);
+
+    // Safari 兼容：additionalData 为 undefined 时不能出现在参数对象里，
+    // 否则抛 "AeadParams: additionalData: Not a BufferSource"
+    const params = { name: 'AES-GCM', iv };
+    if (aad !== undefined) {
+      params.additionalData = aad;
+    }
+    return params;
+  }
+
+  /**
    * Encrypt data for a specific peer
    * @param {string} peerId - Target peer ID
    * @param {ArrayBuffer} data - Data to encrypt
@@ -262,16 +283,7 @@ export class CryptoManager {
 
     // Generate random IV for each encryption
     const iv = crypto.getRandomValues(new Uint8Array(12));
-
-    // AAD 必须是 BufferSource；字符串统一转 UTF-8 字节
-    const aad = (additionalData === undefined || additionalData === null)
-      ? undefined
-      : (typeof additionalData === 'string' ? new TextEncoder().encode(additionalData) : additionalData);
-
-    // Safari 兼容：additionalData 为 undefined 时不能出现在参数对象里，
-    // 否则抛 "AeadParams: additionalData: Not a BufferSource"
-    const params = { name: 'AES-GCM', iv: iv };
-    if (aad !== undefined) params.additionalData = aad;
+    const params = this._buildAesGcmParams(iv, additionalData);
 
     const encrypted = await crypto.subtle.encrypt(params, sharedKey, data);
 
@@ -291,14 +303,7 @@ export class CryptoManager {
       throw new Error(`No shared key for peer: ${peerId}`);
     }
 
-    // AAD 必须是 BufferSource；字符串统一转 UTF-8 字节
-    const aad = (additionalData === undefined || additionalData === null)
-      ? undefined
-      : (typeof additionalData === 'string' ? new TextEncoder().encode(additionalData) : additionalData);
-
-    // Safari 兼容：undefined 时不传 additionalData
-    const params = { name: 'AES-GCM', iv: iv };
-    if (aad !== undefined) params.additionalData = aad;
+    const params = this._buildAesGcmParams(iv, additionalData);
 
     const decrypted = await crypto.subtle.decrypt(params, sharedKey, encryptedData);
 
@@ -630,14 +635,7 @@ export class CryptoManager {
 
     // Generate random IV
     const iv = crypto.getRandomValues(new Uint8Array(12));
-
-    const aadBytes = (aad === undefined || aad === null)
-      ? undefined
-      : (typeof aad === 'string' ? new TextEncoder().encode(aad) : aad);
-
-    // Safari 兼容：undefined 时不传 additionalData
-    const params = { name: 'AES-GCM', iv: iv };
-    if (aadBytes !== undefined) params.additionalData = aadBytes;
+    const params = this._buildAesGcmParams(iv, aad);
 
     const encrypted = await crypto.subtle.encrypt(params, this.roomKey, data);
 
@@ -660,13 +658,7 @@ export class CryptoManager {
       throw new Error('IV is required for room key decryption');
     }
 
-    const aadBytes = (aad === undefined || aad === null)
-      ? undefined
-      : (typeof aad === 'string' ? new TextEncoder().encode(aad) : aad);
-
-    // Safari 兼容：undefined 时不传 additionalData
-    const params = { name: 'AES-GCM', iv: iv };
-    if (aadBytes !== undefined) params.additionalData = aadBytes;
+    const params = this._buildAesGcmParams(iv, aad);
 
     const decrypted = await crypto.subtle.decrypt(params, this.roomKey, encryptedData);
 
@@ -680,11 +672,8 @@ export class CryptoManager {
    * @returns {Promise<string>} Hex-encoded hash
    */
   async hashPasswordForServer(password, roomCode) {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(`${password}:${roomCode}:clouddrop`);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    const data = new TextEncoder().encode(`${password}:${roomCode}:clouddrop`);
+    return this.hash(data);
   }
 
   // ============================================
@@ -726,7 +715,7 @@ export class CryptoManager {
 
   /**
    * Calculate SHA-256 hash of data (for integrity verification)
-   * @param {ArrayBuffer} data
+   * @param {BufferSource} data
    * @returns {Promise<string>} Hex-encoded hash
    */
   async hash(data) {
@@ -734,18 +723,16 @@ export class CryptoManager {
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
   }
+
   /**
    * Calculate challenge response for replay protection
    * Response = SHA-256(passwordHash + nonce)
-   * @param {string} passwordHash 
-   * @param {string} nonce 
+   * @param {string} passwordHash
+   * @param {string} nonce
    */
   async calculateChallengeResponse(passwordHash, nonce) {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(passwordHash + nonce);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    const data = new TextEncoder().encode(passwordHash + nonce);
+    return this.hash(data);
   }
 }
 
