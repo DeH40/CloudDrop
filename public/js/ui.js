@@ -638,6 +638,9 @@ export function hideModal(id) {
   if (m) m.classList.remove('active');
   const i = modalStack.indexOf(id);
   if (i !== -1) modalStack.splice(i, 1);
+  if (id === 'transferModal') {
+    resetTransferRenderState();
+  }
   syncBodyScrollLock();
 }
 
@@ -790,20 +793,168 @@ export function setupModalCloseHandlers() {
   });
 }
 
+// Transfer modal DOM cache and last-rendered state
+let transferModalDoc = null;
+const transferModalDom = {
+  modalTitle: null,
+  transferInfo: null,
+  progressContainer: null,
+  transferStats: null,
+  fileName: null,
+  fileSize: null,
+  progressBar: null,
+  percent: null,
+  speed: null,
+  modeIndicator: null,
+  modeIcon: null,
+  modeText: null,
+};
+
+const transferRenderState = {
+  waiting: true,
+  fileName: null,
+  fileSize: null,
+  percentWidth: null,
+  percentText: null,
+  speedText: null,
+  mode: null,
+  modeLocale: null,
+};
+
+function isNodeConnected(node) {
+  if (!node) return false;
+  if ('isConnected' in node) return Boolean(node.isConnected);
+  return true;
+}
+
+function resetTransferRenderState(includeMode = false) {
+  transferRenderState.waiting = true;
+  transferRenderState.fileName = null;
+  transferRenderState.fileSize = null;
+  transferRenderState.percentWidth = null;
+  transferRenderState.percentText = null;
+  transferRenderState.speedText = null;
+  if (includeMode) {
+    transferRenderState.mode = null;
+    transferRenderState.modeLocale = null;
+  }
+}
+
+function resetTransferModalCache() {
+  for (const key of Object.keys(transferModalDom)) {
+    transferModalDom[key] = null;
+  }
+  resetTransferRenderState(true);
+}
+
+function getCachedNode(key, queryFn, onRefresh) {
+  if (transferModalDoc !== document) {
+    resetTransferModalCache();
+    transferModalDoc = document;
+  }
+  const current = transferModalDom[key];
+  if (isNodeConnected(current)) {
+    return current;
+  }
+  const next = queryFn();
+  transferModalDom[key] = next || null;
+  if (onRefresh) onRefresh();
+  return transferModalDom[key];
+}
+
+function getTransferProgressNodes() {
+  return {
+    transferInfo: getCachedNode('transferInfo', () => document.querySelector('.transfer-info'), () => {
+      transferRenderState.waiting = true;
+    }),
+    progressContainer: getCachedNode('progressContainer', () => document.querySelector('.progress-container'), () => {
+      transferRenderState.waiting = true;
+    }),
+    transferStats: getCachedNode('transferStats', () => document.querySelector('.transfer-stats'), () => {
+      transferRenderState.waiting = true;
+    }),
+    fileName: getCachedNode('fileName', () => document.getElementById('transferFileName'), () => {
+      transferRenderState.fileName = null;
+    }),
+    fileSize: getCachedNode('fileSize', () => document.getElementById('transferFileSize'), () => {
+      transferRenderState.fileSize = null;
+    }),
+    progressBar: getCachedNode('progressBar', () => document.getElementById('transferProgress'), () => {
+      transferRenderState.percentWidth = null;
+    }),
+    percent: getCachedNode('percent', () => document.getElementById('transferPercent'), () => {
+      transferRenderState.percentText = null;
+    }),
+    speed: getCachedNode('speed', () => document.getElementById('transferSpeed'), () => {
+      transferRenderState.speedText = null;
+    }),
+  };
+}
+
+function getTransferModeNodes() {
+  const indicator = getCachedNode('modeIndicator', () => document.getElementById('transferModeIndicator'), () => {
+    transferModalDom.modeIcon = null;
+    transferModalDom.modeText = null;
+    transferRenderState.mode = null;
+    transferRenderState.modeLocale = null;
+  });
+  if (!indicator) {
+    return { indicator: null, modeIcon: null, modeText: null };
+  }
+  const modeIcon = getCachedNode('modeIcon', () => indicator.querySelector('.transfer-mode-icon'), () => {
+    transferRenderState.mode = null;
+  });
+  const modeText = getCachedNode('modeText', () => indicator.querySelector('.transfer-mode-text'), () => {
+    transferRenderState.modeLocale = null;
+  });
+  return { indicator, modeIcon, modeText };
+}
+
 // Transfer progress
 export function updateTransferProgress({ fileName, fileSize, percent, speed, mode }) {
-  // Remove waiting state classes when actual transfer starts
-  document.querySelector('.transfer-info')?.classList.remove('waiting');
-  document.querySelector('.progress-container')?.classList.remove('waiting');
-  document.querySelector('.transfer-stats')?.classList.remove('waiting');
+  const nodes = getTransferProgressNodes();
 
-  if (fileName !== undefined) document.getElementById('transferFileName').textContent = fileName;
-  if (fileSize !== undefined) document.getElementById('transferFileSize').textContent = formatFileSize(fileSize);
-  if (percent !== undefined) {
-    document.getElementById('transferProgress').style.width = `${percent}%`;
-    document.getElementById('transferPercent').textContent = `${Math.round(percent)}%`;
+  // Remove waiting state classes only when transitioning out of waiting state
+  if (transferRenderState.waiting) {
+    nodes.transferInfo?.classList.remove('waiting');
+    nodes.progressContainer?.classList.remove('waiting');
+    nodes.transferStats?.classList.remove('waiting');
+    transferRenderState.waiting = false;
   }
-  if (speed !== undefined) document.getElementById('transferSpeed').textContent = formatSpeed(speed);
+
+  if (fileName !== undefined && fileName !== transferRenderState.fileName) {
+    if (nodes.fileName) nodes.fileName.textContent = fileName;
+    transferRenderState.fileName = fileName;
+  }
+
+  if (fileSize !== undefined) {
+    const formattedSize = formatFileSize(fileSize);
+    if (formattedSize !== transferRenderState.fileSize) {
+      if (nodes.fileSize) nodes.fileSize.textContent = formattedSize;
+      transferRenderState.fileSize = formattedSize;
+    }
+  }
+
+  if (percent !== undefined) {
+    const widthValue = `${percent}%`;
+    if (widthValue !== transferRenderState.percentWidth) {
+      if (nodes.progressBar) nodes.progressBar.style.width = widthValue;
+      transferRenderState.percentWidth = widthValue;
+    }
+    const percentText = `${Math.round(percent)}%`;
+    if (percentText !== transferRenderState.percentText) {
+      if (nodes.percent) nodes.percent.textContent = percentText;
+      transferRenderState.percentText = percentText;
+    }
+  }
+
+  if (speed !== undefined) {
+    const speedText = formatSpeed(speed);
+    if (speedText !== transferRenderState.speedText) {
+      if (nodes.speed) nodes.speed.textContent = speedText;
+      transferRenderState.speedText = speedText;
+    }
+  }
 
   // Update transfer mode indicator
   if (mode !== undefined) {
@@ -816,36 +967,59 @@ export function updateTransferProgress({ fileName, fileSize, percent, speed, mod
  * @param {'p2p'|'relay'|'waiting'} mode - Transfer mode
  */
 export function updateTransferModeIndicator(mode) {
-  const indicator = document.getElementById('transferModeIndicator');
+  const { indicator, modeIcon, modeText } = getTransferModeNodes();
   if (!indicator) return;
 
-  indicator.dataset.mode = mode;
-  const modeIcon = indicator.querySelector('.transfer-mode-icon');
-  const modeText = indicator.querySelector('.transfer-mode-text');
+  const currentLocale = i18n.getCurrentLocale();
+  const modeChanged = mode !== transferRenderState.mode;
+  const localeChanged = currentLocale !== transferRenderState.modeLocale;
 
-  if (mode === 'p2p') {
-    modeIcon.innerHTML = connectionModeIcons.p2p;
-    modeText.textContent = i18n.t('transfer.modes.p2p');
-    indicator.title = i18n.t('transfer.modes.p2pTooltip');
-  } else if (mode === 'waiting') {
-    modeIcon.innerHTML = connectionModeIcons.waiting;
-    modeText.textContent = i18n.t('transfer.modes.waiting');
-    indicator.title = i18n.t('transfer.modes.waiting');
-  } else {
-    modeIcon.innerHTML = connectionModeIcons.relay;
-    modeText.textContent = i18n.t('transfer.modes.relay');
-    indicator.title = i18n.t('transfer.modes.relayTooltip');
+  if (mode === 'waiting') {
+    // Entering waiting state mutates transfer modal text/classes externally
+    resetTransferRenderState(false);
+  }
+
+  if (!modeChanged && !localeChanged) return;
+
+  if (modeChanged) {
+    indicator.dataset.mode = mode;
+    if (modeIcon) {
+      if (mode === 'p2p') {
+        modeIcon.innerHTML = connectionModeIcons.p2p;
+      } else if (mode === 'waiting') {
+        modeIcon.innerHTML = connectionModeIcons.waiting;
+      } else {
+        modeIcon.innerHTML = connectionModeIcons.relay;
+      }
+    }
+    transferRenderState.mode = mode;
+  }
+
+  if (modeChanged || localeChanged) {
+    if (mode === 'p2p') {
+      if (modeText) modeText.textContent = i18n.t('transfer.modes.p2p');
+      indicator.title = i18n.t('transfer.modes.p2pTooltip');
+    } else if (mode === 'waiting') {
+      if (modeText) modeText.textContent = i18n.t('transfer.modes.waiting');
+      indicator.title = i18n.t('transfer.modes.waiting');
+    } else {
+      if (modeText) modeText.textContent = i18n.t('transfer.modes.relay');
+      indicator.title = i18n.t('transfer.modes.relayTooltip');
+    }
+    transferRenderState.modeLocale = currentLocale;
   }
 }
 
 export function showSendingModal(fileName, fileSize, mode = 'p2p') {
-  document.getElementById('modalTitle').textContent = i18n.t('transfer.sending');
+  const titleEl = getCachedNode('modalTitle', () => document.getElementById('modalTitle'));
+  if (titleEl) titleEl.textContent = i18n.t('transfer.sending');
   updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode });
   showModal('transferModal');
 }
 
 export function showReceivingModal(fileName, fileSize, mode = 'p2p') {
-  document.getElementById('modalTitle').textContent = i18n.t('transfer.receiving');
+  const titleEl = getCachedNode('modalTitle', () => document.getElementById('modalTitle'));
+  if (titleEl) titleEl.textContent = i18n.t('transfer.receiving');
   updateTransferProgress({ fileName, fileSize, percent: 0, speed: 0, mode });
   showModal('transferModal');
 }

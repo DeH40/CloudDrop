@@ -46,6 +46,7 @@ class CloudDrop {
     this.pendingFileRequest = null; // Current pending file request waiting for user decision
     this.currentTransfer = null; // Current active transfer { peerId, fileId, fileName, direction }
     this.pendingSend = null; // 本端已发出、正在等对方确认的发送 { peerId }
+    this.isWaitingConfirmModal = false; // 传输弹窗当前是否处于「等待确认」标题状态
     this.pendingImage = null; // Pending image to send { dataUrl, file }
 
     // Trusted devices - auto-accept files from these devices
@@ -1094,10 +1095,13 @@ class CloudDrop {
     this.webrtc.onProgress = (p) => {
       const isRelayMode = this.webrtc.relayMode.get(p.peerId) || false;
 
-      // Update modal title to show actual transfer (in case it was "waiting for confirmation")
-      const modalTitle = document.getElementById('modalTitle');
-      if (modalTitle && modalTitle.textContent === i18n.t('transfer.waitingConfirm')) {
-        modalTitle.textContent = i18n.t('transfer.sending');
+      // Update modal title only when transitioning out of "waiting for confirmation"
+      if (this.isWaitingConfirmModal) {
+        this.isWaitingConfirmModal = false;
+        const modalTitle = document.getElementById('modalTitle');
+        if (modalTitle) {
+          modalTitle.textContent = i18n.t('transfer.sending');
+        }
       }
 
       ui.updateTransferProgress({
@@ -1202,6 +1206,7 @@ class CloudDrop {
     this.webrtc.onTransferCancelled = (peerId, fileId, reason) => {
       const peer = this.peers.get(peerId);
       this.pendingSend = null;
+      this.isWaitingConfirmModal = false;
       ui.hideModal('transferModal');
 
       // 接收侧：发送方在我们还没点「接受/拒绝」时撤回了请求，
@@ -1227,6 +1232,7 @@ class CloudDrop {
 
     // Transfer failed callback (incomplete/corrupt data - never deliver silently)
     this.webrtc.onTransferFailed = (peerId, fileId, fileName, reason) => {
+      this.isWaitingConfirmModal = false;
       ui.hideModal('transferModal');
       ui.showToast(i18n.t('transfer.transferIncomplete', { name: fileName }), 'error');
       this.currentTransfer = null;
@@ -1599,6 +1605,7 @@ class CloudDrop {
     if (this.pendingSend) {
       const { peerId } = this.pendingSend;
       this.pendingSend = null;
+      this.isWaitingConfirmModal = false;
       const cancelled = this.webrtc.cancelPendingFileRequests(peerId);
       if (!cancelled) {
         // 请求已在同一 tick 内落地（对方刚确认），退回常规路径
@@ -1777,6 +1784,7 @@ class CloudDrop {
       this.handleSendError(e, peerName);
     } finally {
       this.pendingSend = null;
+      this.isWaitingConfirmModal = false;
       this.currentTransfer = null;
     }
   }
@@ -1800,6 +1808,7 @@ class CloudDrop {
       this.handleSendError(e, peerName);
     } finally {
       this.pendingSend = null;
+      this.isWaitingConfirmModal = false;
       this.currentTransfer = null;
     }
   }
@@ -1808,6 +1817,7 @@ class CloudDrop {
    * 发送失败的统一错误分发（按错误码，与 i18n 解耦）
    */
   handleSendError(e, peerName) {
+    this.isWaitingConfirmModal = false;
     ui.hideModal('transferModal');
     switch (e.message) {
       case ERROR_CODES.FILE_DECLINED:
@@ -1833,6 +1843,7 @@ class CloudDrop {
   showWaitingForConfirmation(peerName, fileName, peerId = null) {
     // 记录「等待对方确认」状态：用于阻止误触关闭，并让取消能撤回请求
     this.pendingSend = peerId ? { peerId } : null;
+    this.isWaitingConfirmModal = true;
 
     document.getElementById('modalTitle').textContent = i18n.t('transfer.waitingConfirm');
     document.getElementById('transferFileName').textContent = fileName;
