@@ -190,13 +190,7 @@ export const SettingsMixin = {
         const peer = this.peers.get(peerId);
         if (!peer) return;
 
-        const confirmed = await ui.showConfirmDialog({
-          title: i18n.t('settings.untrust'),
-          message: i18n.t('settings.confirmUntrust', { name: ui.escapeHtml(peer.name) }),
-          confirmText: i18n.t('settings.untrust'),
-          cancelText: i18n.t('settings.keepTrust'),
-          type: 'warning'
-        });
+        const confirmed = await (this._confirmUntrustDevice || SettingsMixin._confirmUntrustDevice).call(this, peer.name);
 
         if (confirmed) {
           await this.untrustDevice(peer);
@@ -232,28 +226,35 @@ export const SettingsMixin = {
     return info;
   },
 
-  renderTrustedDevicesList() {
-    const container = document.getElementById('trustedDevicesList');
+  _confirmUntrustDevice(name) {
+    return ui.showConfirmDialog({
+      title: i18n.t('settings.untrust'),
+      message: i18n.t('settings.confirmUntrust', { name: ui.escapeHtml(name) }),
+      confirmText: i18n.t('settings.untrust'),
+      cancelText: i18n.t('settings.keepTrust'),
+      type: 'warning'
+    });
+  },
+
+  _renderTrustedDevices(target = 'modal') {
+    const isPopover = target === 'popover';
+    const containerId = isPopover ? 'popoverTrustedDevicesList' : 'trustedDevicesList';
+    const container = document.getElementById(containerId);
     if (!container) return;
 
     const devices = this.getTrustedDevicesList();
 
     if (devices.length === 0) {
-      container.innerHTML = `<p class="trusted-empty">${i18n.t('settings.noTrustedDevices')}</p>`;
+      const emptyClass = isPopover ? 'settings-popover-empty' : 'trusted-empty';
+      container.innerHTML = `<p class="${emptyClass}" data-i18n="settings.noTrustedDevices">${i18n.t('settings.noTrustedDevices')}</p>`;
       return;
     }
-
-    const deviceTypeIcons = {
-      desktop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
-      mobile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>',
-      tablet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></svg>'
-    };
 
     container.innerHTML = devices.map(device => `
       <div class="trusted-device-item" data-fingerprint="${device.fingerprint}">
         <div class="trusted-device-info">
           <div class="trusted-device-icon">
-            ${typeof device.deviceType === 'string' && Object.hasOwn(deviceTypeIcons, device.deviceType) ? deviceTypeIcons[device.deviceType] : deviceTypeIcons.desktop}
+            ${ui.deviceIcons[ui.normalizeDeviceType(device.deviceType)]}
           </div>
           <div class="trusted-device-details">
             <div class="trusted-device-name">${ui.escapeHtml(device.name)}</div>
@@ -270,29 +271,30 @@ export const SettingsMixin = {
 
     // Add click handlers for untrust buttons
     container.querySelectorAll('.btn-untrust').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        const fingerprint = e.currentTarget.dataset.fingerprint;
+      btn.addEventListener('click', async () => {
+        const fingerprint = btn.dataset.fingerprint;
         const deviceInfo = this.trustedDevices.get(fingerprint);
 
         if (!deviceInfo) return;
 
-        const confirmed = await ui.showConfirmDialog({
-          title: i18n.t('settings.untrust'),
-          message: i18n.t('settings.confirmUntrust', { name: ui.escapeHtml(deviceInfo.name) }),
-          confirmText: i18n.t('settings.untrust'),
-          cancelText: i18n.t('settings.keepTrust'),
-          type: 'warning'
-        });
+        const confirmed = await (this._confirmUntrustDevice || SettingsMixin._confirmUntrustDevice).call(this, deviceInfo.name);
 
         if (confirmed) {
           const info = await this.removeTrustedDevice(fingerprint);
           if (info) {
             ui.showToast(i18n.t('toast.untrusted', { name: info.name }), 'info');
           }
-          this.renderTrustedDevicesList();
+          // 刷新两个列表
+          const sync = this.syncTrustedDevicesToUI || SettingsMixin.syncTrustedDevicesToUI;
+          sync.call(this, 'popover');
+          sync.call(this, 'modal');
         }
       });
     });
+  },
+
+  renderTrustedDevicesList() {
+    return (this._renderTrustedDevices || SettingsMixin._renderTrustedDevices).call(this, 'modal');
   },
 
   setupSettingsPopover() {
@@ -507,43 +509,6 @@ export const SettingsMixin = {
   },
 
   syncTrustedDevicesToUI(target) {
-    const containerId = target === 'popover' ? 'popoverTrustedDevicesList' : 'trustedDevicesList';
-    const container = document.getElementById(containerId);
-    if (!container) return;
-
-    const devices = this.getTrustedDevicesList();
-
-    if (devices.length === 0) {
-      container.innerHTML = `<p class="${target === 'popover' ? 'settings-popover-empty' : 'trusted-empty'}" data-i18n="settings.noTrustedDevices">${i18n.t('settings.noTrustedDevices')}</p>`;
-      return;
-    }
-
-    container.innerHTML = devices.map(device => `
-      <div class="trusted-device-item" data-fingerprint="${device.fingerprint}">
-        <div class="trusted-device-info">
-          <span class="trusted-device-name">${ui.escapeHtml(device.name)}</span>
-          <span class="trusted-device-type">${ui.escapeHtml(device.browserInfo || '') || i18n.t('settings.unknownBrowser')}</span>
-        </div>
-        <button class="btn-untrust" data-fingerprint="${device.fingerprint}" title="${i18n.t('settings.untrust')}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M18 6L6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-    `).join('');
-
-    // 添加取消信任按钮事件
-    container.querySelectorAll('.btn-untrust').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        const fingerprint = btn.dataset.fingerprint;
-        const info = await this.removeTrustedDevice(fingerprint);
-        if (info) {
-          ui.showToast(i18n.t('toast.untrusted', { name: info.name }), 'info');
-        }
-        // 刷新两个列表
-        this.syncTrustedDevicesToUI('popover');
-        this.syncTrustedDevicesToUI('modal');
-      });
-    });
+    return (this._renderTrustedDevices || SettingsMixin._renderTrustedDevices).call(this, target);
   },
 };
