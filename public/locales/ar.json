@@ -13,10 +13,8 @@
     "accept": "قبول",
     "decline": "رفض",
     "send": "إرسال",
-    "save": "حفظ",
     "copy": "نسخ",
     "copied": "تم النسخ",
-    "loading": "جاري التحميل...",
     "connecting": "جاري الاتصال...",
     "connected": "متصل",
     "disconnected": "غير متصل",
@@ -59,7 +57,9 @@
       "connected": "متصل بالخادم",
       "disconnected": "غير متصل بالخادم",
       "connecting": "جاري الاتصال بالخادم..."
-    }
+    },
+    "reconnect": "إعادة الاتصال",
+    "reconnectTooltip": "إعادة الاتصال بالخادم فورًا"
   },
   "emptyState": {
     "title": "في انتظار الأجهزة",
@@ -105,7 +105,6 @@
       "p2pTooltip": "اتصال P2P مباشر بين الأجهزة، لا حاجة لترحيل الخادم، أسرع وتأخير أقل",
       "relay": "نقل بالترحيل",
       "relayTooltip": "يتم النقل عبر ترحيل الخادم، البيانات لا تزال مشفرة من طرف إلى طرف للنقل الآمن",
-      "connecting": "جاري الاتصال",
       "waiting": "في انتظار التأكيد"
     },
     "connection": {
@@ -122,7 +121,6 @@
     "cancelTransfer": "إلغاء النقل",
     "transferCancelled": "تم إلغاء النقل",
     "senderCancelled": "ألغى {{name}} الإرسال",
-    "transferComplete": "اكتمل النقل",
     "releaseToDrop": "أفلت لإرسال الملف",
     "fileCount": {
       "one": "ملف واحد",
@@ -130,19 +128,20 @@
       "few": "{{count}} ملفات",
       "other": "{{count}} ملف"
     },
-    "deviceCount": {
-      "one": "جهاز واحد",
-      "two": "جهازان",
-      "few": "{{count}} أجهزة",
-      "other": "{{count}} جهاز"
-    },
     "transferIncomplete": "فشل النقل: الملف غير مكتمل، يرجى إعادة المحاولة",
-    "safetyCodeTitle": "رمز الأمان: إذا عرض الجهازان نفس الرمز، فإن الاتصال لم يتم التلاعب به",
     "safetyCodeClickHint": "انقر للتحقق الكامل (كلمات + رمز QR + بصمة كاملة)",
     "safetyCodeUnavailable": "مفتاح النظير غير جاهز بعد",
     "keyChanged": "تم تغيير مفتاح الجهاز",
     "keyChangedTitle": "المفتاح العام لا يطابق سجل الثقة. يرجى إعادة التحقق",
-    "keyChangedToast": "تغير مفتاح {{name}}. تم إلغاء الثقة السابقة"
+    "keyChangedToast": "تغير مفتاح {{name}}. تم إلغاء الثقة السابقة",
+    "failedTitle": "فشل النقل",
+    "retry": "إعادة المحاولة",
+    "errors": {
+      "peerDisconnected": "تم قطع اتصال الجهاز الآخر.",
+      "channelClosed": "أُغلق الاتصال المباشر بشكل غير متوقع.",
+      "connectionLost": "فُقد الاتصال. يرجى التحقق من الشبكة والمحاولة مرة أخرى.",
+      "timeout": "انتهت مهلة النقل لعدم استلام أي بيانات."
+    }
   },
   "fileRequest": {
     "title": "تم استلام ملف",
@@ -243,7 +242,8 @@
   "download": {
     "title": "تم استلام الملف",
     "saveFile": "حفظ الملف",
-    "saved": "تم الحفظ: {{name}}"
+    "saved": "تم الحفظ: {{name}}",
+    "shareFile": "مشاركة"
   },
   "toast": {
     "peerJoined": "انضم {{name}}",
@@ -266,6 +266,8 @@
     "shareFailed": "فشلت المشاركة",
     "invalidRoomCode": "يرجى إدخال رمز الغرفة الكامل من 6 أرقام",
     "notificationPermissionDenied": "تم رفض إذن الإشعارات في المتصفح",
+    "notificationPermissionBlocked": "تم حظر الإشعارات في المتصفح. يرجى إعادة تفعيلها من إعدادات الموقع في المتصفح.",
+    "notificationNotSupported": "متصفحك لا يدعم الإشعارات",
     "filesSent": "تم إرسال {{count}} ملفات"
   },
   "settings": {
@@ -308,7 +310,8 @@
     "room": "الغرفة",
     "send": "إرسال",
     "share": "مشاركة",
-    "settings": "الإعدادات"
+    "settings": "الإعدادات",
+    "mobileNavLabel": "التنقل الرئيسي"
   },
   "quickActions": {
     "title": "إرسال إلى...",
@@ -334,10 +337,6 @@
   },
   "errors": {
     "connectionFailed": "فشل الاتصال",
-    "transferFailed": "فشل النقل",
-    "fileTooBig": "الملف كبير جداً",
-    "unsupportedBrowser": "المتصفح غير مدعوم",
-    "networkError": "خطأ في الشبكة",
     "fileReadFailed": "فشل قراءة الملف",
     "imageLoadFailed": "فشل تحميل الصورة",
     "messageTooLarge": "تجاوزت الرسالة حد الحجم (256 كيلوبايت)، فشل الإرسال",
@@ -358,5 +357,23 @@
     "warning": "أكد التطابق ثم ثبّت المفتاح العام. إذا تغير المفتاح سيظهر تحذير أحمر وستُلغى الثقة.",
     "confirmTrust": "تأكيد والثقة",
     "trustedPinned": "تم تثبيت المفتاح العام لـ {{name}}"
+  },
+  "stagedShare": {
+    "ariaLabel": "ملفات جاهزة للإرسال",
+    "title": {
+      "one": "ملف واحد جاهز للإرسال",
+      "two": "ملفان جاهزان للإرسال",
+      "few": "{{count}} ملفات جاهزة للإرسال",
+      "many": "{{count}} ملفًا جاهزًا للإرسال",
+      "other": "{{count}} ملف جاهز للإرسال"
+    },
+    "subtitle": "{{size}} · اضغط على جهاز بالأسفل للإرسال",
+    "clear": "مسح",
+    "moreFiles": "+{{count}} المزيد"
+  },
+  "accessibility": {
+    "skipToMain": "تخطي إلى المحتوى الرئيسي",
+    "mainHeading": "CloudDrop - مشاركة ملفات P2P آمنة",
+    "peersHeading": "الأجهزة المتصلة"
   }
 }

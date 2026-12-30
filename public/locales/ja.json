@@ -13,10 +13,8 @@
     "accept": "受け入れる",
     "decline": "拒否",
     "send": "送信",
-    "save": "保存",
     "copy": "コピー",
     "copied": "コピーしました",
-    "loading": "読み込み中...",
     "connecting": "接続中...",
     "connected": "接続済み",
     "disconnected": "切断",
@@ -59,7 +57,9 @@
       "connected": "サーバーに接続済み",
       "disconnected": "サーバーから切断",
       "connecting": "サーバーに接続中..."
-    }
+    },
+    "reconnect": "再接続",
+    "reconnectTooltip": "サーバーに今すぐ再接続"
   },
   "emptyState": {
     "title": "デバイスを待機中",
@@ -105,7 +105,6 @@
       "p2pTooltip": "デバイス間の直接ピアツーピア接続、サーバー経由不要、より高速で低遅延",
       "relay": "リレー転送",
       "relayTooltip": "サーバー経由でリレー転送、データは引き続きエンドツーエンド暗号化され、安全に転送されます",
-      "connecting": "接続中",
       "waiting": "確認待ち"
     },
     "connection": {
@@ -122,21 +121,24 @@
     "cancelTransfer": "転送をキャンセル",
     "transferCancelled": "転送がキャンセルされました",
     "senderCancelled": "{{name}} が送信をキャンセルしました",
-    "transferComplete": "転送完了",
     "releaseToDrop": "放してファイルを送信",
     "fileCount": {
       "other": "{{count}} 個のファイル"
     },
-    "deviceCount": {
-      "other": "{{count}} 個のデバイス"
-    },
     "transferIncomplete": "転送失敗：ファイルが不完全です。再試行してください",
-    "safetyCodeTitle": "安全コード：両端末で同じコードが表示されれば接続は改ざんされていません",
     "safetyCodeClickHint": "クリックで完全検証（単語 + QR + 完全な指紋）",
     "safetyCodeUnavailable": "相手の鍵がまだ準備できていません",
     "keyChanged": "端末の鍵が変更されました",
     "keyChangedTitle": "端末の公開鍵が信頼済み記録と一致しません。再検証してください",
-    "keyChangedToast": "{{name}} の鍵が変更されました。以前の信頼は取り消されました"
+    "keyChangedToast": "{{name}} の鍵が変更されました。以前の信頼は取り消されました",
+    "failedTitle": "転送に失敗しました",
+    "retry": "再試行",
+    "errors": {
+      "peerDisconnected": "相手のデバイスが切断されました。",
+      "channelClosed": "直接接続が予期せず閉じられました。",
+      "connectionLost": "接続が切断されました。ネットワークを確認して再試行してください。",
+      "timeout": "データを受信できないため、転送がタイムアウトしました。"
+    }
   },
   "fileRequest": {
     "title": "ファイルを受信",
@@ -237,7 +239,8 @@
   "download": {
     "title": "ファイルを受信しました",
     "saveFile": "ファイルを保存",
-    "saved": "保存しました: {{name}}"
+    "saved": "保存しました: {{name}}",
+    "shareFile": "共有"
   },
   "toast": {
     "peerJoined": "{{name}}が参加しました",
@@ -260,6 +263,8 @@
     "shareFailed": "共有に失敗しました",
     "invalidRoomCode": "完全な6桁のルームコードを入力してください",
     "notificationPermissionDenied": "ブラウザ通知の許可が拒否されました",
+    "notificationPermissionBlocked": "ブラウザで通知がブロックされています。ブラウザのサイト設定から再度有効にしてください",
+    "notificationNotSupported": "お使いのブラウザは通知をサポートしていません",
     "filesSent": "{{count}} 個のファイルを送信しました"
   },
   "settings": {
@@ -302,7 +307,8 @@
     "room": "ルーム",
     "send": "送信",
     "share": "共有",
-    "settings": "設定"
+    "settings": "設定",
+    "mobileNavLabel": "メインナビゲーション"
   },
   "quickActions": {
     "title": "送信先...",
@@ -328,10 +334,6 @@
   },
   "errors": {
     "connectionFailed": "接続に失敗しました",
-    "transferFailed": "転送に失敗しました",
-    "fileTooBig": "ファイルが大きすぎます",
-    "unsupportedBrowser": "ブラウザがサポートされていません",
-    "networkError": "ネットワークエラー",
     "fileReadFailed": "ファイルの読み取りに失敗しました",
     "imageLoadFailed": "画像の読み込みに失敗しました",
     "messageTooLarge": "メッセージがサイズ上限(256KB)を超えました。送信失敗",
@@ -352,5 +354,19 @@
     "warning": "一致を確認してこの端末の公開鍵を固定します。鍵が変わると赤い警告が表示され、信頼は取り消されます。",
     "confirmTrust": "一致を確認して信頼",
     "trustedPinned": "{{name}} の公開鍵を固定しました"
+  },
+  "stagedShare": {
+    "ariaLabel": "送信準備済みのファイル",
+    "title": {
+      "other": "{{count}} 件のファイルを送信可能"
+    },
+    "subtitle": "{{size}} · 下のデバイスをタップして送信",
+    "clear": "クリア",
+    "moreFiles": "他 {{count}} 件"
+  },
+  "accessibility": {
+    "skipToMain": "メインコンテンツへスキップ",
+    "mainHeading": "CloudDrop - 安全なP2Pファイル共有",
+    "peersHeading": "接続中のデバイス"
   }
 }
