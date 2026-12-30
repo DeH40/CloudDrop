@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+echo "[pre-commit] Running TypeScript typecheck..."
+npm run typecheck
+
+staged_js=$(git diff --cached --name-only --diff-filter=ACMR -- 'public/js/*.js')
+if [ -n "$staged_js" ]; then
+  echo "[pre-commit] Checking staged frontend JS syntax..."
+  printf '%s\n' "$staged_js" | while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    if ! git show ":$file" | node --input-type=module --check; then
+      echo "[pre-commit] ESM syntax check failed for staged file: $file" >&2
+      exit 1
+    fi
+  done
+fi
+
+echo "[pre-commit] Running unit tests..."
+npm test

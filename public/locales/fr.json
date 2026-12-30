@@ -296,7 +296,8 @@
     "room": "Salle",
     "send": "Envoyer",
     "share": "Partager",
-    "settings": "Paramètres"
+    "settings": "Paramètres",
+    "mobileNavLabel": "Navigation principale"
   },
   "quickActions": {
     "title": "Envoyer à...",
@@ -352,5 +353,10 @@
     "subtitle": "{{size}} · Touchez un appareil ci-dessous pour envoyer",
     "clear": "Effacer",
     "moreFiles": "+{{count}} de plus"
+  },
+  "accessibility": {
+    "skipToMain": "Aller au contenu principal",
+    "mainHeading": "CloudDrop - Partage de fichiers P2P sécurisé",
+    "peersHeading": "Appareils connectés"
   }
 }

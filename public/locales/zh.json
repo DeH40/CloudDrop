@@ -295,7 +295,8 @@
     "room": "房间",
     "send": "发送",
     "share": "分享",
-    "settings": "设置"
+    "settings": "设置",
+    "mobileNavLabel": "主导航"
   },
   "quickActions": {
     "title": "发送到...",
@@ -350,5 +351,10 @@
     "subtitle": "{{size}} · 点击下方设备即可发送",
     "clear": "清除",
     "moreFiles": "还有 {{count}} 个"
+  },
+  "accessibility": {
+    "skipToMain": "跳至主要内容",
+    "mainHeading": "CloudDrop - 安全 P2P 文件共享",
+    "peersHeading": "在线设备"
   }
 }
