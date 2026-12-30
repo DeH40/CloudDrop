@@ -11,6 +11,7 @@ export class I18n {
     this.fallbackLocale = 'zh';
     this.translations = {};
     this.supportedLocales = ['en', 'zh', 'zh-HK', 'ja', 'ko', 'es', 'fr', 'de', 'ar'];
+    this.isReady = false;
   }
 
   /**
@@ -21,6 +22,7 @@ export class I18n {
    * @param {Array<string>} options.supportedLocales - Supported locales
    */
   async init(options = {}) {
+    this.isReady = false;
     this.fallbackLocale = options.fallbackLocale || 'zh';
     this.supportedLocales = options.supportedLocales || this.supportedLocales;
 
@@ -29,6 +31,7 @@ export class I18n {
 
     // Load translation for current locale
     await this.loadLocale(this.locale);
+    this.isReady = true;
 
     // Apply translations to DOM
     this.translatePage();

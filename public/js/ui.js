@@ -261,7 +261,7 @@ export function updateReceiveModal({ senderName, senderDeviceType, senderBrowser
 /**
  * Get device label from device type
  */
-function getDeviceLabel(deviceType) {
+export function getDeviceLabel(deviceType) {
   const normalizedType = normalizeDeviceType(deviceType);
   const key = `deviceTypes.${normalizedType}`;
   return i18n.t(key);
@@ -887,12 +887,18 @@ export function updateConnectionStatus(status) {
   if (el) {
     el.className = `connection-status ${status}`;
 
-    // 使用 i18n 获取翻译文本
-    const statusTextKey = `common.${status}`;
-    el.querySelector('.status-text').textContent = i18n.t(statusTextKey);
+    // 翻译尚未加载完时先保留已有文本，待 i18n.init 完成后统一重绘，避免闪现原始键名
+    if (i18n.isReady) {
+      // 使用 i18n 获取翻译文本
+      const statusTextKey = `common.${status}`;
+      const statusTextEl = el.querySelector('.status-text');
+      if (statusTextEl) {
+        statusTextEl.textContent = i18n.t(statusTextKey);
+      }
 
-    // 设置 hover 提示，说明是否已连接到主服务器
-    el.title = i18n.t(`header.connectionStatus.${status}`);
+      // 设置 hover 提示，说明是否已连接到主服务器
+      el.title = i18n.t(`header.connectionStatus.${status}`);
+    }
   }
 }
 
