@@ -14,6 +14,66 @@ const WS_READY_STATE = {
 
 export interface Env {
   ROOM: DurableObjectNamespace;
+  ALLOWED_ORIGINS?: string;
+}
+
+/**
+ * Parse a strict canonical HTTP(S) origin string (no path, query, fragment, credentials, or wildcard).
+ */
+function parseStrictHttpOrigin(value: string): string | null {
+  if (!value || value === '*') {
+    return null;
+  }
+  try {
+    const parsed = new URL(value);
+    if (parsed.origin === 'null') {
+      return null;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    if (parsed.origin !== value) {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validate the HTTP Origin header for WebSocket upgrade requests.
+ * Requires exact match with the request URL origin or an explicit entry in env.ALLOWED_ORIGINS.
+ */
+export function isAllowedWebSocketOrigin(
+  request: Request,
+  url: URL,
+  env?: Pick<Env, 'ALLOWED_ORIGINS'>,
+): boolean {
+  const originHeader = request.headers.get('Origin');
+  if (!originHeader) {
+    return false;
+  }
+
+  const parsedOrigin = parseStrictHttpOrigin(originHeader);
+  if (!parsedOrigin) {
+    return false;
+  }
+
+  if (parsedOrigin === url.origin) {
+    return true;
+  }
+
+  if (env?.ALLOWED_ORIGINS) {
+    for (const rawEntry of env.ALLOWED_ORIGINS.split(',')) {
+      const allowedOrigin = parseStrictHttpOrigin(rawEntry.trim());
+      if (allowedOrigin && parsedOrigin === allowedOrigin) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 interface SignalingMessage {
@@ -104,6 +164,7 @@ interface PeerAttachment {
  */
 export class Room {
   private state: DurableObjectState;
+  private env: Env;
   private passwordHash: string | null; // Password hash for secure rooms (null = no password)
   private messageRateLimits: Map<
     WebSocket,
@@ -133,8 +194,9 @@ export class Room {
   private static readonly ROOM_CLAIM_MIN_PRESENCE = 3000; // 设密前需在房间内最短 3 秒
   private static readonly SECURE_ROOM_TTL = 600000; // 10 minutes
 
-  constructor(state: DurableObjectState, _env: Env) {
+  constructor(state: DurableObjectState, env: Env) {
     this.state = state;
+    this.env = env;
     this.passwordHash = null;
 
     // Load password hash from storage on initialization
@@ -293,6 +355,12 @@ export class Room {
     const upgradeHeader = request.headers.get('Upgrade');
     if (!upgradeHeader || upgradeHeader !== 'websocket') {
       return new Response('Expected WebSocket', { status: 426 });
+    }
+
+    // Defense-in-depth Origin validation to prevent CSWSH even on direct DO requests
+    const url = new URL(request.url);
+    if (!isAllowedWebSocketOrigin(request, url, this.env)) {
+      return new Response('Forbidden origin', { status: 403 });
     }
 
     // Get room code from header (passed by index.ts)

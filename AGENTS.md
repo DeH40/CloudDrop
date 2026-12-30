@@ -43,18 +43,29 @@ This guide summarizes the project, commands, coding standards, and architectural
 
 ### Testing & Linting
 
-*   **Run Tests**
+*   **Type Check**
+    ```bash
+    npm run typecheck
+    ```
+    *Runs `tsc --noEmit` to validate TypeScript types across the project without emitting output files.*
+
+*   **Frontend JS Syntax Check**
+    ```bash
+    npm run check:syntax
+    ```
+    *Validates ES module syntax for all frontend scripts in `public/js/*.js`.*
+
+*   **Run Unit Tests**
     ```bash
     npm test
     ```
-    *Current Status: No test suite is configured ("echo 'No tests yet'").*
-    *Recommended: When adding tests, use `vitest` with `@cloudflare/vitest-pool-workers`.*
+    *Runs the `node:test` unit test suite (`node --test tests/*.test.mjs`).*
 
-*   **Type Check**
+*   **Run Smoke Test**
     ```bash
-    npx tsc --noEmit
+    npm run smoke
     ```
-    *Validates TypeScript types across the project without emitting output files.*
+    *Runs `node tests/smoke-ci.mjs`, starting `wrangler dev` to verify HTTP responses, security headers, and WebSocket room join.*
 
 *   **Lint**
     ```bash
