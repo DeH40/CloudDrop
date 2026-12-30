@@ -65,7 +65,8 @@
     "hint": "跨設備時請分享房間號，確保所有設備加入同一房間",
     "shareRoomBtn": "分享房間號",
     "joinRoomBtn": "加入其他房間",
-    "quickJoinLabel": "或直接輸入房間號加入"
+    "quickJoinLabel": "或直接輸入房間號加入",
+    "shareSectionTitle": "分享目前房間"
   },
   "security": {
     "title": "安全至上，私隱無憂",
@@ -94,7 +95,8 @@
       "zeroKnowledge": "零知識架構",
       "noRegistration": "無需註冊登入",
       "noDataCollection": "無數據收集"
-    }
+    },
+    "detailsTrigger": "安全詳情"
   },
   "transfer": {
     "modes": {

@@ -65,7 +65,8 @@
     "hint": "When using across devices, share the room code to ensure all devices join the same room",
     "shareRoomBtn": "Share Room Code",
     "joinRoomBtn": "Join Another Room",
-    "quickJoinLabel": "Or enter room code directly"
+    "quickJoinLabel": "Or enter room code directly",
+    "shareSectionTitle": "Share this room"
   },
   "security": {
     "title": "Security First, Privacy Guaranteed",
@@ -94,7 +95,8 @@
       "zeroKnowledge": "Zero-Knowledge Architecture",
       "noRegistration": "No Registration Required",
       "noDataCollection": "No Data Collection"
-    }
+    },
+    "detailsTrigger": "Security details"
   },
   "transfer": {
     "modes": {

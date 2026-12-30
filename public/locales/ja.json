@@ -65,7 +65,8 @@
     "hint": "複数のデバイス間で使用する場合は、ルームコードを共有して、すべてのデバイスが同じルームに参加するようにしてください",
     "shareRoomBtn": "ルームコードを共有",
     "joinRoomBtn": "別のルームに参加",
-    "quickJoinLabel": "またはルームコードを直接入力"
+    "quickJoinLabel": "またはルームコードを直接入力",
+    "shareSectionTitle": "このルームを共有"
   },
   "security": {
     "title": "セキュリティ第一、プライバシー保証",
@@ -94,7 +95,8 @@
       "zeroKnowledge": "ゼロ知識アーキテクチャ",
       "noRegistration": "登録不要",
       "noDataCollection": "データ収集なし"
-    }
+    },
+    "detailsTrigger": "セキュリティ詳細"
   },
   "transfer": {
     "modes": {

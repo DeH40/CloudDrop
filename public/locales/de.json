@@ -65,7 +65,8 @@
     "hint": "Bei der Nutzung über mehrere Geräte teilen Sie den Raumcode, um sicherzustellen, dass alle Geräte dem gleichen Raum beitreten",
     "shareRoomBtn": "Raumcode teilen",
     "joinRoomBtn": "Anderem Raum beitreten",
-    "quickJoinLabel": "Oder Raumcode direkt eingeben"
+    "quickJoinLabel": "Oder Raumcode direkt eingeben",
+    "shareSectionTitle": "Diesen Raum teilen"
   },
   "security": {
     "title": "Sicherheit zuerst, Datenschutz garantiert",
@@ -94,7 +95,8 @@
       "zeroKnowledge": "Zero-Knowledge-Architektur",
       "noRegistration": "Keine Registrierung erforderlich",
       "noDataCollection": "Keine Datenerfassung"
-    }
+    },
+    "detailsTrigger": "Sicherheitsdetails"
   },
   "transfer": {
     "modes": {

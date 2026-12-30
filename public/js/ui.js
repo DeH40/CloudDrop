@@ -572,11 +572,14 @@ export function clearPeersGrid(grid) {
   updateEmptyState();
 }
 
-// Update empty state
+// Update empty state and header room badge visibility
 export function updateEmptyState() {
   const grid = document.getElementById('peersGrid');
   const empty = document.getElementById('emptyState');
-  if (grid && empty) empty.classList.toggle('hidden', grid.children.length > 0);
+  const roomInfo = document.getElementById('roomInfo');
+  const hasPeers = Boolean(grid && grid.children.length > 0);
+  if (empty) empty.classList.toggle('hidden', hasPeers);
+  if (roomInfo) roomInfo.classList.toggle('room-info-hidden', !hasPeers);
 }
 
 // ============================================

@@ -65,7 +65,8 @@
     "hint": "عند الاستخدام عبر الأجهزة، شارك رمز الغرفة للتأكد من انضمام جميع الأجهزة لنفس الغرفة",
     "shareRoomBtn": "مشاركة رمز الغرفة",
     "joinRoomBtn": "الانضمام لغرفة أخرى",
-    "quickJoinLabel": "أو أدخل رمز الغرفة مباشرة"
+    "quickJoinLabel": "أو أدخل رمز الغرفة مباشرة",
+    "shareSectionTitle": "مشاركة هذه الغرفة"
   },
   "security": {
     "title": "الأمان أولاً، الخصوصية مضمونة",
@@ -94,7 +95,8 @@
       "zeroKnowledge": "بنية صفر المعرفة",
       "noRegistration": "لا يتطلب التسجيل",
       "noDataCollection": "لا جمع للبيانات"
-    }
+    },
+    "detailsTrigger": "تفاصيل الأمان"
   },
   "transfer": {
     "modes": {
