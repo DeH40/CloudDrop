@@ -59,7 +59,9 @@
       "connected": "Mit Server verbunden",
       "disconnected": "Vom Server getrennt",
       "connecting": "Verbindung zum Server wird hergestellt..."
-    }
+    },
+    "reconnect": "Neu verbinden",
+    "reconnectTooltip": "Sofort wieder mit dem Server verbinden"
   },
   "emptyState": {
     "title": "Warten auf Geräte",
@@ -138,7 +140,15 @@
     "safetyCodeUnavailable": "Schlüssel des Peers noch nicht bereit",
     "keyChanged": "Geräteschlüssel geändert",
     "keyChangedTitle": "Der öffentliche Schlüssel stimmt nicht mit dem Vertrauensdatensatz überein. Bitte erneut prüfen",
-    "keyChangedToast": "Der Schlüssel von {{name}} hat sich geändert. Früheres Vertrauen widerrufen"
+    "keyChangedToast": "Der Schlüssel von {{name}} hat sich geändert. Früheres Vertrauen widerrufen",
+    "failedTitle": "Übertragung fehlgeschlagen",
+    "retry": "Erneut versuchen",
+    "errors": {
+      "peerDisconnected": "Das andere Gerät hat die Verbindung getrennt.",
+      "channelClosed": "Die direkte Verbindung wurde unerwartet geschlossen.",
+      "connectionLost": "Verbindung verloren. Bitte prüfe dein Netzwerk und versuche es erneut.",
+      "timeout": "Zeitüberschreitung bei der Übertragung: Es wurden keine Daten empfangen."
+    }
   },
   "fileRequest": {
     "title": "Datei empfangen",

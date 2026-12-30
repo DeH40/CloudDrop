@@ -341,6 +341,48 @@ body::after {
   animation: none;
 }
 
+.btn-reconnect {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-xs) var(--space-md);
+  background: rgba(248, 113, 113, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: var(--radius-full);
+  color: var(--status-error);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all var(--transition-fast);
+}
+
+.btn-reconnect[hidden] {
+  display: none;
+}
+
+.btn-reconnect:hover:not(:disabled) {
+  background: rgba(248, 113, 113, 0.24);
+  border-color: rgba(248, 113, 113, 0.55);
+  box-shadow: 0 0 14px rgba(248, 113, 113, 0.2);
+}
+
+.btn-reconnect:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-reconnect:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-reconnect svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
 @keyframes pulse {
 
   0%,
@@ -1046,11 +1088,71 @@ body::after {
   display: none;
 }
 
-/* Transfer Cancel Button */
+/* Transfer Error Banner & Actions */
+.progress-container.is-error .progress-bar {
+  background: var(--status-error);
+  animation: none;
+}
+
+.transfer-error {
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.32);
+  border-radius: var(--radius-md);
+  color: var(--status-error);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.transfer-error[hidden] {
+  display: none;
+}
+
+.transfer-error-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.transfer-error-text {
+  word-break: break-word;
+}
+
+/* Transfer Cancel / Error Actions */
 .transfer-actions {
   margin-top: var(--space-lg);
   display: flex;
   justify-content: center;
+  gap: var(--space-sm);
+}
+
+.transfer-actions button[hidden] {
+  display: none;
+}
+
+.btn-retry-transfer,
+.btn-close-transfer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-xl);
+  min-width: 120px;
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-retry-transfer svg {
+  width: 16px;
+  height: 16px;
 }
 
 .btn-cancel-transfer {
@@ -1092,7 +1194,13 @@ body::after {
 
 /* Mobile optimization for cancel button */
 @media (max-width: 640px) {
-  .btn-cancel-transfer {
+  .transfer-actions {
+    flex-direction: column;
+  }
+
+  .btn-cancel-transfer,
+  .btn-retry-transfer,
+  .btn-close-transfer {
     width: 100%;
     padding: var(--space-md) var(--space-lg);
     min-height: 48px;
@@ -2305,6 +2413,17 @@ body::after {
 
   .status-text {
     display: none;
+  }
+
+  .btn-reconnect {
+    padding: 4px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .btn-reconnect svg {
+    width: 12px;
+    height: 12px;
   }
 
   /* 主内容区 - 需要补偿fixed header的高度 */

@@ -59,7 +59,9 @@
       "connected": "Conectado al servidor",
       "disconnected": "Desconectado del servidor",
       "connecting": "Conectando al servidor..."
-    }
+    },
+    "reconnect": "Reconectar",
+    "reconnectTooltip": "Reconectar con el servidor de inmediato"
   },
   "emptyState": {
     "title": "Esperando dispositivos",
@@ -138,7 +140,15 @@
     "safetyCodeUnavailable": "La clave del par aún no está lista",
     "keyChanged": "La clave del dispositivo cambió",
     "keyChangedTitle": "La clave pública no coincide con el registro de confianza. Verifica de nuevo",
-    "keyChangedToast": "La clave de {{name}} cambió. Confianza anterior revocada"
+    "keyChangedToast": "La clave de {{name}} cambió. Confianza anterior revocada",
+    "failedTitle": "Error en la transferencia",
+    "retry": "Reintentar",
+    "errors": {
+      "peerDisconnected": "El otro dispositivo se desconectó.",
+      "channelClosed": "La conexión directa se cerró inesperadamente.",
+      "connectionLost": "Se perdió la conexión. Comprueba tu red e inténtalo de nuevo.",
+      "timeout": "La transferencia agotó el tiempo de espera sin recibir datos."
+    }
   },
   "fileRequest": {
     "title": "Archivo recibido",

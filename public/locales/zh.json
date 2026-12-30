@@ -59,7 +59,9 @@
       "connected": "已连接到主服务器",
       "disconnected": "与主服务器断开连接",
       "connecting": "正在连接主服务器..."
-    }
+    },
+    "reconnect": "重连",
+    "reconnectTooltip": "立即重新连接服务器"
   },
   "emptyState": {
     "title": "等待设备加入",
@@ -136,7 +138,15 @@
     "safetyCodeUnavailable": "对方密钥尚未就绪，稍后再试",
     "keyChanged": "设备密钥已变化",
     "keyChangedTitle": "此设备的公钥与已信任记录不一致，可能是重装或设备被替换，请重新验证",
-    "keyChangedToast": "检测到 {{name}} 的密钥已变化，原信任已取消，请重新验证"
+    "keyChangedToast": "检测到 {{name}} 的密钥已变化，原信任已取消，请重新验证",
+    "failedTitle": "传输失败",
+    "retry": "重试",
+    "errors": {
+      "peerDisconnected": "对方设备已断开连接。",
+      "channelClosed": "直连通道意外关闭。",
+      "connectionLost": "连接已断开，请检查网络后重试。",
+      "timeout": "长时间未收到数据，传输已超时。"
+    }
   },
   "fileRequest": {
     "title": "收到文件",

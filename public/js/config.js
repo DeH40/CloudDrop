@@ -91,6 +91,9 @@ export const ERROR_CODES = {
   FILE_CANCELLED: 'FILE_CANCELLED',
   MESSAGE_TOO_LARGE: 'MESSAGE_TOO_LARGE',
   TRANSFER_FAILED: 'TRANSFER_FAILED',
+  PEER_DISCONNECTED: 'PEER_DISCONNECTED',
+  CONNECTION_CLOSED: 'CONNECTION_CLOSED',
+  TRANSFER_TIMEOUT: 'TRANSFER_TIMEOUT',
 };
 
 // 接收端安全上限：单文件最大 10GB，分块数上限与其对应
@@ -106,6 +109,9 @@ export const TRANSFER = {
 
   // Progress update throttle
   PROGRESS_THROTTLE: 100, // Update progress every 100ms max
+
+  // Incoming transfer inactivity timeout (no chunks/file-end received)
+  INACTIVITY_TIMEOUT: 30000, // 30 seconds
 };
 
 // =============================================================================
