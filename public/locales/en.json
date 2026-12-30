@@ -262,7 +262,9 @@
     "shareNotSupported": "Your browser doesn't support sharing",
     "shareFailed": "Share failed",
     "invalidRoomCode": "Please enter complete 6-digit room code",
-    "notificationPermissionDenied": "Browser notification permission denied"
+    "notificationPermissionDenied": "Browser notification permission denied",
+    "notificationPermissionBlocked": "Notifications are blocked. Please enable them in your browser site settings.",
+    "notificationNotSupported": "Your browser does not support notifications"
   },
   "settings": {
     "title": "Settings",

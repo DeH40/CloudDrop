@@ -281,24 +281,31 @@ export function triggerNotification(type = 'file') {
 
 /**
  * Request browser notification permission
- * @returns {Promise<boolean>} - Returns true if permission granted
+ * @returns {Promise<'granted' | 'denied' | 'blocked' | 'unsupported'>}
  */
 export async function requestNotificationPermission() {
-  if (!('Notification' in window)) {
+  if (typeof window === 'undefined' || !('Notification' in window) || !window.Notification) {
     debugLog('[UI] Browser does not support notifications');
-    return false;
+    return 'unsupported';
   }
 
-  if (Notification.permission === 'granted') {
-    return true;
+  const NotificationAPI = window.Notification;
+
+  if (NotificationAPI.permission === 'granted') {
+    return 'granted';
   }
 
-  if (Notification.permission !== 'denied') {
-    const permission = await Notification.requestPermission();
-    return permission === 'granted';
+  if (NotificationAPI.permission === 'denied') {
+    return 'blocked';
   }
 
-  return false;
+  try {
+    const permission = await NotificationAPI.requestPermission();
+    return permission === 'granted' ? 'granted' : 'denied';
+  } catch (e) {
+    debugLog('[UI] Failed to request notification permission:', e);
+    return 'denied';
+  }
 }
 
 /**

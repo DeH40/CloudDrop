@@ -260,6 +260,8 @@
     "shareFailed": "공유 실패",
     "invalidRoomCode": "6자리 방 코드를 모두 입력하세요",
     "notificationPermissionDenied": "브라우저 알림 권한이 거부되었습니다",
+    "notificationPermissionBlocked": "브라우저에서 알림이 차단되었습니다. 브라우저 사이트 설정에서 다시 허용해 주세요",
+    "notificationNotSupported": "현재 브라우저는 알림을 지원하지 않습니다",
     "filesSent": "{{count}}개의 파일을 보냈습니다"
   },
   "settings": {

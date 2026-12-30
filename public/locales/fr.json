@@ -262,6 +262,8 @@
     "shareFailed": "Échec du partage",
     "invalidRoomCode": "Veuillez entrer le code de salle complet à 6 chiffres",
     "notificationPermissionDenied": "Permission de notification du navigateur refusée",
+    "notificationPermissionBlocked": "Les notifications sont bloquées. Veuillez les réactiver dans les paramètres du site de votre navigateur.",
+    "notificationNotSupported": "Votre navigateur ne prend pas en charge les notifications",
     "filesSent": "{{count}} fichiers envoyés"
   },
   "settings": {
