@@ -393,6 +393,15 @@ export class WebRTCManager {
   }
 
   /**
+   * Update signaling transport in place (e.g. after WebSocket reconnect)
+   * without tearing down active peer connections or data channels.
+   * @param {{ send: (msg: object) => void }} signaling
+   */
+  setSignaling(signaling) {
+    this.signaling = signaling;
+  }
+
+  /**
    * Enable/disable connection prewarming
    */
   setPrewarmEnabled(enabled) {

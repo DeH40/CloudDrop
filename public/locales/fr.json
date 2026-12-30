@@ -67,7 +67,8 @@
     "hint": "Lors de l'utilisation entre appareils, partagez le code de salle pour vous assurer que tous les appareils rejoignent la même salle",
     "shareRoomBtn": "Partager le code de salle",
     "joinRoomBtn": "Rejoindre une autre salle",
-    "quickJoinLabel": "Ou entrez le code de salle directement"
+    "quickJoinLabel": "Ou entrez le code de salle directement",
+    "deviceNotFound": "Appareil introuvable ?"
   },
   "security": {
     "title": "Sécurité avant tout, confidentialité garantie",
@@ -138,7 +139,25 @@
     "safetyCodeUnavailable": "Clé du pair pas encore prête",
     "keyChanged": "Clé de l'appareil modifiée",
     "keyChangedTitle": "La clé publique ne correspond pas à l'enregistrement de confiance. Vérifiez à nouveau",
-    "keyChangedToast": "La clé de {{name}} a changé. Confiance précédente révoquée"
+    "keyChangedToast": "La clé de {{name}} a changé. Confiance précédente révoquée",
+    "failed": {
+      "title": "Échec du transfert",
+      "retryBtn": "Réessayer le transfert",
+      "dismissBtn": "Fermer",
+      "pausedAt": "En pause à {{percent}} %",
+      "reasons": {
+        "declinedTitle": "Transfert refusé",
+        "declinedGuidance": "{{name}} a refusé la demande de transfert. Demandez-lui d’accepter puis réessayez.",
+        "timeoutTitle": "Délai d’attente dépassé",
+        "timeoutGuidance": "{{name}} n’a pas répondu à temps. Gardez les deux écrans actifs et réessayez.",
+        "incompleteTitle": "Transfert incomplet",
+        "incompleteGuidance": "Certains fragments ont été perdus ou corrompus avant la fin. Votre fichier reste prêt à être renvoyé.",
+        "tooLargeTitle": "Fichier trop volumineux",
+        "tooLargeGuidance": "Ce fichier dépasse la taille maximale autorisée et ne peut pas être envoyé.",
+        "connectionLostTitle": "Connexion perdue",
+        "connectionLostGuidance": "La connexion a été interrompue avant la fin du transfert. Votre fichier est toujours prêt à être envoyé."
+      }
+    }
   },
   "fileRequest": {
     "title": "Fichier reçu",
@@ -354,5 +373,26 @@
     "warning": "Confirmez la correspondance puis épinglez la clé publique. En cas de changement, un avertissement rouge s'affichera.",
     "confirmTrust": "Confirmer et faire confiance",
     "trustedPinned": "Clé publique de {{name}} épinglée"
+  },
+  "troubleshoot": {
+    "title": "Appareil introuvable ?",
+    "close": "Fermer le panneau",
+    "shareRoomCode": "Partager le code de salle",
+    "vpn": {
+      "title": "Désactiver le VPN ou proxy",
+      "desc": "Les interfaces virtuelles peuvent bloquer la découverte locale."
+    },
+    "subnet": {
+      "title": "Vérifier le sous-réseau IPv4 / IPv6",
+      "desc": "Assurez-vous que les deux appareils partagent la même plage réseau locale."
+    },
+    "apIsolation": {
+      "title": "Isolation AP Wi-Fi",
+      "desc": "Les réseaux Wi-Fi invités bloquent souvent le trafic entre appareils."
+    },
+    "natRelay": {
+      "title": "NAT restrictif ou relais lent",
+      "desc": "Un pare-feu strict ou le réseau mobile peut passer par un relais plus lent. Essayez un partage de connexion ou partagez le code."
+    }
   }
 }

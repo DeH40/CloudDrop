@@ -358,6 +358,14 @@
               <input type="text" class="code-digit" maxlength="1" data-index="5" autocomplete="off" inputmode="text">
             </div>
           </div>
+          <button type="button" class="device-not-found-trigger" id="deviceNotFoundBtn" aria-haspopup="dialog" aria-controls="troubleshootDrawer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" stroke-linecap="round" stroke-linejoin="round" />
+              <line x1="12" y1="17" x2="12.01" y2="17" stroke-linecap="round" />
+            </svg>
+            <span data-i18n="emptyState.deviceNotFound">找不到设备？</span>
+          </button>
         </div>
       </div>
 
@@ -520,7 +528,19 @@
       <div class="modal-backdrop"></div>
       <div class="modal-content">
         <div class="modal-header">
-          <h3 class="modal-title" id="modalTitle" data-i18n="transfer.sending">正在传输</h3>
+          <div class="transfer-modal-title-group">
+            <div class="transfer-failed-badge" id="transferFailedBadge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" stroke-linecap="round" />
+                <line x1="12" y1="16" x2="12.01" y2="16" stroke-linecap="round" />
+              </svg>
+            </div>
+            <div class="transfer-modal-headings">
+              <h3 class="modal-title" id="modalTitle" data-i18n="transfer.sending">正在传输</h3>
+              <p class="transfer-failed-subtitle" id="transferFailedSubtitle"></p>
+            </div>
+          </div>
           <button class="modal-close" id="modalClose" data-i18n-title="common.close" title="关闭">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12" />
@@ -528,35 +548,164 @@
           </button>
         </div>
         <div class="modal-body">
-          <div class="transfer-info">
-            <span class="file-name" id="transferFileName">-</span>
-            <span class="file-size" id="transferFileSize">-</span>
-          </div>
-          <div class="progress-container">
-            <div class="progress-bar" id="transferProgress"></div>
-          </div>
-          <div class="transfer-stats">
-            <span id="transferPercent">0%</span>
-            <div class="transfer-mode-indicator" id="transferModeIndicator" data-mode="p2p"
-              data-i18n-title="transfer.modes.label" title="传输模式">
-              <span class="transfer-mode-icon"></span>
-              <span class="transfer-mode-text" data-i18n="transfer.modes.p2p">P2P 直连</span>
+          <!-- Active / Waiting transfer view -->
+          <div class="transfer-active-view" id="transferActiveView">
+            <div class="transfer-info">
+              <span class="file-name" id="transferFileName">-</span>
+              <span class="file-size" id="transferFileSize">-</span>
             </div>
-            <span id="transferSpeed">- KB/s</span>
+            <div class="progress-container">
+              <div class="progress-bar" id="transferProgress"></div>
+            </div>
+            <div class="transfer-stats">
+              <span id="transferPercent">0%</span>
+              <div class="transfer-mode-indicator" id="transferModeIndicator" data-mode="p2p"
+                data-i18n-title="transfer.modes.label" title="传输模式">
+                <span class="transfer-mode-icon"></span>
+                <span class="transfer-mode-text" data-i18n="transfer.modes.p2p">P2P 直连</span>
+              </div>
+              <span id="transferSpeed">- KB/s</span>
+            </div>
+            <!-- Cancel Button -->
+            <div class="transfer-actions">
+              <button class="btn btn-secondary btn-cancel-transfer" id="cancelTransfer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M15 9l-6 6M9 9l6 6" />
+                </svg>
+                <span data-i18n="transfer.cancelTransfer">取消传输</span>
+              </button>
+            </div>
           </div>
-          <!-- Cancel Button -->
-          <div class="transfer-actions">
-            <button class="btn btn-secondary btn-cancel-transfer" id="cancelTransfer">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M15 9l-6 6M9 9l6 6" />
-              </svg>
-              <span data-i18n="transfer.cancelTransfer">取消传输</span>
-            </button>
+
+          <!-- Inline Failed Transfer Card -->
+          <div class="transfer-failed-view" id="transferFailedView" hidden>
+            <div class="transfer-failed-callout" role="alert">
+              <p id="transferFailedCallout"></p>
+            </div>
+            <div class="transfer-failed-file-card">
+              <div class="transfer-failed-file-row">
+                <div class="transfer-failed-file-meta">
+                  <div class="transfer-failed-file-icon" id="transferFailedFileIcon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                    </svg>
+                  </div>
+                  <div class="transfer-failed-file-text">
+                    <p class="transfer-failed-file-name" id="transferFailedFileName">-</p>
+                    <p class="transfer-failed-progress-text" id="transferFailedProgressText"></p>
+                  </div>
+                </div>
+                <span class="transfer-failed-file-size" id="transferFailedFileSize">-</span>
+              </div>
+              <div class="transfer-failed-progress-track">
+                <div class="transfer-failed-progress-fill" id="transferFailedProgressBar"></div>
+              </div>
+            </div>
+            <div class="transfer-failed-actions">
+              <button type="button" class="btn btn-secondary" id="dismissFailedTransfer" data-i18n="transfer.failed.dismissBtn">关闭</button>
+              <button type="button" class="btn btn-primary btn-retry-transfer" id="retryFailedTransfer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <polyline points="23 4 23 10 17 10" />
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                </svg>
+                <span data-i18n="transfer.failed.retryBtn">重试传输</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
     </div>
+
+    <!-- Discovery Troubleshooting Slide-Over Drawer -->
+    <div class="troubleshoot-backdrop" id="troubleshootBackdrop" aria-hidden="true"></div>
+    <aside class="troubleshoot-drawer" id="troubleshootDrawer" role="dialog" aria-modal="true"
+      aria-labelledby="troubleshootDrawerTitle" aria-hidden="true" tabindex="-1">
+      <div class="troubleshoot-drawer-top">
+        <div class="troubleshoot-drawer-header">
+          <h2 class="troubleshoot-drawer-title" id="troubleshootDrawerTitle" data-i18n="troubleshoot.title">找不到设备？</h2>
+          <button type="button" class="modal-close" id="closeTroubleshootDrawer" data-i18n-title="troubleshoot.close" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="troubleshoot-checklist">
+          <div class="troubleshoot-card">
+            <div class="troubleshoot-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3.6 9h16.8M3.6 15h16.8" />
+                <path d="M12 3a14.5 14.5 0 0 0 0 18M12 3a14.5 14.5 0 0 1 0 18" />
+              </svg>
+            </div>
+            <div class="troubleshoot-card-body">
+              <h3 class="troubleshoot-card-title" data-i18n="troubleshoot.vpn.title">关闭 VPN 或代理</h3>
+              <p class="troubleshoot-card-desc" data-i18n="troubleshoot.vpn.desc">虚拟网卡或代理可能会改变出口 IP，导致本地设备无法互相发现。</p>
+            </div>
+          </div>
+
+          <div class="troubleshoot-card">
+            <div class="troubleshoot-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="9" y="3" width="6" height="5" rx="1" />
+                <rect x="3" y="16" width="6" height="5" rx="1" />
+                <rect x="15" y="16" width="6" height="5" rx="1" />
+                <path d="M12 8v4M6 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2" />
+              </svg>
+            </div>
+            <div class="troubleshoot-card-body">
+              <h3 class="troubleshoot-card-title" data-i18n="troubleshoot.subnet.title">检查 IPv4 / IPv6 网段</h3>
+              <p class="troubleshoot-card-desc" data-i18n="troubleshoot.subnet.desc">确保两台设备连接到同一局域网网段，避免一台走 IPv4 另一台走 IPv6。</p>
+            </div>
+          </div>
+
+          <div class="troubleshoot-card">
+            <div class="troubleshoot-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0" stroke-linecap="round" />
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0" stroke-linecap="round" />
+                <line x1="12" y1="20" x2="12.01" y2="20" stroke-linecap="round" stroke-width="2.5" />
+                <line x1="3" y1="3" x2="21" y2="21" stroke-linecap="round" />
+              </svg>
+            </div>
+            <div class="troubleshoot-card-body">
+              <h3 class="troubleshoot-card-title" data-i18n="troubleshoot.apIsolation.title">Wi-Fi AP 隔离</h3>
+              <p class="troubleshoot-card-desc" data-i18n="troubleshoot.apIsolation.desc">访客 Wi-Fi 或公司网络通常会阻止设备间直连通信。</p>
+            </div>
+          </div>
+
+          <div class="troubleshoot-card">
+            <div class="troubleshoot-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="5" cy="12" r="2.5" />
+                <circle cx="19" cy="12" r="2.5" />
+                <circle cx="12" cy="5.5" r="2.5" />
+                <path d="M7.5 12h9M12 8v4" stroke-linecap="round" />
+                <path d="M12 16v4M9.5 18.5L12 21l2.5-2.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <div class="troubleshoot-card-body">
+              <h3 class="troubleshoot-card-title" data-i18n="troubleshoot.natRelay.title">NAT 受限或中继较慢</h3>
+              <p class="troubleshoot-card-desc" data-i18n="troubleshoot.natRelay.desc">严格防火墙或蜂窝网络会降级为中继传输；可改用手机热点或直接分享房间号加入。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="troubleshoot-drawer-footer">
+        <button type="button" class="btn btn-primary troubleshoot-share-btn" id="troubleshootShareRoomBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="18" cy="5" r="3" />
+            <circle cx="6" cy="12" r="3" />
+            <circle cx="18" cy="19" r="3" />
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+          </svg>
+          <span data-i18n="troubleshoot.shareRoomCode">分享房间号</span>
+        </button>
+      </div>
+    </aside>
 
     <!-- Generic Confirm Dialog -->
     <div class="modal" id="confirmDialog">

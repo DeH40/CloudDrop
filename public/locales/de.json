@@ -67,7 +67,8 @@
     "hint": "Bei der Nutzung über mehrere Geräte teilen Sie den Raumcode, um sicherzustellen, dass alle Geräte dem gleichen Raum beitreten",
     "shareRoomBtn": "Raumcode teilen",
     "joinRoomBtn": "Anderem Raum beitreten",
-    "quickJoinLabel": "Oder Raumcode direkt eingeben"
+    "quickJoinLabel": "Oder Raumcode direkt eingeben",
+    "deviceNotFound": "Gerät nicht gefunden?"
   },
   "security": {
     "title": "Sicherheit zuerst, Datenschutz garantiert",
@@ -138,7 +139,25 @@
     "safetyCodeUnavailable": "Schlüssel des Peers noch nicht bereit",
     "keyChanged": "Geräteschlüssel geändert",
     "keyChangedTitle": "Der öffentliche Schlüssel stimmt nicht mit dem Vertrauensdatensatz überein. Bitte erneut prüfen",
-    "keyChangedToast": "Der Schlüssel von {{name}} hat sich geändert. Früheres Vertrauen widerrufen"
+    "keyChangedToast": "Der Schlüssel von {{name}} hat sich geändert. Früheres Vertrauen widerrufen",
+    "failed": {
+      "title": "Übertragung fehlgeschlagen",
+      "retryBtn": "Erneut senden",
+      "dismissBtn": "Schließen",
+      "pausedAt": "Pausiert bei {{percent}} %",
+      "reasons": {
+        "declinedTitle": "Übertragung abgelehnt",
+        "declinedGuidance": "{{name}} hat die Datei-Anfrage abgelehnt. Bitte erneut versuchen, sobald das Gerät bereit ist.",
+        "timeoutTitle": "Zeitüberschreitung",
+        "timeoutGuidance": "{{name}} hat nicht rechtzeitig geantwortet. Beide Bildschirme aktiv lassen und erneut versuchen.",
+        "incompleteTitle": "Unvollständige Übertragung",
+        "incompleteGuidance": "Einige Dateiblöcke gingen verloren oder waren beschädigt. Die Datei bleibt für einen neuen Versuch bereit.",
+        "tooLargeTitle": "Datei zu groß",
+        "tooLargeGuidance": "Diese Datei überschreitet das zulässige Größenlimit und kann nicht gesendet werden.",
+        "connectionLostTitle": "Peer-Verbindung verloren",
+        "connectionLostGuidance": "Die Verbindung wurde vor Abschluss unterbrochen. Ihre Datei ist weiterhin sendebereit."
+      }
+    }
   },
   "fileRequest": {
     "title": "Datei empfangen",
@@ -354,5 +373,26 @@
     "warning": "Bestätigen Sie die Übereinstimmung und fixieren Sie den öffentlichen Schlüssel. Bei Änderungen erscheint eine rote Warnung.",
     "confirmTrust": "Bestätigen & vertrauen",
     "trustedPinned": "Öffentlicher Schlüssel von {{name}} fixiert"
+  },
+  "troubleshoot": {
+    "title": "Gerät nicht gefunden?",
+    "close": "Seitenleiste schließen",
+    "shareRoomCode": "Raumcode teilen",
+    "vpn": {
+      "title": "VPN oder Proxy ausschalten",
+      "desc": "Virtuelle Netzwerkadapter können die lokale Geräteerkennung blockieren."
+    },
+    "subnet": {
+      "title": "IPv4 / IPv6-Subnetz prüfen",
+      "desc": "Beide Geräte müssen denselben lokalen Netzwerkbereich verwenden."
+    },
+    "apIsolation": {
+      "title": "WLAN AP-Isolierung",
+      "desc": "Gast-WLANs blockieren häufig direkten Datenverkehr zwischen Geräten."
+    },
+    "natRelay": {
+      "title": "Restriktives NAT / langsames Relay",
+      "desc": "Strenge Firewalls oder Mobilfunk nutzen teils ein langsameres Relay. Hotspot verwenden oder Raumcode teilen."
+    }
   }
 }

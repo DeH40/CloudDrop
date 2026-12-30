@@ -67,7 +67,8 @@
     "hint": "複数のデバイス間で使用する場合は、ルームコードを共有して、すべてのデバイスが同じルームに参加するようにしてください",
     "shareRoomBtn": "ルームコードを共有",
     "joinRoomBtn": "別のルームに参加",
-    "quickJoinLabel": "またはルームコードを直接入力"
+    "quickJoinLabel": "またはルームコードを直接入力",
+    "deviceNotFound": "デバイスが見つかりませんか？"
   },
   "security": {
     "title": "セキュリティ第一、プライバシー保証",
@@ -136,7 +137,25 @@
     "safetyCodeUnavailable": "相手の鍵がまだ準備できていません",
     "keyChanged": "端末の鍵が変更されました",
     "keyChangedTitle": "端末の公開鍵が信頼済み記録と一致しません。再検証してください",
-    "keyChangedToast": "{{name}} の鍵が変更されました。以前の信頼は取り消されました"
+    "keyChangedToast": "{{name}} の鍵が変更されました。以前の信頼は取り消されました",
+    "failed": {
+      "title": "転送に失敗しました",
+      "retryBtn": "転送を再試行",
+      "dismissBtn": "閉じる",
+      "pausedAt": "{{percent}}% で停止",
+      "reasons": {
+        "declinedTitle": "転送が拒否されました",
+        "declinedGuidance": "{{name}} が受信リクエストを拒否しました。相手の準備ができたら再試行してください。",
+        "timeoutTitle": "リクエストがタイムアウトしました",
+        "timeoutGuidance": "{{name}} からの応答がありませんでした。両方の画面をオンのまま再試行してください。",
+        "incompleteTitle": "データが不完全です",
+        "incompleteGuidance": "完了前に一部のチャンクが失われたか破損しました。ファイルは保持されているためすぐ再試行できます。",
+        "tooLargeTitle": "ファイルサイズの上限超過",
+        "tooLargeGuidance": "このファイルは許可された最大サイズを超えているため送信できません。",
+        "connectionLostTitle": "ピア接続が切断されました",
+        "connectionLostGuidance": "転送完了前に接続が中断されました。ファイルは保持されているためすぐ再送信できます。"
+      }
+    }
   },
   "fileRequest": {
     "title": "ファイルを受信",
@@ -352,5 +371,26 @@
     "warning": "一致を確認してこの端末の公開鍵を固定します。鍵が変わると赤い警告が表示され、信頼は取り消されます。",
     "confirmTrust": "一致を確認して信頼",
     "trustedPinned": "{{name}} の公開鍵を固定しました"
+  },
+  "troubleshoot": {
+    "title": "デバイスが見つかりませんか？",
+    "close": "パネルを閉じる",
+    "shareRoomCode": "ルームコードを共有",
+    "vpn": {
+      "title": "VPN またはプロキシをオフ",
+      "desc": "仮想アダプタがローカルのデバイス検出を妨げる場合があります。"
+    },
+    "subnet": {
+      "title": "IPv4 / IPv6 サブネットを確認",
+      "desc": "両方のデバイスが同じローカルネットワーク範囲にあることを確認してください。"
+    },
+    "apIsolation": {
+      "title": "Wi-Fi AP 分離",
+      "desc": "ゲスト Wi-Fi ネットワークではデバイス間の直接通信がブロックされることがあります。"
+    },
+    "natRelay": {
+      "title": "NAT 制限 / リレー速度低下",
+      "desc": "厳しいファイアウォールやモバイル回線ではリレー経由になり遅くなる場合があります。テザリングやルームコード共有をお試しください。"
+    }
   }
 }

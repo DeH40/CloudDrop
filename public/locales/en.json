@@ -67,7 +67,8 @@
     "hint": "When using across devices, share the room code to ensure all devices join the same room",
     "shareRoomBtn": "Share Room Code",
     "joinRoomBtn": "Join Another Room",
-    "quickJoinLabel": "Or enter room code directly"
+    "quickJoinLabel": "Or enter room code directly",
+    "deviceNotFound": "Device not found?"
   },
   "security": {
     "title": "Security First, Privacy Guaranteed",
@@ -138,7 +139,25 @@
     "safetyCodeUnavailable": "Peer key not ready yet, try again later",
     "keyChanged": "Device key changed",
     "keyChangedTitle": "This device's public key does not match the trusted record. It may have been reinstalled or replaced - please re-verify",
-    "keyChangedToast": "{{name}}'s key changed. Previous trust revoked, please re-verify"
+    "keyChangedToast": "{{name}}'s key changed. Previous trust revoked, please re-verify",
+    "failed": {
+      "title": "Transfer Failed",
+      "retryBtn": "Retry transfer",
+      "dismissBtn": "Dismiss",
+      "pausedAt": "Paused at {{percent}}%",
+      "reasons": {
+        "declinedTitle": "Transfer declined",
+        "declinedGuidance": "{{name}} declined the transfer request. Ask them to accept, then retry when ready.",
+        "timeoutTitle": "Request timed out",
+        "timeoutGuidance": "{{name}} did not respond in time. Keep both screens awake and retry sending.",
+        "incompleteTitle": "Incomplete transfer",
+        "incompleteGuidance": "Some file chunks were missing or corrupted before finishing. Your file is still ready to retry.",
+        "tooLargeTitle": "File exceeds size limit",
+        "tooLargeGuidance": "This file exceeds the maximum allowed size and cannot be sent directly.",
+        "connectionLostTitle": "Peer connection lost",
+        "connectionLostGuidance": "Connection interrupted before transfer finished. Your file is still ready to send."
+      }
+    }
   },
   "fileRequest": {
     "title": "File Received",
@@ -354,5 +373,26 @@
     "warning": "Confirm they match, then pin this device's public key. If the key changes later, a red warning will be shown and trust will be revoked.",
     "confirmTrust": "Confirm & Trust",
     "trustedPinned": "Pinned {{name}}'s public key - no need to re-verify unless the key changes"
+  },
+  "troubleshoot": {
+    "title": "Device not found?",
+    "close": "Close drawer",
+    "shareRoomCode": "Share Room Code",
+    "vpn": {
+      "title": "Turn off VPN or Proxy",
+      "desc": "Virtual adapters can block local peer discovery."
+    },
+    "subnet": {
+      "title": "Check IPv4 / IPv6 Subnet",
+      "desc": "Ensure both devices share matching local network ranges."
+    },
+    "apIsolation": {
+      "title": "Wi-Fi AP Isolation",
+      "desc": "Guest Wi-Fi networks often block device-to-device traffic."
+    },
+    "natRelay": {
+      "title": "Slow NAT / Relay Connection",
+      "desc": "Restrictive firewalls or cellular networks may use a slower relay. Try a hotspot or share your room code."
+    }
   }
 }
