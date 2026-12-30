@@ -851,6 +851,8 @@ export function showReceivingModal(fileName, fileSize, mode = 'p2p') {
 }
 
 // Toast notifications
+const MAX_MOBILE_TOASTS = 2;
+
 export function showToast(message, type = 'info', duration = 3000) {
   const container = document.getElementById('toastContainer');
   if (!container) return;
@@ -860,11 +862,72 @@ export function showToast(message, type = 'info', duration = 3000) {
     warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8" r="1" fill="currentColor"/></svg>'
   };
+
+  const mobile = typeof window !== 'undefined' && isMobile();
+  if (mobile) {
+    const visibleToasts = Array.from(container.children).filter(
+      (el) => !el.classList.contains('hiding')
+    );
+    while (visibleToasts.length >= MAX_MOBILE_TOASTS) {
+      const oldest =
+        visibleToasts.find((el) => !el.dataset?.persistentId) || visibleToasts[0];
+      if (!oldest) break;
+      visibleToasts.splice(visibleToasts.indexOf(oldest), 1);
+      if (typeof oldest._dismissToast === 'function') {
+        oldest._dismissToast(true);
+      } else {
+        oldest.remove();
+      }
+    }
+  }
+
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
-  toast.innerHTML = `<div class="toast-icon">${icons[type] || icons.info}</div><span class="toast-message">${escapeHtml(message)}</span>`;
+  toast.innerHTML =
+    `<div class="toast-icon">${icons[type] || icons.info}</div>` +
+    `<span class="toast-message">${escapeHtml(message)}</span>`;
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'toast-close';
+  closeBtn.setAttribute('aria-label', 'Close');
+  closeBtn.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' +
+    '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>' +
+    '</svg>';
+
+  let dismissed = false;
+  let autoTimer = null;
+  let removeTimer = null;
+
+  const dismiss = (immediate = false) => {
+    if (dismissed) return;
+    dismissed = true;
+    if (autoTimer !== null) {
+      clearTimeout(autoTimer);
+      autoTimer = null;
+    }
+    if (removeTimer !== null) {
+      clearTimeout(removeTimer);
+      removeTimer = null;
+    }
+    if (immediate) {
+      toast.remove();
+    } else {
+      toast.classList.add('hiding');
+      removeTimer = setTimeout(() => toast.remove(), 250);
+    }
+  };
+
+  toast._dismissToast = dismiss;
+  closeBtn.addEventListener('click', (event) => {
+    event?.stopPropagation?.();
+    dismiss(true);
+  });
+
+  toast.appendChild(closeBtn);
   container.appendChild(toast);
-  setTimeout(() => { toast.classList.add('hiding'); setTimeout(() => toast.remove(), 300); }, duration);
+  autoTimer = setTimeout(() => dismiss(false), duration);
 }
 
 // Connection status
@@ -903,7 +966,10 @@ export function hideDropZone() { document.getElementById('dropZone')?.classList.
 
 // Check if mobile device
 export function isMobile() {
-  return window.innerWidth <= 640 || /mobile|android|iphone|ipad/i.test(navigator.userAgent.toLowerCase());
+  const ua = typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string'
+    ? navigator.userAgent.toLowerCase()
+    : '';
+  return window.innerWidth <= 640 || /mobile|android|iphone|ipad/i.test(ua);
 }
 
 // Check if touch device
