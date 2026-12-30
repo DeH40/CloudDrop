@@ -34,7 +34,7 @@ export const ChatMixin = {
     }
   },
 
-  async sendImageMessage(peerId, imageDataUrl) {
+  async sendImageMessage(peerId, imageDataUrl, options = {}) {
     if (!imageDataUrl) return false;
 
     // 预算预检：与 compressImage 的 IMAGE_BUDGET(100000) 自洽，超限直接失败
@@ -42,6 +42,20 @@ export const ChatMixin = {
       ui.showToast(i18n.t('errors.messageTooLarge'), 'error');
       return false;
     }
+
+    // 预算检查通过后再清理预览并保存乐观消息
+    options.onAccepted?.();
+
+    const tempMessage = {
+      type: 'sent',
+      messageType: 'image',
+      imageData: imageDataUrl,
+      timestamp: Date.now(),
+      sending: true
+    };
+    const messageIndex = this.getMessageHistory(peerId).length;
+    this.saveMessage(peerId, tempMessage);
+    this.renderChatHistory(peerId);
 
     try {
       // Create message payload
@@ -51,14 +65,13 @@ export const ChatMixin = {
       });
 
       await this.webrtc.sendText(peerId, payload);
-      this.saveMessage(peerId, {
-        type: 'sent',
-        messageType: 'image',
-        imageData: imageDataUrl,
-        timestamp: Date.now()
-      });
+      tempMessage.sending = false;
+      this.refreshChatMessage(peerId, messageIndex);
       return true;
     } catch (e) {
+      tempMessage.sending = false;
+      tempMessage.failed = true;
+      this.refreshChatMessage(peerId, messageIndex);
       if (e.message === ERROR_CODES.MESSAGE_TOO_LARGE) {
         ui.showToast(i18n.t('errors.messageTooLarge'), 'error');
       } else {
@@ -218,6 +231,31 @@ export const ChatMixin = {
     });
   },
 
+  refreshChatMessage(peerId, index) {
+    const messages = this.getMessageHistory(peerId);
+    const msg = messages[index];
+    if (!msg) return;
+
+    if (this.renderedChatPeer !== peerId) {
+      if (this.currentChatPeer?.id === peerId) {
+        this.renderChatHistory(peerId, true);
+      }
+      return;
+    }
+
+    const container = document.getElementById('chatMessages');
+    if (!container) return;
+
+    const existing = container.children[index];
+    if (!existing || container.children.length !== messages.length) {
+      this.renderChatHistory(peerId, true);
+      return;
+    }
+
+    const updated = this.buildChatMessageElement(peerId, msg, index);
+    container.replaceChild(updated, existing);
+  },
+
   buildChatMessageElement(peerId, msg, index) {
     const msgEl = document.createElement('div');
     let statusClass = msg.type;
@@ -243,23 +281,29 @@ export const ChatMixin = {
         imgEl.alt = i18n.t('fileTypes.image');
         imgEl.loading = 'lazy';
 
-        const imageBtn = document.createElement('button');
-        imageBtn.type = 'button';
-        imageBtn.className = 'chat-image-btn btn-reset';
-        const fullscreenLabel = i18n.t('chat.imageFullscreen');
-        imageBtn.title = fullscreenLabel;
-        imageBtn.setAttribute('aria-label', fullscreenLabel);
-        imageBtn.appendChild(imgEl);
-        imageBtn.addEventListener('click', () => {
-          this.showImageFullscreen(safeSrc);
-        });
-
         const wrapper = document.createElement('div');
         wrapper.className = 'chat-bubble-wrapper';
 
         const bubble = document.createElement('div');
         bubble.className = 'chat-bubble chat-bubble-image';
-        bubble.appendChild(imageBtn);
+        if (!msg.failed) {
+          const imageBtn = document.createElement('button');
+          imageBtn.type = 'button';
+          imageBtn.className = 'chat-image-btn btn-reset';
+          const fullscreenLabel = i18n.t('chat.imageFullscreen');
+          imageBtn.title = fullscreenLabel;
+          if (typeof imageBtn.setAttribute === 'function') {
+            imageBtn.setAttribute('aria-label', fullscreenLabel);
+          }
+          imageBtn.appendChild(imgEl);
+          imageBtn.addEventListener('click', () => {
+            this.showImageFullscreen(safeSrc);
+          });
+          bubble.appendChild(imageBtn);
+        } else {
+          // Disable fullscreen preview while failed; explicit retry button handles retry
+          bubble.appendChild(imgEl);
+        }
         wrapper.appendChild(bubble);
         msgEl.appendChild(wrapper);
 
@@ -269,7 +313,9 @@ export const ChatMixin = {
         copyBtn.className = 'chat-copy-btn';
         const copyImageLabel = i18n.t('chat.copyImage');
         copyBtn.title = copyImageLabel;
-        copyBtn.setAttribute('aria-label', copyImageLabel);
+        if (typeof copyBtn.setAttribute === 'function') {
+          copyBtn.setAttribute('aria-label', copyImageLabel);
+        }
         copyBtn.innerHTML = `
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="9" y="9" width="13" height="13" rx="2"/>
@@ -315,28 +361,30 @@ export const ChatMixin = {
         e.stopPropagation();
         this.copyMessageText(msg.text, copyBtn);
       });
+    }
 
-      // Render explicit retry button beside copy button for failed text messages
-      if (msg.failed && !msg.messageType) {
-        const wrapper = msgEl.querySelector('.chat-bubble-wrapper');
-        const retryBtn = document.createElement('button');
-        retryBtn.type = 'button';
-        retryBtn.className = 'chat-retry-btn';
-        const retryLabel = i18n.t('chat.failed');
-        retryBtn.title = retryLabel;
+    // Render explicit retry button beside bubble for failed messages (text and image)
+    if (msg.failed && (!msg.messageType || (msg.messageType === 'image' && msg.imageData))) {
+      const wrapper = msgEl.querySelector('.chat-bubble-wrapper') || msgEl;
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'chat-retry-btn';
+      const retryLabel = i18n.t('chat.failed');
+      retryBtn.title = retryLabel;
+      if (typeof retryBtn.setAttribute === 'function') {
         retryBtn.setAttribute('aria-label', retryLabel);
-        retryBtn.innerHTML = `
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M23 4v6h-6"/>
-            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-          </svg>
-        `;
-        retryBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.retryMessage(peerId, index);
-        });
-        wrapper.appendChild(retryBtn);
       }
+      retryBtn.innerHTML = `
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M23 4v6h-6"/>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+        </svg>
+      `;
+      retryBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        return this.retryMessage(peerId, index);
+      });
+      wrapper.appendChild(retryBtn);
     }
 
     return msgEl;
@@ -427,23 +475,27 @@ export const ChatMixin = {
     const msg = messages[messageIndex];
 
     if (!msg || !msg.failed) return;
+    if (msg.messageType === 'image' && !msg.imageData) return;
 
     // Reset status to sending
     msg.failed = false;
     msg.sending = true;
     msg.timestamp = Date.now();
-    this.renderChatHistory(peerId, true);
+    this.refreshChatMessage(peerId, messageIndex);
 
     try {
-      await this.webrtc.sendText(peerId, msg.text);
+      const payload = msg.messageType === 'image'
+        ? JSON.stringify({ type: 'image', data: msg.imageData })
+        : msg.text;
+      await this.webrtc.sendText(peerId, payload);
       // Mark as sent
       msg.sending = false;
-      this.renderChatHistory(peerId, true);
+      this.refreshChatMessage(peerId, messageIndex);
     } catch (e) {
       // Mark as failed again
       msg.sending = false;
       msg.failed = true;
-      this.renderChatHistory(peerId, true);
+      this.refreshChatMessage(peerId, messageIndex);
       ui.showToast(i18n.t('toast.retryFailed', { error: e.message }), 'error');
     }
   },

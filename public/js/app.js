@@ -2949,54 +2949,12 @@ export class CloudDrop {
     // Chat panel events
     document.getElementById('closeChatPanel')?.addEventListener('click', () => this.closeChatPanel());
 
-    document.getElementById('sendChatMessage')?.addEventListener('click', async () => {
-      if (!this.currentChatPeer) return;
-      const input = document.getElementById('chatInput');
-      const btn = document.getElementById('sendChatMessage');
-      const text = input.value.trim();
-      if (!text) return;
-
-      // Optimistic UI: show message immediately with sending state
-      const tempMessage = { type: 'sent', text, timestamp: Date.now(), sending: true };
-      this.saveMessage(this.currentChatPeer.id, tempMessage);
-      this.renderChatHistory(this.currentChatPeer.id);
-
-      // Disable input and show loading state
-      input.value = '';
-      input.disabled = true;
-      btn.disabled = true;
-      btn.classList.add('sending');
-
-      try {
-        await this.webrtc.sendText(this.currentChatPeer.id, text);
-        // Mark message as sent
-        tempMessage.sending = false;
-        this.renderChatHistory(this.currentChatPeer.id);
-      } catch (e) {
-        // Mark message as failed
-        tempMessage.failed = true;
-        tempMessage.sending = false;
-        this.renderChatHistory(this.currentChatPeer.id);
-        ui.showToast(i18n.t('toast.sendFailed', { error: e.message }), 'error');
-      } finally {
-        // Re-enable input
-        input.disabled = false;
-        btn.disabled = false;
-        btn.classList.remove('sending');
-        input.focus();
-      }
-    });
+    document.getElementById('sendChatMessage')?.addEventListener('click', () => this.handleSendChat());
 
     document.getElementById('chatInput')?.addEventListener('keydown', async (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
-        // If there's a pending image, send it
-        if (this.pendingImage) {
-          await this.handleSendImageMessage();
-        } else {
-          const btn = document.getElementById('sendChatMessage');
-          if (btn) btn.click();
-        }
+        await this.handleSendChat();
       }
     });
 
@@ -3065,16 +3023,61 @@ export class CloudDrop {
         this.hideImageFullscreen();
       }
     });
+  }
 
-    // Modify send button to handle both text and image
-    const originalSendHandler = document.getElementById('sendChatMessage');
-    if (originalSendHandler) {
-      originalSendHandler.addEventListener('click', async () => {
-        // If there's a pending image, send it instead
-        if (this.pendingImage && this.currentChatPeer) {
-          await this.handleSendImageMessage();
-        }
-      }, true); // Use capture phase to run before the original handler
+  /**
+   * Unified handler for sending chat messages (queued image or text)
+   */
+  async handleSendChat() {
+    if (!this.currentChatPeer) return;
+
+    if (this.pendingImage) {
+      await this.handleSendImageMessage();
+      return;
+    }
+
+    const input = document.getElementById('chatInput');
+    const btn = document.getElementById('sendChatMessage');
+    if (!input) return;
+
+    const text = input.value.trim();
+    if (!text) return;
+
+    const peerId = this.currentChatPeer.id;
+
+    // Optimistic UI: show message immediately with sending state
+    const tempMessage = { type: 'sent', text, timestamp: Date.now(), sending: true };
+    const messageIndex = this.getMessageHistory(peerId).length;
+    this.saveMessage(peerId, tempMessage);
+    this.renderChatHistory(peerId);
+
+    // Disable input and show loading state
+    input.value = '';
+    input.disabled = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add('sending');
+    }
+
+    try {
+      await this.webrtc.sendText(peerId, text);
+      // Mark message as sent
+      tempMessage.sending = false;
+      this.refreshChatMessage(peerId, messageIndex);
+    } catch (e) {
+      // Mark message as failed
+      tempMessage.failed = true;
+      tempMessage.sending = false;
+      this.refreshChatMessage(peerId, messageIndex);
+      ui.showToast(i18n.t('toast.sendFailed', { error: e.message }), 'error');
+    } finally {
+      // Re-enable input
+      input.disabled = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.remove('sending');
+      }
+      input.focus?.();
     }
   }
 
@@ -3084,11 +3087,9 @@ export class CloudDrop {
   async handleSendImageMessage() {
     if (!this.pendingImage || !this.currentChatPeer) return;
 
+    const peerId = this.currentChatPeer.id;
     const { dataUrl } = this.pendingImage;
     const btn = document.getElementById('sendChatMessage');
-
-    // Clear preview first
-    this.clearImagePreview();
 
     // Disable button during send
     if (btn) {
@@ -3097,9 +3098,10 @@ export class CloudDrop {
     }
 
     try {
-      const success = await this.sendImageMessage(this.currentChatPeer.id, dataUrl);
+      const success = await this.sendImageMessage(peerId, dataUrl, {
+        onAccepted: () => this.clearImagePreview()
+      });
       if (success) {
-        this.renderChatHistory(this.currentChatPeer.id);
         ui.showToast(i18n.t('chat.imageSent'), 'success');
       }
     } catch (e) {
