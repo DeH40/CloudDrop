@@ -57,7 +57,9 @@
       "connected": "Connected to server",
       "disconnected": "Disconnected from server",
       "connecting": "Connecting to server..."
-    }
+    },
+    "reconnect": "Reconnect",
+    "reconnectTooltip": "Reconnect to server immediately"
   },
   "emptyState": {
     "title": "Waiting for Devices",
@@ -131,7 +133,15 @@
     "keyChangedTitle": "This device's public key does not match the trusted record. It may have been reinstalled or replaced - please re-verify",
     "keyChangedToast": "{{name}}'s key changed. Previous trust revoked, please re-verify",
     "sendFolder": "Send folder",
-    "emptyFolder": "Selected folder is empty"
+    "emptyFolder": "Selected folder is empty",
+    "failedTitle": "Transfer Failed",
+    "retry": "Retry",
+    "errors": {
+      "peerDisconnected": "The other device disconnected.",
+      "channelClosed": "Direct connection closed unexpectedly.",
+      "connectionLost": "Connection lost. Please check your network and try again.",
+      "timeout": "Transfer timed out because no data was received."
+    }
   },
   "fileRequest": {
     "title": "File Received",
@@ -236,7 +246,8 @@
   "download": {
     "title": "File Received",
     "saveFile": "Save File",
-    "saved": "Saved: {{name}}"
+    "saved": "Saved: {{name}}",
+    "shareFile": "Share"
   },
   "toast": {
     "peerJoined": "{{name}} joined",
@@ -260,7 +271,9 @@
     "shareFailed": "Share failed",
     "invalidRoomCode": "Please enter complete 6-digit room code",
     "notificationPermissionDenied": "Browser notification permission denied",
-    "folderSent": "Sent folder: {{name}} ({{count}} files)"
+    "folderSent": "Sent folder: {{name}} ({{count}} files)",
+    "notificationPermissionBlocked": "Notifications are blocked. Please enable them in your browser site settings.",
+    "notificationNotSupported": "Your browser does not support notifications"
   },
   "settings": {
     "title": "Settings",
@@ -302,7 +315,8 @@
     "room": "Room",
     "send": "Send",
     "share": "Share",
-    "settings": "Settings"
+    "settings": "Settings",
+    "mobileNavLabel": "Primary navigation"
   },
   "quickActions": {
     "title": "Send to...",
@@ -349,5 +363,20 @@
     "warning": "Confirm they match, then pin this device's public key. If the key changes later, a red warning will be shown and trust will be revoked.",
     "confirmTrust": "Confirm & Trust",
     "trustedPinned": "Pinned {{name}}'s public key - no need to re-verify unless the key changes"
+  },
+  "stagedShare": {
+    "ariaLabel": "Staged files ready to send",
+    "title": {
+      "one": "{{count}} file ready to send",
+      "other": "{{count}} files ready to send"
+    },
+    "subtitle": "{{size}} · Tap a device below to send",
+    "clear": "Clear",
+    "moreFiles": "+{{count}} more"
+  },
+  "accessibility": {
+    "skipToMain": "Skip to main content",
+    "mainHeading": "CloudDrop - Secure P2P File Sharing",
+    "peersHeading": "Connected Devices"
   }
 }
