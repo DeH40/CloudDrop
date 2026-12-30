@@ -13,10 +13,8 @@
     "accept": "接受",
     "decline": "拒絕",
     "send": "發送",
-    "save": "儲存",
     "copy": "複製",
     "copied": "已複製",
-    "loading": "載入中...",
     "connecting": "連接中...",
     "connected": "已連接",
     "disconnected": "已斷開",
@@ -105,7 +103,6 @@
       "p2pTooltip": "設備間直接點對點連接，無需經過伺服器，傳輸速度更快、延遲更低",
       "relay": "中繼傳輸",
       "relayTooltip": "透過伺服器中繼傳輸，數據仍然端到端加密，確保傳輸安全可靠",
-      "connecting": "正在連接",
       "waiting": "等待對方確認"
     },
     "connection": {
@@ -122,16 +119,11 @@
     "cancelTransfer": "取消傳輸",
     "transferCancelled": "傳輸已取消",
     "senderCancelled": "{{name}} 已取消傳送",
-    "transferComplete": "傳輸完成",
     "releaseToDrop": "放開以發送文件",
     "fileCount": {
       "other": "{{count}} 個文件"
     },
-    "deviceCount": {
-      "other": "{{count}} 個設備"
-    },
     "transferIncomplete": "傳輸失敗：檔案不完整，請重試",
-    "safetyCodeTitle": "安全碼：兩台裝置顯示一致即確認連線未被中間人篡改",
     "safetyCodeClickHint": "點擊查看完整驗證（安全詞 + 二維碼 + 完整指紋）",
     "safetyCodeUnavailable": "對方密鑰尚未就緒，稍後再試",
     "keyChanged": "裝置密鑰已變更",
@@ -328,10 +320,6 @@
   },
   "errors": {
     "connectionFailed": "連接失敗",
-    "transferFailed": "傳輸失敗",
-    "fileTooBig": "文件過大",
-    "unsupportedBrowser": "瀏覽器不支援",
-    "networkError": "網絡錯誤",
     "fileReadFailed": "文件讀取失敗",
     "imageLoadFailed": "圖片載入失敗",
     "messageTooLarge": "訊息超過大小限制(256KB)，發送失敗",

@@ -13,10 +13,8 @@
     "accept": "Akzeptieren",
     "decline": "Ablehnen",
     "send": "Senden",
-    "save": "Speichern",
     "copy": "Kopieren",
     "copied": "Kopiert",
-    "loading": "Laden...",
     "connecting": "Verbinden...",
     "connected": "Verbunden",
     "disconnected": "Getrennt",
@@ -105,7 +103,6 @@
       "p2pTooltip": "Direkte P2P-Verbindung zwischen Geräten, kein Server-Relay erforderlich, schneller und mit geringerer Latenz",
       "relay": "Relay-Übertragung",
       "relayTooltip": "Über Server-Relay übertragen, Daten sind weiterhin Ende-zu-Ende-verschlüsselt für sichere Übertragung",
-      "connecting": "Verbinden",
       "waiting": "Warten auf Bestätigung"
     },
     "connection": {
@@ -122,18 +119,12 @@
     "cancelTransfer": "Übertragung abbrechen",
     "transferCancelled": "Übertragung abgebrochen",
     "senderCancelled": "{{name}} hat die Übertragung abgebrochen",
-    "transferComplete": "Übertragung abgeschlossen",
     "releaseToDrop": "Loslassen zum Senden der Datei",
     "fileCount": {
       "one": "{{count}} Datei",
       "other": "{{count}} Dateien"
     },
-    "deviceCount": {
-      "one": "{{count}} Gerät",
-      "other": "{{count}} Geräte"
-    },
     "transferIncomplete": "Übertragung fehlgeschlagen: Datei unvollständig, bitte erneut versuchen",
-    "safetyCodeTitle": "Sicherheitscode: Zeigen beide Geräte denselben Code, wurde die Verbindung nicht manipuliert",
     "safetyCodeClickHint": "Klicken für vollständige Verifizierung (Wörter + QR + voller Fingerabdruck)",
     "safetyCodeUnavailable": "Schlüssel des Peers noch nicht bereit",
     "keyChanged": "Geräteschlüssel geändert",
@@ -330,10 +321,6 @@
   },
   "errors": {
     "connectionFailed": "Verbindung fehlgeschlagen",
-    "transferFailed": "Übertragung fehlgeschlagen",
-    "fileTooBig": "Datei zu groß",
-    "unsupportedBrowser": "Browser nicht unterstützt",
-    "networkError": "Netzwerkfehler",
     "fileReadFailed": "Datei konnte nicht gelesen werden",
     "imageLoadFailed": "Bild konnte nicht geladen werden",
     "messageTooLarge": "Nachricht überschreitet das Größenlimit (256KB), Senden fehlgeschlagen",
