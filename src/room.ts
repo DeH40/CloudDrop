@@ -119,13 +119,17 @@ interface PeerAttachment {
   deviceType?: DeviceType;
   browserInfo?: string;
   deviceKey?: string; // 持久设备身份公钥（防伪造信任）
-  publicKey?: string;
   isAuthenticated?: boolean;
   authChallenge?: string;
   authAttempts?: number; // Track failed attempts per connection
   clientBucket?: string; // 客户端网段桶（/24 或 /64 哈希），per-IP 爆破计数用
   connectedAt?: number; // WebSocket 建立连接时间戳（未认证连接超时回收用）
   joinedAt?: number; // 加入房间时间戳（设密在场要求）
+}
+
+interface AuthFailureCounter {
+  count: number;
+  windowStart: number;
 }
 
 /**
@@ -146,6 +150,13 @@ export class Room {
   // Lazily rebuilt (null on hibernation wake, stale entries pruned on close).
   private peerWsCache: Map<string, WebSocket> | null = null;
   private leaveNotified: WeakSet<WebSocket> = new WeakSet(); // peer-left 广播去重
+  // In-memory cache for auth failure counters (lazily hydrated once per wake cycle
+  // on first handleAuth call, persisted through a serialized non-blocking write chain).
+  private authFailuresCache: AuthFailureCounter | null = null;
+  private authFailuresByBucketCache: Record<string, AuthFailureCounter> = {};
+  private authFailuresLoaded = false;
+  private authFailuresLoadPromise: Promise<void> | null = null;
+  private authFailuresPersistChain: Promise<void> = Promise.resolve();
   // Removed global passwordAttempts to prevent DoS
 
   // Connection caps & unauthenticated grace period
@@ -647,24 +658,18 @@ export class Room {
         case 'ice-candidate':
         case 'identity-challenge':
         case 'identity-response':
-          await this.handleSignaling(ws, msg);
+        case 'relay-data':
+        case 'key-exchange':
+        case 'file-request':
+        case 'file-response':
+        case 'file-cancel':
+          this.forwardToPeer(ws, msg);
           break;
         case 'set-password':
           await this.handleSetPasswordViaWs(ws, msg);
           break;
-        case 'relay-data':
-          await this.handleRelayData(ws, msg);
-          break;
-        case 'key-exchange':
-          await this.handleKeyExchange(ws, msg);
-          break;
         case 'name-changed':
           await this.handleNameChanged(ws, msg);
-          break;
-        case 'file-request':
-        case 'file-response':
-        case 'file-cancel':
-          await this.handleFileSignaling(ws, msg);
           break;
       }
     } catch (error) {
@@ -673,49 +678,118 @@ export class Room {
   }
 
   /**
-   * 读取某网段桶的认证失败计数（过期自动视为清零）
+   * 懒加载认证失败计数（每次休眠唤醒周期最多读取存储一次，并发共享同一加载 Promise，
+   * 不使用 blockConcurrencyWhile，避免阻塞其他连接的中继/信令/HTTP 请求）
    */
-  private async getBucketAuthFailures(bucket: string): Promise<{ count: number; windowStart: number }> {
-    const all = await this.state.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket') || {};
-    const now = Date.now();
-    const entry = all[bucket];
-    if (entry && (now - entry.windowStart) < Room.AUTH_FAILURE_WINDOW) {
-      return entry;
+  private async ensureAuthFailuresLoaded(): Promise<void> {
+    if (this.authFailuresLoaded) return;
+    if (!this.authFailuresLoadPromise) {
+      this.authFailuresLoadPromise = (async () => {
+        const [roomFailures, bucketFailures] = await Promise.all([
+          this.state.storage.get<AuthFailureCounter>('authFailures'),
+          this.state.storage.get<Record<string, AuthFailureCounter>>('authFailuresByBucket'),
+        ]);
+        this.authFailuresCache = roomFailures
+          ? { count: roomFailures.count, windowStart: roomFailures.windowStart }
+          : null;
+        this.authFailuresByBucketCache = {};
+        if (bucketFailures) {
+          for (const [k, v] of Object.entries(bucketFailures)) {
+            this.authFailuresByBucketCache[k] = { count: v.count, windowStart: v.windowStart };
+          }
+        }
+        this.authFailuresLoaded = true;
+      })().catch((err) => {
+        this.authFailuresLoadPromise = null;
+        throw err;
+      });
+    }
+    await this.authFailuresLoadPromise;
+  }
+
+  /**
+   * 串行化持久化写链，保证并发认证失败/成功不会因乱序写入覆盖最新计数
+   */
+  private enqueueAuthFailurePersist(operation: () => Promise<void>): Promise<void> {
+    const next = this.authFailuresPersistChain.then(operation, operation);
+    this.authFailuresPersistChain = next.catch(() => {});
+    return next;
+  }
+
+  /**
+   * 复制网段桶失败计数快照（用于持久化写入）
+   */
+  private cloneBucketAuthFailures(): Record<string, AuthFailureCounter> {
+    const snapshot: Record<string, AuthFailureCounter> = {};
+    for (const [k, v] of Object.entries(this.authFailuresByBucketCache)) {
+      snapshot[k] = { count: v.count, windowStart: v.windowStart };
+    }
+    return snapshot;
+  }
+
+  /**
+   * 同步读取全局房间认证失败计数（过期自动视为清零）
+   */
+  private getRoomAuthFailures(now: number): AuthFailureCounter {
+    if (this.authFailuresCache && (now - this.authFailuresCache.windowStart) < Room.AUTH_FAILURE_WINDOW) {
+      return this.authFailuresCache;
     }
     return { count: 0, windowStart: now };
   }
 
   /**
-   * 递增某网段桶的认证失败计数（清理过期条目，防存储无限增长）
+   * 同步读取某网段桶的认证失败计数（过期自动视为清零）
    */
-  private async incrementBucketAuthFailures(bucket: string): Promise<void> {
-    await this.state.blockConcurrencyWhile(async () => {
-      const all = await this.state.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket') || {};
-      const now = Date.now();
-
-      for (const k of Object.keys(all)) {
-        if (now - all[k].windowStart >= Room.AUTH_FAILURE_WINDOW) {
-          delete all[k];
-        }
+  private getBucketAuthFailures(bucket: string, now: number): AuthFailureCounter {
+    if (Object.hasOwn(this.authFailuresByBucketCache, bucket)) {
+      const entry = this.authFailuresByBucketCache[bucket];
+      if (entry && (now - entry.windowStart) < Room.AUTH_FAILURE_WINDOW) {
+        return entry;
       }
-
-      const entry = all[bucket] || { count: 0, windowStart: now };
-      // 窗口起点只在过期重建时更新，失败只累加计数（防永久锁房 DoS）
-      entry.count += 1;
-      all[bucket] = entry;
-
-      await this.state.storage.put('authFailuresByBucket', all);
-    });
+    }
+    return { count: 0, windowStart: now };
   }
 
   /**
-   * 认证成功后清除该网段桶的失败计数
+   * 同步检查房间级和网段桶级认证失败是否已触发限流
    */
-  private async clearBucketAuthFailures(bucket: string): Promise<void> {
-    const all = await this.state.storage.get<Record<string, { count: number; windowStart: number }>>('authFailuresByBucket');
-    if (!all || !all[bucket]) return;
-    delete all[bucket];
-    await this.state.storage.put('authFailuresByBucket', all);
+  private isAuthRateLimited(clientBucket: string, now: number): boolean {
+    if (this.getRoomAuthFailures(now).count >= Room.MAX_ROOM_AUTH_FAILURES) {
+      return true;
+    }
+    if (clientBucket && this.getBucketAuthFailures(clientBucket, now).count >= Room.MAX_IP_AUTH_FAILURES) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 同步递增某网段桶的认证失败计数（清理过期条目，防存储无限增长），返回持久化快照
+   */
+  private incrementBucketAuthFailures(bucket: string, now: number): Record<string, AuthFailureCounter> {
+    for (const k of Object.keys(this.authFailuresByBucketCache)) {
+      if (now - this.authFailuresByBucketCache[k].windowStart >= Room.AUTH_FAILURE_WINDOW) {
+        delete this.authFailuresByBucketCache[k];
+      }
+    }
+
+    const entry = Object.hasOwn(this.authFailuresByBucketCache, bucket)
+      ? this.authFailuresByBucketCache[bucket]
+      : { count: 0, windowStart: now };
+    // 窗口起点只在过期重建时更新，失败只累加计数（防永久锁房 DoS）
+    entry.count += 1;
+    this.authFailuresByBucketCache[bucket] = entry;
+
+    return this.cloneBucketAuthFailures();
+  }
+
+  /**
+   * 认证成功后同步清除该网段桶的失败计数，返回持久化快照（若原本不存在则返回 null）
+   */
+  private clearBucketAuthFailures(bucket: string): Record<string, AuthFailureCounter> | null {
+    if (!Object.hasOwn(this.authFailuresByBucketCache, bucket)) return null;
+    delete this.authFailuresByBucketCache[bucket];
+    return this.cloneBucketAuthFailures();
   }
 
   /**
@@ -795,30 +869,17 @@ export class Room {
       return;
     }
 
-    // Global room-level brute-force protection (survives reconnects - the
-    // per-connection counter alone is trivially bypassed by reconnecting)
-    const now = Date.now();
-    const storedFailures = await this.state.storage.get<{ count: number; windowStart: number }>('authFailures');
-    const failures = storedFailures && (now - storedFailures.windowStart) < Room.AUTH_FAILURE_WINDOW
-      ? storedFailures
-      : { count: 0, windowStart: now };
+    // Hydrate room & per-bucket auth failure counters once per wake cycle
+    await this.ensureAuthFailuresLoaded();
 
-    if (failures.count >= Room.MAX_ROOM_AUTH_FAILURES) {
+    // Global room-level and per-network-bucket brute-force protection (survives reconnects -
+    // the per-connection counter alone is trivially bypassed by reconnecting; CF-Connecting-IP
+    // 网段桶防换连接/换 IPv6 临时地址，分布式换网段由全局计数兜底)
+    const clientBucket = currentAttachment?.clientBucket || '';
+    if (this.isAuthRateLimited(clientBucket, Date.now())) {
       this.sendErrorFrame(ws, 'RATE_LIMIT_EXCEEDED', '尝试次数过多，请稍后再试');
       ws.close(4002, 'RATE_LIMIT_EXCEEDED');
       return;
-    }
-
-    // Per-network-bucket brute-force protection（CF-Connecting-IP 网段桶，
-    // 换连接/换 IPv6 临时地址都无法绕过；分布式换网段由全局计数兑底）
-    const clientBucket = currentAttachment?.clientBucket || '';
-    if (clientBucket) {
-      const bucketFailures = await this.getBucketAuthFailures(clientBucket);
-      if (bucketFailures.count >= Room.MAX_IP_AUTH_FAILURES) {
-        this.sendErrorFrame(ws, 'RATE_LIMIT_EXCEEDED', '尝试次数过多，请稍后再试');
-        ws.close(4002, 'RATE_LIMIT_EXCEEDED');
-        return;
-      }
     }
 
     const authData = msg.data as { response: string };
@@ -835,17 +896,28 @@ export class Room {
     const hashBuffer = await crypto.subtle.digest('SHA-256', data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     const expectedResponse = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    
-    if (authData && authData.response === expectedResponse) {
-      // Authentication successful
-      
-      // Reset global failure counter
-      await this.state.storage.delete('authFailures');
 
-      // Reset per-bucket failure counter
-      if (currentAttachment?.clientBucket) {
-        await this.clearBucketAuthFailures(currentAttachment.clientBucket);
-      }
+    // Re-check limits synchronously in the same JS turn as counter mutations so
+    // concurrent auth frames racing across crypto.subtle.digest cannot bypass lockouts
+    const now = Date.now();
+    if (this.isAuthRateLimited(clientBucket, now)) {
+      this.sendErrorFrame(ws, 'RATE_LIMIT_EXCEEDED', '尝试次数过多，请稍后再试');
+      ws.close(4002, 'RATE_LIMIT_EXCEEDED');
+      return;
+    }
+
+    if (authData && authData.response === expectedResponse) {
+      // Authentication successful - clear counters synchronously in memory
+      this.authFailuresCache = null;
+      const bucketSnapshot = clientBucket ? this.clearBucketAuthFailures(clientBucket) : null;
+
+      await this.enqueueAuthFailurePersist(async () => {
+        const ops: Promise<unknown>[] = [this.state.storage.delete('authFailures')];
+        if (bucketSnapshot !== null) {
+          ops.push(this.state.storage.put('authFailuresByBucket', bucketSnapshot));
+        }
+        await Promise.all(ops);
+      });
 
       // Clear challenge and set authenticated
       ws.serializeAttachment({
@@ -871,13 +943,29 @@ export class Room {
 
       // 失败窗口：只在窗口过期时重置起点；失败只累加计数。
       // （若每次失败都重置 windowStart，攻击者每 9 分钟失败一次即可永久锁房）
-      failures.count += 1;
-      await this.state.storage.put('authFailures', failures);
+      // Room & bucket updates execute synchronously in a single JS turn to prevent lost updates
+      const roomFailures = this.getRoomAuthFailures(now);
+      roomFailures.count += 1;
+      this.authFailuresCache = roomFailures;
+      const roomSnapshot: AuthFailureCounter = {
+        count: roomFailures.count,
+        windowStart: roomFailures.windowStart,
+      };
 
-      // Increment per-bucket failure counter
-      if (currentAttachment?.clientBucket) {
-        await this.incrementBucketAuthFailures(currentAttachment.clientBucket);
-      }
+      const bucketSnapshot = clientBucket
+        ? this.incrementBucketAuthFailures(clientBucket, now)
+        : null;
+
+      // Persist via serialized write chain and await before replying for hibernation durability
+      await this.enqueueAuthFailurePersist(async () => {
+        const ops: Promise<unknown>[] = [
+          this.state.storage.put('authFailures', roomSnapshot),
+        ];
+        if (bucketSnapshot !== null) {
+          ops.push(this.state.storage.put('authFailuresByBucket', bucketSnapshot));
+        }
+        await Promise.all(ops);
+      });
 
       ws.serializeAttachment({
         ...currentAttachment,
@@ -900,9 +988,9 @@ export class Room {
   }
 
   /**
-   * WebSocket close handler (Hibernation API)
+   * Clean up per-socket tracking maps, prune matching peerWsCache entry, and handle leave
    */
-  async webSocketClose(ws: WebSocket, _code: number, _reason: string, _wasClean: boolean): Promise<void> {
+  private async cleanupSocket(ws: WebSocket): Promise<void> {
     this.messageRateLimits.delete(ws);
     this.relayByteBudget.delete(ws);
     this.relayDropWarn.delete(ws);
@@ -919,15 +1007,19 @@ export class Room {
   }
 
   /**
+   * WebSocket close handler (Hibernation API)
+   */
+  async webSocketClose(ws: WebSocket, _code: number, _reason: string, _wasClean: boolean): Promise<void> {
+    await this.cleanupSocket(ws);
+  }
+
+  /**
    * WebSocket error handler (Hibernation API)
    * 异常断线（网络中断/超时）可能只触发 error 不触发 close——同样广播
    * peer-left，避免幽灵设备卡片；用 WeakSet 去重防止 close+error 双广播。
    */
   async webSocketError(ws: WebSocket, _error: unknown): Promise<void> {
-    this.messageRateLimits.delete(ws);
-    this.relayByteBudget.delete(ws);
-    this.relayDropWarn.delete(ws);
-    await this.handleLeave(ws);
+    await this.cleanupSocket(ws);
   }
 
   /**
@@ -1078,9 +1170,9 @@ export class Room {
   }
 
   /**
-   * Handle WebRTC signaling messages (offer/answer/ice-candidate)
+   * Forward a peer-to-peer message (signaling, relay, key exchange, or file control) to a target peer
    */
-  private async handleSignaling(ws: WebSocket, msg: SignalingMessage): Promise<void> {
+  private forwardToPeer(ws: WebSocket, msg: SignalingMessage): void {
     if (!msg.to) return;
 
     const fromPeerId = this.getPeerIdFromWs(ws);
@@ -1094,65 +1186,8 @@ export class Room {
       return;
     }
 
-    const targetWs = this.getPeerWs(msg.to);
-    if (!targetWs) return;
-
-    try {
-      targetWs.send(JSON.stringify({
-        type: msg.type,
-        from: fromPeerId,
-        data: msg.data,
-      }));
-    } catch (e) {
-      console.error(`[Room] Failed to send signaling to ${msg.to}:`, e);
-    }
-  }
-
-  /**
-   * Handle relay data messages (fallback when P2P fails)
-   * Forwards binary data chunks between peers via WebSocket
-   */
-  private async handleRelayData(ws: WebSocket, msg: SignalingMessage): Promise<void> {
-    if (!msg.to) return;
-
-    const fromPeerId = this.getPeerIdFromWs(ws);
-    if (!fromPeerId) return;
-
     this.sendToPeer(msg.to, {
-      type: 'relay-data',
-      from: fromPeerId,
-      data: msg.data,
-    });
-  }
-
-  /**
-   * Handle key exchange messages (for relay mode encryption)
-   */
-  private async handleKeyExchange(ws: WebSocket, msg: SignalingMessage): Promise<void> {
-    if (!msg.to) return;
-
-    const fromPeerId = this.getPeerIdFromWs(ws);
-    if (!fromPeerId) return;
-
-    this.sendToPeer(msg.to, {
-      type: 'key-exchange',
-      from: fromPeerId,
-      data: msg.data,
-    });
-  }
-
-  /**
-   * Handle file request/response signaling messages
-   * Used for file transfer confirmation flow
-   */
-  private async handleFileSignaling(ws: WebSocket, msg: SignalingMessage): Promise<void> {
-    if (!msg.to) return;
-
-    const fromPeerId = this.getPeerIdFromWs(ws);
-    if (!fromPeerId) return;
-
-    this.sendToPeer(msg.to, {
-      type: msg.type, // 'file-request' or 'file-response' or 'file-cancel'
+      type: msg.type,
       from: fromPeerId,
       data: msg.data,
     });
